@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>المكتب — الطاقة الوطنية</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/ext/brand.css">
+<style>
+body{margin:0}
+.ne-wrap{padding:20px 24px 60px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sp{flex:1}
+.mt{margin-top:14px}.mb{margin-bottom:14px}
+.ne-card{margin-bottom:14px}
+.ne-card>header .row{gap:6px}
+.clk{cursor:pointer}
+.kp{cursor:pointer;border:0;font:inherit}.kp.on{outline:3px solid var(--ne-accent);outline-offset:-3px}
+.stp{display:flex;overflow-x:auto;margin:4px 0 16px;gap:0}
+.stp div{flex:1;min-width:110px;padding:9px 10px 6px;border-top:5px solid #dfe8e3;font-size:13.5px;color:var(--ne-ink-500)}
+.stp div b{display:block;font-size:14.5px}
+.stp .done{border-color:#4f9a74;color:#1f5c44}.stp .cur{border-color:#b7791f;color:#7a5200;font-weight:700}.stp .skip{opacity:.45}.stp .bad{border-color:var(--ne-red);color:var(--ne-red);font-weight:700}
+.act{border:2px solid #e3c27a;background:#fffbf0;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.act h3{margin:0 0 8px;font-size:16.5px;color:#7a5200}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 18px;font-size:15px}.kv span{color:var(--ne-ink-500)}
+.log div{padding:7px 0;border-bottom:1px dashed #e3ebe7;font-size:14.5px}.log small{color:var(--ne-ink-500)}
+.files{display:flex;flex-wrap:wrap;gap:8px}
+.files a{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6e3dc;border-radius:10px;background:#fbfdfc;padding:6px 10px;color:var(--ne-800);text-decoration:none;font-size:14px}
+.fl{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.fl .it{border:1px solid var(--ne-line);border-radius:12px;padding:10px 12px;background:#fff}
+.fl .it b{display:block}
+/* محرر الاستمارات */
+.frm{background:#fff;border:1px solid var(--ne-line);border-radius:14px;padding:6px 16px 14px}
+.frm h3{margin:16px 0 8px;font-size:16px;color:var(--ne-800);border-bottom:2px solid var(--ne-100);padding-bottom:4px}
+.frm .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 16px}
+.frm .wide{grid-column:1/-1}
+.frm label.f>span{display:block;font-size:14px;font-weight:600;color:var(--ne-ink-700);margin-bottom:4px}
+.frm .u{display:flex;align-items:center;gap:6px}.frm .u small{white-space:nowrap;color:var(--ne-ink-500)}
+.chs{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 0}.chs label{display:flex;align-items:center;gap:6px;font-weight:500}
+.chs input{width:18px;height:18px;accent-color:var(--ne-800)}
+.grp{border:1px dashed #d9e5df;border-radius:12px;padding:8px 12px}
+.grp>b{display:block;margin-bottom:6px;color:var(--ne-ink-700);font-size:14.5px}
+.frm table{width:100%;border-collapse:collapse}.frm td,.frm th{border:1px solid #e2eae6;padding:6px;font-size:14px}.frm th{background:#eef6f2}
+.frm td input{width:100%;border:0;background:transparent;padding:4px;font:inherit;outline:none}.frm td input:focus{background:#f3fbf6}
+.ro .ne-input{background:#f7faf8}
+.dlg-bg{position:fixed;inset:0;background:rgba(13,38,32,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px}
+.dlg{background:var(--ne-canvas);border-radius:18px;max-width:980px;width:100%;box-shadow:var(--ne-lift)}
+.dlg>header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--ne-800);color:#fff;border-radius:18px 18px 0 0;position:sticky;top:-20px;z-index:2}
+.dlg>header b{font-size:17px}.dlg>header .ne-btn{height:36px;color:var(--ne-800)}.dlg>header .ne-btn.acc{color:var(--ne-950)}
+bdi{unicode-bidi:isolate;direction:ltr}
+.dlg .bd{padding:16px}
+.doc{background:#fff;border:1px solid var(--ne-line);border-radius:14px;padding:18px 22px;line-height:1.9;font-size:15.5px}
+.doc h2{font-size:18px;color:var(--ne-800);margin:16px 0 6px}.doc h3{font-size:16px;margin:12px 0 4px;color:var(--ne-700)}
+.doc ul{margin:4px 0;padding-inline-start:22px}.doc table{border-collapse:collapse;margin:8px 0;width:100%}.doc td,.doc th{border:1px solid #d6e3dc;padding:5px 8px;font-size:14.5px}.doc th{background:#eef6f2}
+textarea.ne-input{min-height:90px;resize:vertical;line-height:1.7}
+.big textarea.ne-input{min-height:420px;font-size:15px}
+.muted{color:var(--ne-ink-500)}
+.right{text-align:left}
+@media(max-width:700px){.ne-wrap{padding:12px 10px 60px}.ne-table td,.ne-table th{padding:8px}.hide-sm{display:none}}
+</style></head>
+<body class="ne-ui">
+<div class="ne-wrap" id="app"><div class="ne-empty">جارٍ التحميل…</div></div>
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return [].slice.call((r||document).querySelectorAll(s))};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function dmy(t){if(!t)return '—';var d=new Date(t);if(isNaN(d))return esc(t);return d.toLocaleDateString('en-GB')}
+function when(t){if(!t)return '—';var d=new Date(t);if(isNaN(d))return esc(t);return d.toLocaleDateString('en-GB')+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+function today(){var d=new Date(Date.now()+3*3600e3);return d.toISOString().slice(0,10)}
+var DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function dayOf(iso){var d=new Date(iso+'T12:00:00');return isNaN(d)?'':DAYS[d.getDay()]}
+function money(v){var n=Number(String(v||'').replace(/[^\d.]/g,''));return n?n.toLocaleString('en-US'):esc(v||'')}
+function toast(m,err){var t=document.createElement('div');t.className='ne-toast'+(err?' err':'');t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove()},err?4500:2600)}
+var PW=null;try{if(window.parent!==window&&window.parent.location.origin===location.origin)PW=window.parent}catch(e){}
+
+/* ---------- الجلسة ---------- */
+var S={token:null,me:null,cache:{},kinds:{daily:'التقرير اليومي للمهام والإنجازات',weekly:'التقرير الأسبوعي',monthly:'التقرير الشهري'}};
+async function session(force){
+  var qt=new URLSearchParams(location.search).get('t');
+  if(qt){S.token=qt;return}
+  if(!PW||!PW.__neFieldSession)throw new Error('افتح هذه الصفحة من داخل منظومة ERP');
+  var j=await PW.__neFieldSession(force);S.token=j.token;
+}
+async function api(p,opt){
+  opt=opt||{};var h={Authorization:'Bearer '+S.token};var body=opt.body;
+  if(opt.json!==undefined){h['Content-Type']='application/json';body=JSON.stringify(opt.json)}
+  var r=await fetch('/api/mobile/office'+p,{method:opt.method||(body?'POST':'GET'),headers:h,body:body});
+  if(r.status===401&&!opt.retry){await session(true);return api(p,Object.assign({},opt,{retry:true}))}
+  var j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(j.message||('خطأ '+r.status));
+  return j;
+}
+function fileUrl(u){return u+(u.indexOf('?')>0?'&':'?')+'t='+encodeURIComponent(S.token)}
+async function upload(p,files,label){var fd=new FormData();[].forEach.call(files,function(f){fd.append('file',f,f.name)});if(label)fd.append('label',label);return api(p,{method:'POST',body:fd})}
+
+/* ---------- الطباعة بورق الشركة ---------- */
+var PCSS='.content{font-size:12.5px;line-height:1.75}.ft{width:100%;border-collapse:collapse;margin:0 0 8px}.ft td,.ft th{border:1px solid #b9cbc2;padding:5px 8px;vertical-align:top;text-align:right}.ft th{background:#e8f1ec;font-weight:700}.ft td.l{width:30%;background:#f6faf8;font-weight:600}.ft tr.sec td{background:#194239;color:#fff;font-weight:700}.ft .ck{display:inline-block;margin-inline-end:14px;white-space:nowrap}.sg{display:flex;gap:18px;margin-top:22px}.sg div{flex:1;border-top:1px solid #8aa;padding-top:6px;text-align:center;font-weight:600;min-height:60px}.ttl{text-align:center;font-size:17px;font-weight:800;margin:2px 0 10px;color:#194239}.nt{font-size:11.5px;color:#445;margin-top:8px}.pb{page-break-before:always}.doc h2{font-size:15px;color:#194239;margin:12px 0 4px}.doc h3{font-size:13.5px;margin:8px 0 3px}.doc table{border-collapse:collapse;width:100%;margin:6px 0}.doc td,.doc th{border:1px solid #b9cbc2;padding:4px 6px}.doc ul{margin:3px 0;padding-inline-start:18px}';
+function printHtml(title,body,o){
+  o=o||{};
+  var P=PW&&PW.NEPrint;
+  if(P&&P.page){var html=P.page({title:title,unit:o.unit||'',body:body,css:PCSS+(o.css||''),footNo:o.footNo||'',footLabel:o.footLabel||'',landscape:!!o.landscape});if(PW.nePrintPreview)PW.nePrintPreview(html,title);else P.open(html);return}
+  var w=window.open('','_blank');if(!w)return toast('اسمح بالنوافذ المنبثقة للطباعة',true);
+  w.document.write('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:system-ui,Tahoma;padding:20px}'+PCSS+'</style></head><body><div class="content">'+body+'</div><script>setTimeout(print,400)<\/script></body></html>');w.document.close();
+}
+
+/* ---------- الاستمارات ---------- */
+var CK=['☐','☑'];
+var FORMS={
+ survey:{t:'استمارة الكشف الموقعي',unit:'قسم العمليات',signs:['توقيع الفني','توقيع الزبون'],sec:[
+  {f:[['no','رقم الكشف','auto'],['date','التاريخ','date'],['tech','اسم الفني','text'],['techPhone','رقم الهاتف','text']]},
+  {t:'أولاً: بيانات الزبون',f:[['cust.name','اسم الزبون','text'],['cust.phone','رقم الهاتف','text'],['cust.address','العنوان','text'],['cust.gps','إحداثيات الموقع (GPS)','gps']]},
+  {t:'ثانياً: بيانات السطح',f:[['roofType','نوع السطح','checks',['خرسانة (صبّة)','ساندويج بانل','ترابي','أخرى']],['area','المساحة المتاحة','num','م²'],['roofDir','اتجاه السطح','checks',['جنوب','شرق','غرب']],['shade','وجود ظل','radio',['لا','نعم']],['shadeSrc','مصدر الظل','text']]},
+  {t:'ثالثاً: الأحمال والتجهيزات الكهربائية',f:[['loads','الأحمال الكهربائية','num','أمبير'],['devices','الأجهزة الكهربائية','area'],['invPlace','الموقع المقترح للعاكس (الإنفرتر) والبطاريات','text'],['board','حالة اللوحة الكهربائية','radio',['جيدة','تحتاج إلى استبدال','إعادة تأهيل']],['boardBy','الاستبدال / إعادة التأهيل','radio',['من قبل كادر الشركة','من قبل الزبون']],['media','التوثيق بالصور وفيديو 360°','radio',['تم','لم يتم']],['notes','ملاحظات الفني','area']]}]},
+ offer:{t:'استمارة العرض الفني والمالي',unit:'قسم الحسابات',signs:['توقيع مدير العمليات','توقيع قسم الحسابات'],note:function(d){return 'العرض ساري لمدة ('+esc(d.validDays||3)+') أيام من تاريخ إصداره.'},sec:[
+  {f:[['no','رقم العرض','auto'],['date','تاريخ العرض','date'],['to','السادة / السيد','text'],['validDays','مدة سريان العرض (أيام)','num','يوم']]},
+  {t:'أولاً: المواصفات المقترحة',f:[['panels','الألواح الشمسية','group',[['count','العدد','لوحاً'],['type','النوع'],['watt','القدرة','واط']]],['inverter','العاكس (الإنفرتر)','group',[['count','العدد'],['type','النوع'],['watt','القدرة','واط']]],['batteries','البطاريات','group',[['count','العدد'],['type','النوع'],['wh','السعة','واط - ساعة']]],['mount','الحامل (الهيكل)','text']]},
+  {t:'ثانياً: الضمانات والشروط المالية',f:[['warranty','الضمان','group',[['panels','الألواح الشمسية','سنة'],['inverter','العاكس (الإنفرتر)','سنوات'],['batteries','البطاريات','سنوات'],['works','أعمال التنفيذ']]],['total','السعر الإجمالي','num','دينار عراقي'],['payment','طريقة الدفع','text'],['duration','مدة التنفيذ','num','يوماً من تاريخ استلام الدفعة المقدمة']]}]},
+ equip:{t:'استمارة قائمة تجهيز المشروع',unit:'قسم العمليات',sec:[
+  {f:[['no','رقم المشروع','auto'],['cust.name','اسم الزبون','text'],['outDate','تاريخ الإخراج','date']]},
+  {t:'المواد',f:[['rows','','table',[['item','المادة'],['count','العدد'],['model','الموديل'],['serial','الرقم التسلسلي (أكثر من رقم: افصل بفاصلة)'],['checked','تم الفحص','check']]]]},
+  {f:[['photo','تصوير المجموعة قبل الخروج','radio',['تم','لم يتم']],['preparedBy','جُهّزت بواسطة','text'],['receivedBy','استلمها (الفني)','text']]}]},
+ precheck:{t:'استمارة فحص ما قبل التشغيل',unit:'قسم الجودة والمتابعة',signs:['مهندس الجودة — التوقيع'],sec:[
+  {f:[['no','رقم المشروع','auto']]},
+  {t:'أولاً: الفحص الميكانيكي',f:[['mount','تثبيت الحامل','checks',['الحامل مستوي والبراغي محكمة الشد','جودة اللحام ممتازة','صبغ بجودة عالية']],['panels','الألواح الشمسية','checks',['نظيفة ومثبتة دون كسر']]]},
+  {t:'ثانياً: الفحص الكهربائي',f:[['earth','التأريض','checks',['موصول ومفحوص']],['earthVal','قيمة التأريض','num','أوم'],['dc','وصلات التيار المستمر (DC)','checks',['تناسب سمك الأسلاك مع التيار','القطبية صحيحة (+/-)']],['dcV','الفولتية','num','فولت'],['ac','وصلات التيار المتناوب (AC)','checks',['تناسب سمك الأسلاك مع التيار','الوصلات والقواطع سليمة']]]},
+  {t:'ثالثاً: التشغيل والبرمجة',f:[['prog','برمجة العاكس','checks',['الربط بشبكة (WiFi) وضبط حدود الشحن']],['trial','التشغيل التجريبي لمدة (15) دقيقة','checks',['ناجح']],['result','نتيجة الفحص','radio',['جاهز للتسليم','يحتاج إلى تعديل']],['fix','التعديل المطلوب','text'],['notes','ملاحظات','area'],['qaEng','مهندس الجودة','text']]}]},
+ handover:{t:'استمارة الاستلام النهائي والتدريب',unit:'قسم الجودة والمتابعة',signs:['توقيع الزبون','توقيع مهندس التسليم'],sec:[
+  {t:'إقرار الزبون',f:[['cust.name','اسم الزبون','text'],['sysNo','رقم المنظومة المستلمة','text']]},
+  {t:'أولاً: التدريب',f:[['training','تم تدريبي على','checks',['التشغيل والإيقاف','قراءة الشاشة','تنظيف الألواح','التصرف عند حدوث عطل']]]},
+  {t:'ثانياً: المستلمات',f:[['received','استلمت','checks',['كتيب الضمان والفاتورة','تطابق الأرقام التسلسلية','توثيق فيديو الشرح']]]},
+  {t:'ثالثاً: التقييم',f:[['works','عمل المنظومة: تعمل بصورة جيدة','radio',['نعم','لا']],['clean','نظافة الموقع بعد العمل','radio',['ممتازة','جيدة']],['rating','تقييم الخدمة (من 5)','radio',['1','2','3','4','5']],['date','التاريخ','date'],['engineer','مهندس التسليم','text']]}]}
+};
+var EQUIP_ROWS=['لوح شمسي','عاكس (إنفرتر)','بطارية','حامل حديدي','كابلات التيار المستمر (DC) والمتناوب (AC)','قواطع ومنظومة التأريض'];
+function gp(o,k){return k.split('.').reduce(function(a,x){return a==null?a:a[x]},o)}
+function spth(o,k,v){var ks=k.split('.'),c=o;ks.slice(0,-1).forEach(function(x){c=c[x]=c[x]&&typeof c[x]==='object'?c[x]:{}});c[ks[ks.length-1]]=v}
+function formDefaults(key,p){
+  var d={no:p.no,date:today(),cust:{name:p.customer.name,phone:p.customer.phone,address:p.customer.address,gps:p.customer.gps}};
+  if(key==='survey')d.tech=S.me.employee.name;
+  if(key==='offer'){d.to=p.customer.name;d.validDays='3';d.mount='حديد مغلون مقاوم للرياح';d.warranty={works:'سنة واحدة'};d.payment='60% دفعة مقدم، و40% عند التشغيل'}
+  if(key==='equip'){d.outDate=today();d.rows=EQUIP_ROWS.map(function(x){return{item:x,count:'',model:'',serial:'',checked:false}});d.preparedBy=S.me.employee.name}
+  if(key==='precheck')d.qaEng=S.me.employee.name;
+  if(key==='handover'){d.sysNo=p.no;d.engineer=S.me.employee.name}
+  return d;
+}
+function fieldHtml(fd,data,ro){
+  var k=fd[0],lb=fd[1],ty=fd[2],ex=fd[3],v=gp(data,k),dis=ro?' disabled':'',nm=' data-k="'+esc(k)+'"';
+  if(ty==='auto')return '<label class="f"><span>'+esc(lb)+'</span><input class="ne-input" value="'+esc(v)+'" disabled></label>';
+  if(ty==='text'||ty==='date'||ty==='gps')return '<label class="f'+(ty==='gps'?' wide':'')+'"><span>'+esc(lb)+'</span><div class="u"><input class="ne-input"'+nm+' type="'+(ty==='date'?'date':'text')+'" value="'+esc(v)+'"'+dis+'>'+(ty==='gps'&&!ro?'<button type="button" class="ne-btn sm" data-gps="'+esc(k)+'">📍 موقعي</button>':'')+'</div></label>';
+  if(ty==='num')return '<label class="f"><span>'+esc(lb)+'</span><div class="u"><input class="ne-input"'+nm+' inputmode="decimal" value="'+esc(v)+'"'+dis+'>'+(ex?'<small>'+esc(ex)+'</small>':'')+'</div></label>';
+  if(ty==='area')return '<label class="f wide"><span>'+esc(lb)+'</span><textarea class="ne-input"'+nm+dis+'>'+esc(v)+'</textarea></label>';
+  if(ty==='checks'){var a=Array.isArray(v)?v:[];return '<div class="f wide"><span style="font-weight:600;font-size:14px">'+esc(lb)+'</span><div class="chs">'+ex.map(function(o){return '<label><input type="checkbox" data-ck="'+esc(k)+'" value="'+esc(o)+'"'+(a.indexOf(o)>=0?' checked':'')+dis+'> '+esc(o)+'</label>'}).join('')+'</div></div>'}
+  if(ty==='radio')return '<div class="f"><span style="font-weight:600;font-size:14px">'+esc(lb)+'</span><div class="chs">'+ex.map(function(o){return '<label><input type="radio" name="r_'+esc(k)+'" data-rd="'+esc(k)+'" value="'+esc(o)+'"'+(v===o?' checked':'')+dis+'> '+esc(o)+'</label>'}).join('')+(ro?'':'<a href="#" class="ne-small muted" data-clr="'+esc(k)+'">مسح</a>')+'</div></div>';
+  if(ty==='group')return '<div class="grp wide"><b>'+esc(lb)+'</b><div class="grid">'+ex.map(function(s){return fieldHtml([k+'.'+s[0],s[1],'num_t',s[2]],data,ro)}).join('')+'</div></div>';
+  if(ty==='num_t')return '<label class="f"><span>'+esc(lb)+'</span><div class="u"><input class="ne-input"'+nm+' value="'+esc(v)+'"'+dis+'>'+(ex?'<small>'+esc(ex)+'</small>':'')+'</div></label>';
+  if(ty==='table'){var rows=Array.isArray(v)?v:[];return '<div class="wide" style="overflow-x:auto"><table data-tbl="'+esc(k)+'"><thead><tr><th>ت</th>'+ex.map(function(c){return '<th>'+esc(c[1])+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td>'+ex.map(function(c){return c[2]==='check'?'<td style="text-align:center"><input type="checkbox" data-c="'+c[0]+'"'+(r[c[0]]?' checked':'')+dis+'></td>':'<td><input data-c="'+c[0]+'" value="'+esc(r[c[0]])+'"'+dis+'></td>'}).join('')+'</tr>'}).join('')+'</tbody></table>'+(ro?'':'<button type="button" class="ne-btn sm mt" data-addrow="'+esc(k)+'">+ إضافة سطر</button>')+'</div>'}
+  return '';
+}
+function formHtml(key,data,ro){
+  var F=FORMS[key];
+  return '<div class="frm'+(ro?' ro':'')+'" data-form="'+key+'">'+F.sec.map(function(s){return (s.t?'<h3>'+esc(s.t)+'</h3>':'<div style="height:10px"></div>')+'<div class="grid">'+s.f.map(function(fd){return fieldHtml(fd,data,ro)}).join('')+'</div>'}).join('')+(F.note?'<p class="ne-note mt">'+F.note(data)+'</p>':'')+'</div>';
+}
+function readForm(box,base){
+  var d=JSON.parse(JSON.stringify(base||{}));
+  $$('[data-k]',box).forEach(function(i){spth(d,i.getAttribute('data-k'),i.value.trim())});
+  var ck={};$$('[data-ck]',box).forEach(function(i){var k=i.getAttribute('data-ck');ck[k]=ck[k]||[];if(i.checked)ck[k].push(i.value)});Object.keys(ck).forEach(function(k){spth(d,k,ck[k])});
+  var rd={};$$('[data-rd]',box).forEach(function(i){var k=i.getAttribute('data-rd');if(!(k in rd))rd[k]='';if(i.checked)rd[k]=i.value});Object.keys(rd).forEach(function(k){spth(d,k,rd[k])});
+  $$('[data-tbl]',box).forEach(function(t){var rows=$$('tbody tr',t).map(function(tr){var r={};$$('[data-c]',tr).forEach(function(i){r[i.getAttribute('data-c')]=i.type==='checkbox'?i.checked:i.value.trim()});return r}).filter(function(r){return Object.keys(r).some(function(k){return r[k]&&k!=='checked'})});spth(d,t.getAttribute('data-tbl'),rows)});
+  return d;
+}
+function wireForm(box){
+  box.addEventListener('click',function(ev){
+    var g=ev.target.closest('[data-gps]');if(g){ev.preventDefault();var inp=$('[data-k="'+g.getAttribute('data-gps')+'"]',box);if(!navigator.geolocation)return toast('تحديد الموقع غير متاح',true);g.disabled=true;navigator.geolocation.getCurrentPosition(function(p){inp.value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6);g.disabled=false},function(e){toast('تعذّر تحديد الموقع: '+e.message,true);g.disabled=false},{enableHighAccuracy:true,timeout:15000})}
+    var a=ev.target.closest('[data-addrow]');if(a){ev.preventDefault();var tb=$('[data-tbl="'+a.getAttribute('data-addrow')+'"] tbody',box),tr=tb.lastElementChild.cloneNode(true);$$('input',tr).forEach(function(i){if(i.type==='checkbox')i.checked=false;else i.value=''});tr.firstElementChild.textContent=tb.children.length+1;tb.appendChild(tr)}
+    var c=ev.target.closest('[data-clr]');if(c){ev.preventDefault();$$('[data-rd="'+c.getAttribute('data-clr')+'"]',box).forEach(function(i){i.checked=false})}
+  });
+}
+function valHtml(fd,data){
+  var k=fd[0],ty=fd[2],ex=fd[3],v=gp(data,k);
+  if(ty==='checks'){var a=Array.isArray(v)?v:[];return ex.map(function(o){return '<span class="ck">'+CK[a.indexOf(o)>=0?1:0]+' '+esc(o)+'</span>'}).join('')}
+  if(ty==='radio')return ex.map(function(o){return '<span class="ck">'+CK[v===o?1:0]+' '+esc(o)+'</span>'}).join('');
+  if(ty==='date')return v?dmy(v):'&nbsp;/&nbsp;&nbsp;/&nbsp;';
+  if(ty==='num'||ty==='num_t')return (k==='total'?money(v):esc(v))+(v&&ex?' '+esc(ex):(ex?' <span style="color:#889">'+esc(ex)+'</span>':''));
+  if(ty==='area')return esc(v).replace(/\n/g,'<br>');
+  return esc(v);
+}
+function formPrintBody(key,data){
+  var F=FORMS[key],h='<div class="ttl">'+esc(F.t)+'</div><table class="ft">';
+  F.sec.forEach(function(s){
+    if(s.t)h+='<tr class="sec"><td colspan="2">'+esc(s.t)+'</td></tr>';
+    s.f.forEach(function(fd){
+      if(fd[2]==='group'){h+='<tr><td class="l">'+esc(fd[1])+'</td><td>'+fd[3].map(function(x){var v=gp(data,fd[0]+'.'+x[0]);return '<span class="ck">'+esc(x[1])+': <b>'+esc(v||'')+'</b>'+(x[2]?' '+esc(x[2]):'')+'</span>'}).join(' ')+'</td></tr>';return}
+      if(fd[2]==='table'){var rows=gp(data,fd[0])||[];h+='</table><table class="ft"><tr><th style="width:28px">ت</th>'+fd[3].map(function(c){return '<th>'+esc(c[1].replace(/ \(.*\)/,''))+'</th>'}).join('')+'</tr>'+rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td>'+fd[3].map(function(c){return '<td'+(c[2]==='check'?' style="text-align:center"':'')+'>'+(c[2]==='check'?CK[r[c[0]]?1:0]:esc(r[c[0]]))+'</td>'}).join('')+'</tr>'}).join('')+'</table><table class="ft">';return}
+      h+='<tr><td class="l">'+esc(fd[1])+'</td><td>'+valHtml(fd,data)+'</td></tr>';
+    });
+  });
+  h+='</table>';
+  if(F.note)h+='<div class="nt">'+F.note(data)+'</div>';
+  if(F.signs)h+='<div class="sg">'+F.signs.map(function(s){return '<div>'+esc(s)+'</div>'}).join('')+'</div>';
+  return h;
+}
+function printForm(key,p){var f=p.forms[key];printHtml(FORMS[key].t+' — '+p.no,formPrintBody(key,f?f.data:formDefaults(key,p)),{unit:FORMS[key].unit,footNo:p.no,footLabel:'رقم المشروع'})}
+
+/* ---------- الواجهة العامة ---------- */
+var IC={
+ proj:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/></svg>',
+ arch:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>',
+ rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+ doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
+ ser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>'
+};
+function tabs(cur){
+  var t=[['projects','المشاريع'],['archive','أرشيف المشاريع'],['reports','التقارير الدورية'],['docs','البروتوكول وخطة العمل']];
+  if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
+  return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
+}
+function head(ic,t,sub,acts){return '<div class="ne-ph"><div class="ne-ph-t"><div class="ne-ph-ic">'+IC[ic]+'</div><div><h1>'+esc(t)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div></div><div class="ne-ph-a">'+(acts||'')+'</div></div>'}
+function render(h){$('#app').innerHTML=h;window.scrollTo(0,0)}
+function fail(e){render('<div class="ne-card"><div class="ne-empty"><b>تعذّر التحميل</b>'+esc(e.message)+'<div class="mt"><button class="ne-btn" onclick="location.reload()">إعادة المحاولة</button></div></div></div>')}
+function chipStage(p){var c=p.stage==='done'?'green':p.stage==='cancelled'?'red':p.mine?'amber':'blue';return '<span class="ne-chip '+c+'">'+esc(p.stageName)+'</span>'}
+async function staffOpts(stage,sel){
+  var k='st_'+stage;if(!S.cache[k])S.cache[k]=(await api('/staff?stage='+stage)).staff;
+  return '<option value="">— '+esc(S.me.stages[stage]?S.me.stages[stage].who:'')+' (كل القسم) —</option>'+S.cache[k].map(function(x){return '<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.name)+(x.unit?' — '+esc(x.unit):'')+'</option>'}).join('');
+}
+
+/* ---------- المشاريع ---------- */
+var F={stage:'',mine:false,q:''};
+async function viewProjects(){
+  var j=await api('/projects?scope=active'),all=j.projects;
+  var cnt={};all.forEach(function(p){cnt[p.stage]=(cnt[p.stage]||0)+1});
+  var mineN=all.filter(function(p){return p.mine}).length;
+  var list=all.filter(function(p){return (!F.stage||p.stage===F.stage)&&(!F.mine||p.mine)&&(!F.q||(p.no+' '+p.customer.name+' '+p.customer.phone).indexOf(F.q)>=0)});
+  var kp=['survey','design','pricing','approval','execution','quality','opsreview'].map(function(s){return '<button class="ne-kpi kp'+(F.stage===s?' on':'')+'" data-st="'+s+'" style="--c:'+(s==='opsreview'?'var(--ne-red)':'var(--ne-800)')+'"><b>'+(cnt[s]||0)+'</b><span>'+esc(S.me.stages[s].t)+'</span></button>'}).join('');
+  render(head('proj','المشاريع','مسار المشروع: المبيعات ← الكشف الموقعي ← التصميم (عند الحاجة) ← الحسابات (التسعير) ← المبيعات (موافقة الزبون) ← التنفيذ ← الجودة والمتابعة ← الأرشيف',S.me.canCreate?'<a class="ne-btn pri" href="#new">+ مشروع جديد</a>':'')+tabs('projects')+
+   '<div class="ne-kpis">'+kp+'</div>'+
+   '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(F.mine?' pri':'')+'" id="fMine">بانتظاري ('+mineN+')</button>'+(F.stage?'<button class="ne-btn sm" id="fClr">كل المراحل ✕</button>':'')+'</div><input class="ne-input" id="fQ" placeholder="بحث: الرقم، الزبون، الهاتف" value="'+esc(F.q)+'" style="max-width:280px"></header>'+
+   (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>المرحلة</th><th class="hide-sm">لدى</th><th class="hide-sm">آخر تحديث</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'<div class="ne-small muted">'+esc(p.customer.phone||'')+'</div></td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+'</td><td class="hide-sm">'+esc(p.assigneeName||(S.me.stages[p.stage]||{}).who||'')+'</td><td class="hide-sm">'+when(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا مشاريع</b>'+(S.me.canCreate?'أضف مشروعاً جديداً من الزر أعلاه':'تظهر هنا المشاريع التي تصل إلى قسمك')+'</div>')+'</div>');
+  $$('[data-st]').forEach(function(b){b.onclick=function(){F.stage=F.stage===b.dataset.st?'':b.dataset.st;viewProjects()}});
+  $('#fMine').onclick=function(){F.mine=!F.mine;viewProjects()};if($('#fClr'))$('#fClr').onclick=function(){F.stage='';viewProjects()};
+  $('#fQ').oninput=function(){F.q=this.value.trim();clearTimeout(F.t);F.t=setTimeout(function(){viewProjects().then(function(){var q=$('#fQ');q.focus();q.setSelectionRange(q.value.length,q.value.length)})},350)};
+  $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
+}
+async function viewNew(){
+  if(!S.me.canCreate)return render(head('proj','مشروع جديد')+'<div class="ne-card"><div class="ne-empty"><b>إضافة المشاريع من صلاحية قسم المبيعات</b></div></div>');
+  render(head('proj','مشروع جديد','يُضاف المشروع من قسم المبيعات ويُحوَّل مباشرة إلى موظف الكشف','<a class="ne-btn" href="#projects">→ رجوع</a>')+
+   '<div class="ne-card"><div class="bd frm" id="nf" style="border:0"><div class="grid">'+
+   '<label class="f"><span>اسم الزبون *</span><input class="ne-input" id="nName"></label><label class="f"><span>هاتف الزبون</span><input class="ne-input" id="nPhone" inputmode="tel"></label>'+
+   '<label class="f wide"><span>العنوان</span><input class="ne-input" id="nAddr"></label>'+
+   '<label class="f wide"><span>إحداثيات الموقع (GPS)</span><div class="u"><input class="ne-input" id="nGps" placeholder="اختياري"><button type="button" class="ne-btn sm" id="nGpsB">📍 موقعي</button></div></label>'+
+   '<div class="f wide"><span style="font-weight:600">نوع المشروع *</span><div class="chs">'+S.me.types.map(function(t){return '<label><input type="radio" name="ty" value="'+t+'"> '+t+'</label>'}).join('')+'</div></div>'+
+   '<label class="f"><span>سعة المنظومة المطلوبة</span><input class="ne-input" id="nCap" placeholder="مثال: 10 كيلو واط"></label>'+
+   '<label class="f"><span>تحويل إلى موظف الكشف</span><select class="ne-input" id="nAs">'+await staffOpts('survey','')+'</select></label>'+
+   '<label class="f wide"><span>ملاحظات</span><textarea class="ne-input" id="nNotes"></textarea></label></div>'+
+   '<div class="row mt"><button class="ne-btn pri" id="nSave">إنشاء المشروع وتحويله إلى الكشف</button><a class="ne-btn" href="#projects">إلغاء</a></div></div></div>');
+  $('#nGpsB').onclick=function(){var b=this;if(!navigator.geolocation)return;b.disabled=true;navigator.geolocation.getCurrentPosition(function(p){$('#nGps').value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6);b.disabled=false},function(e){toast(e.message,true);b.disabled=false})};
+  $('#nSave').onclick=async function(){var b=this,ty=$('input[name=ty]:checked');b.disabled=true;
+    try{var j=await api('/projects',{json:{customer:{name:$('#nName').value,phone:$('#nPhone').value,address:$('#nAddr').value,gps:$('#nGps').value},type:ty?ty.value:'',capacity:$('#nCap').value,notes:$('#nNotes').value,assignee:$('#nAs').value}});toast('أُنشئ المشروع '+j.project.no);location.hash='#p/'+j.project.id}
+    catch(e){toast(e.message,true);b.disabled=false}};
+}
+var ACT_UI={
+ survey:[['survey_done','إنهاء الكشف وتحويل المشروع','pri','need']],
+ design:[['design_done','إنجاز التصميم وتحويله إلى الحسابات','pri']],
+ pricing:[['priced','اعتماد السعر وتحويله إلى المبيعات','pri'],['back_design','إعادة إلى التصميم','','note']],
+ approval:[['approve','وافق الزبون ← تحويل إلى التنفيذ','pri'],['reprice','إعادة التسعير','','note'],['reject','رفض الزبون ← الأرشيف (ملغى)','red','note']],
+ execution:[['exec_done','رفع تقرير التنفيذ إلى الجودة والمتابعة','pri']],
+ quality:[['qa_pass','موافقة الجودة ← الأرشيف (منفّذ)','pri'],['qa_fail','عدم الموافقة ← إدارة العمليات','red','note']],
+ opsreview:[['ops_return','إعادة المشروع إلى التنفيذ','pri']]
+};
+var NEXT={survey_done:null,design_done:'pricing',priced:'approval',back_design:'design',approve:'execution',reprice:'pricing',exec_done:'quality',qa_fail:'opsreview',ops_return:'execution'};
+var HINT={survey:'املأ استمارة الكشف الموقعي واحفظها، ثم حدّد هل يحتاج المشروع إلى تصميم.',design:'أرفق ملفات التصميم ثم حوّل المشروع إلى قسم الحسابات للتسعير.',pricing:'املأ استمارة العرض الفني والمالي (السعر الإجمالي) واحفظها.',approval:'اعرض السعر على الزبون وسجّل قراره.',execution:'املأ قائمة تجهيز المشروع (المواد والأرقام التسلسلية) وأرفق تقرير التنفيذ وصوره.',quality:'املأ استمارة فحص ما قبل التشغيل واستمارة الاستلام النهائي والتدريب.',opsreview:'رفضت الجودة تقرير التنفيذ. راجع الملاحظات ثم أعد المشروع إلى التنفيذ.'};
+async function viewProject(id){
+  var p=(await api('/projects/'+id)).project,arch=p.archived;
+  var steps=['survey','design','pricing','approval','execution','quality','done'],ci=steps.indexOf(p.stage==='opsreview'?'quality':p.stage);
+  var stp='<div class="stp">'+steps.map(function(s,i){var cls=p.stage==='cancelled'?(i<4?'done':'skip'):i<ci?'done':i===ci?'cur':'';if(s==='design'&&p.needDesign===false)cls='skip';var nm=s==='done'?'الأرشيف':S.me.stages[s].t;return '<div class="'+cls+'"><b>'+esc(nm)+'</b>'+(i===ci&&!arch?'<span>'+esc(p.assigneeName||S.me.stages[s].who)+'</span>':'')+(s==='design'&&p.needDesign===false?'<span>لا يحتاج</span>':'')+'</div>'}).join('')+(p.stage==='cancelled'?'<div class="bad"><b>ملغى</b><span>رفض الزبون</span></div>':'')+(p.stage==='opsreview'?'<div class="bad"><b>إدارة العمليات</b><span>رفض الجودة</span></div>':'')+'</div>';
+  var act='';
+  if(p.can.act&&ACT_UI[p.stage]){
+    var nx=ACT_UI[p.stage].map(function(a){return a[0]});
+    act='<div class="act"><h3>بانتظارك: '+esc(p.stageName)+'</h3><div class="ne-small">'+esc(HINT[p.stage]||'')+'</div>'+
+    (p.stage==='survey'?'<div class="chs mt"><b>هل يحتاج المشروع إلى تصميم؟</b><label><input type="radio" name="nd" value="1"> نعم ← قسم التصميم</label><label><input type="radio" name="nd" value="0"> لا ← قسم الحسابات مباشرة</label></div>':'')+
+    '<div class="grid frm" style="border:0;padding:0;background:none;margin-top:8px"><div class="grid"><label class="f"><span>تحويل إلى موظف محدد في المرحلة التالية (اختياري)</span><select class="ne-input" id="aAs"><option value="">— كل منتسبي القسم المسؤول —</option></select></label><label class="f wide"><span>ملاحظات (مطلوبة عند الرفض أو الإعادة)</span><textarea class="ne-input" id="aNote" style="min-height:60px"></textarea></label></div></div>'+
+    '<div class="row">'+ACT_UI[p.stage].map(function(a){return '<button class="ne-btn '+(a[2]==='red'?'':a[2])+'" data-act="'+a[0]+'"'+(a[2]==='red'?' style="color:var(--ne-red);border-color:#f0b6b2"':'')+'>'+esc(a[1])+'</button>'}).join('')+'</div></div>';
+  }
+  var rt='';
+  if(p.can.route){
+    rt='<div class="ne-card"><header><h2>تعديل مسار المشروع</h2><small>نقل المشروع إلى أي مرحلة مع ذكر السبب</small></header><div class="bd"><div class="row"><select class="ne-input" id="rSt" style="max-width:240px">'+Object.keys(S.me.stages).map(function(s){return '<option value="'+s+'"'+(s===p.stage?' selected':'')+'>'+esc(S.me.stages[s].t)+'</option>'}).join('')+'</select><select class="ne-input" id="rAs" style="max-width:260px"><option value="">— بلا تكليف محدد —</option></select><input class="ne-input" id="rNote" placeholder="سبب التعديل *" style="flex:1;min-width:200px"><button class="ne-btn" id="rGo">تعديل المسار</button></div></div></div>';
+  }
+  var forms='<div class="fl">'+Object.keys(FORMS).map(function(k){var f=p.forms[k],ed=p.can.forms[k];return '<div class="it"><b>'+esc(FORMS[k].t)+'</b><div class="ne-small muted">'+(f?'حُفظت: '+esc(f.byName)+' · '+when(f.at):'لم تُملأ بعد')+'</div><div class="row mt">'+((f||ed)?'<button class="ne-btn sm'+(ed?' pri':'')+'" data-form="'+k+'">'+(ed?'فتح وتعبئة':'عرض')+'</button>':'')+'<button class="ne-btn sm" data-pform="'+k+'">🖨 طباعة'+(f?'':' (فارغة)')+'</button></div></div>'}).join('')+'</div>';
+  var files=(p.files||[]).length?'<div class="files">'+p.files.map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/projects/'+p.id+'/files/'+f.id)+'" title="'+esc((S.me.stages[f.stage]||{}).t||'')+' · '+esc(f.byName)+' · '+when(f.at)+'">📎 '+esc(f.label||f.name)+'</a>'}).join('')+'</div>':'<div class="ne-small muted">لا ملفات</div>';
+  var log='<div class="log">'+(p.log||[]).slice().reverse().map(function(l){var to=l.to&&l.to!==l.from&&S.me.stages[l.to]?' ← <b>'+esc(S.me.stages[l.to].t)+'</b>':'';return '<div>'+esc(l.byName)+' <small>('+esc(l.byDept||'')+')</small>'+to+(l.note?' — '+esc(l.note):'')+'<br><small>'+when(l.at)+'</small></div>'}).join('')+'</div>';
+  var info='<div class="kv"><div><span>الزبون: </span><b>'+esc(p.customer.name)+'</b></div><div><span>الهاتف: </span>'+esc(p.customer.phone||'—')+'</div><div><span>العنوان: </span>'+esc(p.customer.address||'—')+'</div><div><span>نوع المشروع: </span><b>'+esc(p.type)+'</b></div><div><span>السعة: </span>'+esc(p.capacity||'—')+'</div><div><span>السعر: </span>'+(p.total?money(p.total)+' د.ع':'—')+'</div><div><span>أضافه: </span>'+esc(p.createdByName)+' · '+dmy(p.createdAt)+'</div>'+(p.customer.gps?'<div><span>الموقع: </span><a target="_blank" href="https://maps.google.com/?q='+encodeURIComponent(p.customer.gps)+'">'+esc(p.customer.gps)+'</a></div>':'')+'</div>'+(p.notes?'<p class="ne-note mt">'+esc(p.notes)+'</p>':'');
+  render(head('proj','مشروع \u2066'+p.no+'\u2069 — '+p.customer.name,chipStage(p)+' &nbsp; '+esc(p.type),'<button class="ne-btn" id="pAll">🖨 طباعة ملف المشروع</button><a class="ne-btn" href="#'+(arch?'archive':'projects')+'">→ رجوع</a>')+stp+act+
+   '<div class="ne-card"><header><h2>بيانات المشروع</h2></header><div class="bd">'+info+'</div></div>'+
+   '<div class="ne-card"><header><h2>الاستمارات</h2><small>تُملأ في مرحلتها وتُطبع على ورق الشركة</small></header><div class="bd">'+forms+'</div></div>'+
+   '<div class="ne-card"><header><h2>الملفات والتقارير المرفقة</h2>'+(p.can.upload?'<label class="ne-btn sm pri">+ إرفاق ملفات<input type="file" id="pUp" multiple hidden></label>':'')+'</header><div class="bd">'+files+'</div></div>'+
+   rt+
+   '<div class="ne-card"><header><h2>السجل والملاحظات</h2></header><div class="bd"><div class="row mb"><input class="ne-input" id="cNote" placeholder="أضف ملاحظة أو تواصلاً حول المشروع" style="flex:1"><button class="ne-btn" id="cGo">إضافة</button></div>'+log+'</div></div>');
+  // تحميل قوائم الموظفين
+  if($('#aAs')){var nd=function(){var a=ACT_UI[p.stage][0][0];var nxt=a==='survey_done'?(($('input[name=nd]:checked')||{}).value==='1'?'design':'pricing'):NEXT[a];if(nxt)staffOpts(nxt,'').then(function(h){$('#aAs').innerHTML=h});else $('#aAs').innerHTML='<option value="">—</option>'};nd();$$('input[name=nd]').forEach(function(r){r.onchange=nd})}
+  if($('#rSt')){var rs=function(){var s=$('#rSt').value;if(S.me.stages[s].archived){$('#rAs').innerHTML='<option value="">—</option>';return}staffOpts(s,'').then(function(h){$('#rAs').innerHTML=h})};rs();$('#rSt').onchange=rs;
+    $('#rGo').onclick=async function(){try{await api('/projects/'+p.id+'/route',{json:{stage:$('#rSt').value,assignee:$('#rAs').value,note:$('#rNote').value}});toast('عُدّل مسار المشروع');viewProject(p.id)}catch(e){toast(e.message,true)}}}
+  $$('[data-act]').forEach(function(b){b.onclick=async function(){
+    var a=b.dataset.act,body={action:a,note:$('#aNote').value,assignee:$('#aAs').value};
+    if(a==='survey_done'){var r=$('input[name=nd]:checked');if(!r)return toast('حدّد هل يحتاج المشروع إلى تصميم',true);body.needDesign=r.value==='1'}
+    if(a==='reject'&&!confirm('تأكيد: رفض الزبون ونقل المشروع إلى الأرشيف كمشروع ملغى؟'))return;
+    b.disabled=true;try{await api('/projects/'+p.id+'/action',{json:body});toast('تم');viewProject(p.id)}catch(e){toast(e.message,true);b.disabled=false}}});
+  $$('[data-form]').forEach(function(b){b.onclick=function(){openForm(p,b.dataset.form)}});
+  $$('[data-pform]').forEach(function(b){b.onclick=function(){printForm(b.dataset.pform,p)}});
+  $('#pAll').onclick=function(){var ks=Object.keys(FORMS).filter(function(k){return p.forms[k]});var body='<div class="ttl">ملف المشروع '+esc(p.no)+'</div>'+'<table class="ft"><tr><td class="l">الزبون</td><td>'+esc(p.customer.name)+' · '+esc(p.customer.phone||'')+'</td></tr><tr><td class="l">العنوان</td><td>'+esc(p.customer.address||'')+'</td></tr><tr><td class="l">نوع المشروع</td><td>'+esc(p.type)+'</td></tr><tr><td class="l">المرحلة</td><td>'+esc(p.stageName)+'</td></tr></table>'+
+    '<table class="ft"><tr><th>التاريخ</th><th>بواسطة</th><th>الإجراء</th></tr>'+(p.log||[]).map(function(l){return '<tr><td>'+when(l.at)+'</td><td>'+esc(l.byName)+'</td><td>'+(l.to&&l.to!==l.from&&S.me.stages[l.to]?'← '+esc(S.me.stages[l.to].t)+' ':'')+esc(l.note||'')+'</td></tr>'}).join('')+'</table>'+ks.map(function(k){return '<div class="pb"></div>'+formPrintBody(k,p.forms[k].data)}).join('');printHtml('ملف المشروع '+p.no,body,{footNo:p.no,footLabel:'رقم المشروع'})};
+  if($('#pUp'))$('#pUp').onchange=async function(){if(!this.files.length)return;toast('جارٍ الرفع…');try{await upload('/projects/'+p.id+'/files',this.files);toast('أُرفقت الملفات');viewProject(p.id)}catch(e){toast(e.message,true)}};
+  $('#cGo').onclick=async function(){try{await api('/projects/'+p.id+'/comment',{json:{note:$('#cNote').value}});viewProject(p.id)}catch(e){toast(e.message,true)}};
+}
+function dialog(title,body,acts){
+  var bg=document.createElement('div');bg.className='dlg-bg';bg.innerHTML='<div class="dlg"><header><b>'+esc(title)+'</b><span class="sp"></span>'+(acts||'')+'<button class="ne-btn sm" data-x>إغلاق</button></header><div class="bd">'+body+'</div></div>';
+  document.body.appendChild(bg);$('[data-x]',bg).onclick=function(){bg.remove()};return bg;
+}
+function openForm(p,key){
+  var f=p.forms[key],ed=p.can.forms[key],data=f?f.data:formDefaults(key,p);
+  var bg=dialog(FORMS[key].t+' — \u2066'+p.no+'\u2069',formHtml(key,data,!ed),(ed?'<button class="ne-btn sm acc" data-sv>حفظ</button>':'')+'<button class="ne-btn sm" data-pr>🖨 طباعة</button>');
+  var box=$('.frm',bg);wireForm(box);
+  $('[data-pr]',bg).onclick=function(){printHtml(FORMS[key].t+' — '+p.no,formPrintBody(key,ed?readForm(box,data):data),{unit:FORMS[key].unit,footNo:p.no,footLabel:'رقم المشروع'})};
+  if(ed)$('[data-sv]',bg).onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/projects/'+p.id+'/form',{json:{key:key,data:readForm(box,data)}});toast('حُفظت '+FORMS[key].t);bg.remove();viewProject(j.project.id)}catch(e){toast(e.message,true);b.disabled=false}};
+}
+async function viewArchive(){
+  var j=await api('/projects?scope=archive'),all=j.projects;
+  var list=all.filter(function(p){return (!F.ast||p.stage===F.ast)&&(!F.aq||(p.no+' '+p.customer.name+' '+p.customer.phone+' '+p.type).indexOf(F.aq)>=0)});
+  render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة — متاح لجميع الموظفين للاطلاع')+tabs('archive')+
+   '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(!F.ast?' pri':'')+'" data-a="">الكل ('+all.length+')</button><button class="ne-btn sm'+(F.ast==='done'?' pri':'')+'" data-a="done">منفّذ</button><button class="ne-btn sm'+(F.ast==='cancelled'?' pri':'')+'" data-a="cancelled">ملغى</button></div><input class="ne-input" id="aQ" placeholder="بحث" value="'+esc(F.aq||'')+'" style="max-width:260px"></header>'+
+   (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>الحالة</th><th>السعر</th><th class="hide-sm">التاريخ</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'</td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+'</td><td>'+(p.total?money(p.total):'—')+'</td><td class="hide-sm">'+dmy(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>الأرشيف فارغ</b></div>')+'</div>');
+  $$('[data-a]').forEach(function(b){b.onclick=function(){F.ast=b.dataset.a;viewArchive()}});
+  $('#aQ').oninput=function(){F.aq=this.value.trim();clearTimeout(F.t);F.t=setTimeout(function(){viewArchive().then(function(){var q=$('#aQ');q.focus();q.setSelectionRange(q.value.length,q.value.length)})},350)};
+  $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
+}
+
+/* ---------- التقارير الدورية ---------- */
+var KN={daily:'يومي',weekly:'أسبوعي',monthly:'شهري'};
+var RST={submitted:['بانتظار الاعتماد','amber'],approved:['معتمد','green'],returned:['مُعاد للتعديل','red']};
+async function viewReports(team){
+  var j=await api('/reports?scope='+(team?'dept':'mine')),L=j.reports;S.kinds=j.kinds;
+  var canTeam=S.me.isMgr;
+  render(head('rep','التقارير الدورية','يرفع كل موظف تقريره اليومي أو الأسبوعي أو الشهري إلى مدير قسمه، ويعتمده المدير أو يعيده',
+   '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a><a class="ne-btn" href="#report/new/weekly">+ أسبوعي</a><a class="ne-btn" href="#report/new/monthly">+ شهري</a>')+tabs('reports')+
+   (canTeam?'<div class="ne-tabs"><a href="#reports" class="'+(team?'':'on')+'">تقاريري</a><a href="#reports/team" class="'+(team?'on':'')+'">تقارير قسمي'+(L&&team?' ('+L.filter(function(r){return r.status==='submitted'}).length+' بانتظار الاعتماد)':'')+'</a></div>':'')+
+   '<div class="ne-card"><header><h2>'+(team?'تقارير منتسبي القسم':'تقاريري')+'</h2><button class="ne-btn sm" id="cmp">🖨 تجميع تقارير فترة في ملف واحد</button></header>'+
+   (L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>النوع</th><th>الفترة</th>'+(team?'<th>الموظف</th>':'')+'<th>المهام</th><th>الحالة</th><th class="hide-sm">أُرسل</th></tr></thead><tbody>'+L.map(function(r){var s=RST[r.status]||['',''];return '<tr class="clk" data-r="'+r.id+'"><td>'+KN[r.kind]+'</td><td>'+esc(r.day||'')+' '+dmy(r.date)+(r.dateTo?' – '+dmy(r.dateTo):'')+'</td>'+(team?'<td>'+esc(r.employeeName)+'<div class="ne-small muted">'+esc(r.unit||'')+'</div></td>':'')+'<td>'+(r.tasks||[]).length+'</td><td><span class="ne-chip '+s[1]+'">'+s[0]+'</span></td><td class="hide-sm">'+when(r.at)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا تقارير</b>'+(team?'لم يرفع منتسبو القسم تقارير بعد':'ارفع تقريرك من الأزرار أعلاه')+'</div>')+'</div>');
+  $$('[data-r]').forEach(function(r){r.onclick=function(){location.hash='#report/'+r.dataset.r}});
+  $('#cmp').onclick=function(){
+    var emps={};L.forEach(function(r){emps[r.employeeId]=r.employeeName});
+    var bg=dialog('تجميع التقارير في ملف واحد','<div class="frm" style="border:0"><div class="grid"><label class="f"><span>النوع</span><select class="ne-input" id="cK"><option value="daily">التقارير اليومية</option><option value="weekly">التقارير الأسبوعية</option><option value="monthly">التقارير الشهرية</option></select></label>'+(team?'<label class="f"><span>الموظف</span><select class="ne-input" id="cE"><option value="">كل منتسبي القسم</option>'+Object.keys(emps).map(function(k){return '<option value="'+k+'">'+esc(emps[k])+'</option>'}).join('')+'</select></label>':'')+'<label class="f"><span>من تاريخ</span><input type="date" class="ne-input" id="cF" value="'+new Date(Date.now()-6*864e5).toISOString().slice(0,10)+'"></label><label class="f"><span>إلى تاريخ</span><input type="date" class="ne-input" id="cT" value="'+today()+'"></label></div><p class="ne-note mt">مثال: التقارير اليومية لأسبوع تُجمع في ملف واحد يُقدَّم أسبوعياً للإدارة، والأسبوعية تُجمع شهرياً.</p></div>','<button class="ne-btn sm acc" data-go>طباعة الملف</button>');
+    $('[data-go]',bg).onclick=function(){var k=$('#cK',bg).value,e=$('#cE',bg)?$('#cE',bg).value:'',f=$('#cF',bg).value,t=$('#cT',bg).value;
+      var rs=L.filter(function(r){return r.kind===k&&(!e||r.employeeId===e)&&r.date>=f&&r.date<=t}).sort(function(a,b){return a.employeeName.localeCompare(b.employeeName)||a.date.localeCompare(b.date)});
+      if(!rs.length)return toast('لا تقارير في هذه الفترة',true);
+      printHtml('تجميع '+S.kinds[k]+' '+dmy(f)+' – '+dmy(t),'<div class="ttl">تجميع '+esc(S.kinds[k])+'<br><small style="font-weight:500">من '+dmy(f)+' إلى '+dmy(t)+' · '+rs.length+' تقارير</small></div>'+rs.map(function(r,i){return (i?'<div class="pb"></div>':'')+repPrintBody(r)}).join(''),{footNo:'RPT-'+(k==='daily'?'DLY':k==='weekly'?'WKL':'MTH')+'-01',footLabel:'رمز النموذج'});bg.remove()};
+  };
+}
+function repPrintBody(r){
+  var title=S.kinds?S.kinds[r.kind]:KN[r.kind];
+  var rows=(r.tasks||[]).slice();while(rows.length<(r.kind==='daily'?6:4))rows.push({});
+  return '<div class="ttl">'+esc(title)+(r.kind==='daily'?'<br><small style="font-weight:500">Daily Tasks &amp; Achievements Report</small>':'')+'</div>'+
+  '<table class="ft"><tr class="sec"><td colspan="4">01 البيانات الأساسية</td></tr><tr><td class="l">اسم الموظف</td><td>'+esc(r.employeeName)+'</td><td class="l">القسم</td><td>'+esc(r.unit||r.deptName||'')+'</td></tr><tr><td class="l">'+(r.kind==='daily'?'اليوم':'من')+'</td><td>'+(r.kind==='daily'?esc(r.day||dayOf(r.date)):dmy(r.date))+'</td><td class="l">'+(r.kind==='daily'?'التاريخ':'إلى')+'</td><td>'+(r.kind==='daily'?dmy(r.date):dmy(r.dateTo))+'</td></tr></table>'+
+  '<table class="ft"><tr class="sec"><td colspan="5">02 المهام والإنجاز</td></tr><tr><th style="width:26px">م</th><th>المهمة</th><th style="width:80px">الحالة</th><th style="width:70px">نسبة الإنجاز</th><th>الإنجاز / الملاحظات</th></tr>'+rows.map(function(t,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(t.task||'')+'</td><td>'+esc(t.status||'')+'</td><td>'+(t.pct?esc(t.pct)+'%':'')+'</td><td>'+esc(t.notes||'')+'</td></tr>'}).join('')+'</table><div class="nt">مفتاح الحالة: منجزة • قيد التنفيذ • مؤجلة</div>'+
+  ((r.metrics||[]).length?'<table class="ft"><tr class="sec"><td colspan="2">المؤشرات</td></tr>'+r.metrics.map(function(m){return '<tr><td class="l">'+esc(m.name)+'</td><td>'+esc(m.value)+'</td></tr>'}).join('')+'</table>':'')+
+  (r.summary?'<table class="ft"><tr class="sec"><td>ملخص الفترة</td></tr><tr><td>'+esc(r.summary).replace(/\n/g,'<br>')+'</td></tr></table>':'')+
+  '<table class="ft"><tr class="sec"><td>03 المعوقات والدعم المطلوب</td></tr><tr><td style="height:40px">'+esc(r.obstacles||'').replace(/\n/g,'<br>')+'</td></tr><tr class="sec"><td>04 خطة العمل '+(r.kind==='daily'?'للغد':'للفترة القادمة')+'</td></tr><tr><td>'+((r.plan||[]).length?'<ol style="margin:0;padding-inline-start:18px">'+r.plan.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol>':'&nbsp;')+'</td></tr></table>'+
+  '<div class="sg"><div>مُعدّ التقرير (الموظف)<br><small>'+esc(r.employeeName)+' · '+dmy(r.at)+'</small></div><div>اعتماد المدير المباشر<br><small>'+(r.status==='approved'&&r.review?esc(r.review.byName)+' · '+dmy(r.review.at):'')+'</small></div></div>';
+}
+async function viewReport(id,kind){
+  var r;
+  if(id==='new'){var t=today();r={kind:kind||'daily',date:kind==='daily'||!kind?t:(kind==='weekly'?new Date(Date.now()-6*864e5).toISOString().slice(0,10):t.slice(0,8)+'01'),dateTo:kind&&kind!=='daily'?t:'',tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''}}
+  else{var L=(await api('/reports?scope=mine')).reports.concat(S.me.isMgr?(await api('/reports?scope=dept')).reports:[]);r=L.filter(function(x){return x.id===id})[0];if(!r)throw new Error('التقرير غير موجود')}
+  var ed=r.canEdit,dis=ed?'':' disabled',daily=r.kind==='daily';
+  var tasks=(r.tasks||[]).slice();while(tasks.length<(daily?6:5))tasks.push({task:'',status:'',pct:'',notes:''});
+  var mets=(r.metrics||[]).slice();if(!daily)while(mets.length<4)mets.push({name:'',value:''});
+  var plan=(r.plan||[]).slice();while(plan.length<3)plan.push('');
+  var st=RST[r.status];
+  render(head('rep',(S.kinds||{})[r.kind]||'تقرير',esc(r.employeeName)+' · '+esc(r.unit||'')+(st?' &nbsp; <span class="ne-chip '+st[1]+'">'+st[0]+'</span>':''),'<button class="ne-btn" id="rPr">🖨 طباعة</button><a class="ne-btn" href="#reports">→ رجوع</a>')+
+   (r.review&&r.review.note?'<div class="ne-note mb" style="'+(r.status==='returned'?'background:#fdecea;border-color:#f5c2bd':'')+'"><b>ملاحظة المدير ('+esc(r.review.byName)+'):</b> '+esc(r.review.note)+'</div>':'')+
+   (r.canReview?'<div class="act"><h3>اعتماد التقرير</h3><div class="row"><input class="ne-input" id="vN" placeholder="ملاحظة (مطلوبة عند الإعادة)" style="flex:1;min-width:220px"><button class="ne-btn pri" data-v="approve">اعتماد</button><button class="ne-btn" data-v="return" style="color:var(--ne-red)">إعادة للتعديل</button></div></div>':'')+
+   '<div class="ne-card"><div class="bd frm" style="border:0" id="rf"><div class="grid">'+
+   '<label class="f"><span>نوع التقرير</span><select class="ne-input" id="rK"'+(id==='new'?'':' disabled')+'>'+Object.keys(KN).map(function(k){return '<option value="'+k+'"'+(k===r.kind?' selected':'')+'>'+KN[k]+'</option>'}).join('')+'</select></label>'+
+   '<label class="f"><span>'+(daily?'التاريخ':'من تاريخ')+'</span><input type="date" class="ne-input" id="rD" value="'+esc(r.date)+'"'+dis+'></label>'+
+   (daily?'<label class="f"><span>اليوم</span><input class="ne-input" id="rDay" value="'+esc(r.day||dayOf(r.date))+'" disabled></label>':'<label class="f"><span>إلى تاريخ</span><input type="date" class="ne-input" id="rT" value="'+esc(r.dateTo)+'"'+dis+'></label>')+
+   '</div><h3>المهام '+(daily?'اليومية ':'')+'والإنجاز</h3><div style="overflow-x:auto"><table id="rTasks"><thead><tr><th>م</th><th>المهمة</th><th style="width:130px">الحالة</th><th style="width:90px">نسبة الإنجاز %</th><th>الإنجاز / الملاحظات</th></tr></thead><tbody>'+tasks.map(function(t,i){return '<tr><td>'+(i+1)+'</td><td><input data-c="task" value="'+esc(t.task)+'"'+dis+'></td><td><select data-c="status" class="ne-input" style="height:34px;padding:0 6px"'+dis+'>'+['','منجزة','قيد التنفيذ','مؤجلة'].map(function(s){return '<option'+(s===t.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select></td><td><input data-c="pct" inputmode="numeric" value="'+esc(t.pct)+'"'+dis+'></td><td><input data-c="notes" value="'+esc(t.notes)+'"'+dis+'></td></tr>'}).join('')+'</tbody></table></div>'+(ed?'<button class="ne-btn sm mt" id="addT">+ مهمة</button>':'')+
+   (daily?'':'<h3>المؤشرات (اختياري)</h3><div class="ne-small muted mb">مثال للتسويق: عدد المتابعين، المتابعون الجدد، الرسائل، المشاهدات، التفاعلات</div><table id="rMet"><thead><tr><th>المؤشر</th><th>القيمة</th></tr></thead><tbody>'+mets.map(function(m){return '<tr><td><input data-c="name" value="'+esc(m.name)+'"'+dis+'></td><td><input data-c="value" value="'+esc(m.value)+'"'+dis+'></td></tr>'}).join('')+'</tbody></table>'+(ed?'<button class="ne-btn sm mt" id="addM">+ مؤشر</button>':'')+
+    '<h3>ملخص الفترة</h3><textarea class="ne-input" id="rSum"'+dis+'>'+esc(r.summary||'')+'</textarea>')+
+   '<h3>المعوقات والدعم المطلوب</h3><textarea class="ne-input" id="rObs"'+dis+'>'+esc(r.obstacles||'')+'</textarea>'+
+   '<h3>خطة العمل '+(daily?'للغد':'للفترة القادمة')+'</h3><div id="rPlan">'+plan.map(function(x,i){return '<div class="u mb"><b>'+(i+1)+'</b><input class="ne-input" value="'+esc(x)+'"'+dis+'></div>'}).join('')+'</div>'+
+   (r.id?'<h3>المرفقات</h3><div class="files">'+(r.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/reports/'+r.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق (صور، PDF، Excel)<input type="file" id="rUp" multiple hidden></label>':'')+((r.files||[]).length||ed?'':'<span class="muted ne-small">لا مرفقات</span>')+'</div>':(ed?'<p class="ne-small muted mt">يمكن إرفاق الملفات بعد إرسال التقرير.</p>':''))+
+   (ed?'<div class="row mt"><button class="ne-btn pri" id="rSave">'+(r.id?'حفظ وإعادة الإرسال':'إرسال إلى مدير القسم')+'</button>'+(r.id?'<button class="ne-btn" id="rDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+
+   '</div></div>');
+  if(id==='new')$('#rK').onchange=function(){location.hash='#report/new/'+this.value};
+  if($('#rD')&&daily)$('#rD').onchange=function(){$('#rDay').value=dayOf(this.value)};
+  function addRow(tb){var tr=tb.lastElementChild.cloneNode(true);$$('input',tr).forEach(function(i){i.value=''});$$('select',tr).forEach(function(i){i.selectedIndex=0});if(tr.firstElementChild.children.length===0)tr.firstElementChild.textContent=tb.children.length+1;tb.appendChild(tr)}
+  if($('#addT'))$('#addT').onclick=function(){addRow($('#rTasks tbody'))};
+  if($('#addM'))$('#addM').onclick=function(){addRow($('#rMet tbody'))};
+  function collect(){return{id:r.id,kind:$('#rK').value,date:$('#rD').value,dateTo:$('#rT')?$('#rT').value:'',day:daily?dayOf($('#rD').value):'',
+    tasks:$$('#rTasks tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(t){return t.task}),
+    metrics:$('#rMet')?$$('#rMet tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(m){return m.name}):[],
+    summary:$('#rSum')?$('#rSum').value:'',obstacles:$('#rObs').value,plan:$$('#rPlan input').map(function(i){return i.value.trim()}).filter(Boolean)}}
+  $('#rPr').onclick=function(){var d=ed?Object.assign({},r,collect()):r;printHtml((S.kinds||{})[r.kind]+' — '+r.employeeName,repPrintBody(d),{footNo:'RPT-'+(r.kind==='daily'?'DLY':r.kind==='weekly'?'WKL':'MTH')+'-01',footLabel:'رمز النموذج'})};
+  if($('#rSave'))$('#rSave').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/reports',{json:collect()});toast('أُرسل التقرير إلى مدير القسم');location.hash='#report/'+j.report.id;if(id===j.report.id)viewReport(j.report.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  if($('#rDel'))$('#rDel').onclick=async function(){if(!confirm('حذف التقرير؟'))return;try{await api('/reports/'+r.id+'/delete',{method:'POST'});location.hash='#reports'}catch(e){toast(e.message,true)}};
+  if($('#rUp'))$('#rUp').onchange=async function(){try{await upload('/reports/'+r.id+'/files',this.files);toast('أُرفقت');viewReport(r.id)}catch(e){toast(e.message,true)}};
+  $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/reports/'+r.id+'/review',{json:{decision:b.dataset.v,note:$('#vN').value}});toast(b.dataset.v==='approve'?'اعتُمد التقرير':'أُعيد التقرير');location.hash='#reports/team'}catch(e){toast(e.message,true)}}});
+}
+
+/* ---------- البروتوكول وخطة العمل ---------- */
+function md(t){
+  // تنسيق بسيط: # عنوان، ## عنوان فرعي، - نقطة، | جدول |
+  var out='',list=false,tbl=false;
+  String(t||'').split('\n').forEach(function(l){var s=l.trim();
+    var isL=/^[-•*]\s+/.test(s),isT=/^\|.*\|$/.test(s);
+    if(list&&!isL){out+='</ul>';list=false}if(tbl&&!isT){out+='</table>';tbl=false}
+    if(!s){out+='<div style="height:6px"></div>';return}
+    if(/^##\s+/.test(s))out+='<h3>'+esc(s.replace(/^##\s+/,''))+'</h3>';
+    else if(/^#\s+/.test(s))out+='<h2>'+esc(s.replace(/^#\s+/,''))+'</h2>';
+    else if(isL){if(!list){out+='<ul>';list=true}out+='<li>'+esc(s.replace(/^[-•*]\s+/,''))+'</li>'}
+    else if(isT){if(/^\|[\s:-]+\|/.test(s)&&/^[|\s:-]+$/.test(s))return;var cs=s.slice(1,-1).split('|');if(!tbl){out+='<table>'+'<tr>'+cs.map(function(c){return '<th>'+esc(c.trim())+'</th>'}).join('')+'</tr>';tbl=true;return}out+='<tr>'+cs.map(function(c){return '<td>'+esc(c.trim())+'</td>'}).join('')+'</tr>'}
+    else out+='<p style="margin:3px 0">'+esc(s)+'</p>';
+  });
+  if(list)out+='</ul>';if(tbl)out+='</table>';return out;
+}
+async function viewDocs(){
+  var j=await api('/docs');
+  render(head('doc','البروتوكول وخطة العمل','لكل إدارة بروتوكول عمل وخطة، يطّلع عليهما منتسبو الإدارة ويعدّلهما مدير الإدارة')+tabs('docs')+
+   (j.depts.length?'<div class="ne-grid g3">'+j.depts.map(function(d){return '<a class="ne-card clk" href="#docs/'+d.k+'" style="text-decoration:none;color:inherit;margin:0"><div class="bd"><b style="font-size:16.5px">'+esc(d.t)+'</b><div class="ne-small muted mt">البروتوكول: '+(d.protocolAt?'محدّث '+dmy(d.protocolAt):'لم يُكتب بعد')+'<br>خطة العمل: '+(d.planAt?'محدّثة '+dmy(d.planAt):'لم تُكتب بعد')+'<br>المرفقات: '+d.files+'</div>'+(d.canEdit?'<span class="ne-chip green mt">يمكنك التعديل</span>':'')+'</div></a>'}).join('')+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لم يُحدَّد قسمك بعد</b>اطلب من مدير النظام ربط حسابك بوحدتك التنظيمية في منظومة ERP</div></div>'));
+}
+async function viewDoc(k,kind){
+  kind=kind||'protocol';var d=await api('/docs/'+k),x=d[kind],nm=kind==='protocol'?'البروتوكول':'خطة العمل';
+  render(head('doc',nm+' — '+d.deptName,x&&x.at?'آخر تعديل: '+esc(x.byName)+' · '+when(x.at):'لم يُكتب بعد','<button class="ne-btn" id="dPr">🖨 طباعة</button><a class="ne-btn" href="#docs">→ رجوع</a>')+
+   '<div class="ne-tabs"><a href="#docs/'+k+'/protocol" class="'+(kind==='protocol'?'on':'')+'">البروتوكول</a><a href="#docs/'+k+'/plan" class="'+(kind==='plan'?'on':'')+'">خطة العمل</a></div>'+
+   '<div id="dBody">'+(x&&x.text?'<div class="doc">'+md(x.text)+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لم يُكتب '+nm+' بعد</b>'+(d.canEdit?'اضغط «تعديل» لكتابته':'يكتبه مدير الإدارة')+'</div></div>')+'</div>'+
+   (d.canEdit?'<div class="row mt"><button class="ne-btn pri" id="dEd">✎ تعديل '+nm+'</button></div>':'')+
+   '<div class="ne-card mt"><header><h2>المرفقات</h2>'+(d.canEdit?'<label class="ne-btn sm pri">+ إرفاق ملف<input type="file" id="dUp" multiple hidden></label>':'')+'</header><div class="bd">'+((d.files||[]).length?'<div class="files">'+d.files.map(function(f){return '<span class="row" style="gap:2px"><a target="_blank" href="'+fileUrl('/api/mobile/office/docs/'+k+'/files/'+f.id)+'">📎 '+esc(f.label||f.name)+'</a>'+(d.canEdit?'<button class="ne-btn sm ghost" data-del="'+f.id+'" title="حذف">✕</button>':'')+'</span>'}).join('')+'</div>':'<span class="ne-small muted">لا مرفقات</span>')+'</div></div>');
+  $('#dPr').onclick=function(){printHtml(nm+' — '+d.deptName,'<div class="ttl">'+esc(nm)+' — '+esc(d.deptName)+'</div><div class="doc">'+md(x&&x.text)+'</div>',{unit:d.deptName})};
+  if($('#dEd'))$('#dEd').onclick=function(){
+    $('#dBody').innerHTML='<div class="big"><div class="ne-note mb">التنسيق: سطر يبدأ بـ <b>#</b> عنوان، و<b>##</b> عنوان فرعي، و<b>-</b> نقطة، والجدول بأسطر مثل <b>| العمود 1 | العمود 2 |</b></div><textarea class="ne-input" id="dTx">'+esc(x&&x.text||'')+'</textarea><div class="row mt"><button class="ne-btn pri" id="dSv">حفظ</button><button class="ne-btn" id="dCn">إلغاء</button></div></div>';this.remove();
+    $('#dCn').onclick=function(){viewDoc(k,kind)};
+    $('#dSv').onclick=async function(){try{await api('/docs/'+k,{json:{kind:kind,text:$('#dTx').value}});toast('حُفظ');viewDoc(k,kind)}catch(e){toast(e.message,true)}};
+  };
+  if($('#dUp'))$('#dUp').onchange=async function(){try{await upload('/docs/'+k+'/files',this.files);toast('أُرفق');viewDoc(k,kind)}catch(e){toast(e.message,true)}};
+  $$('[data-del]').forEach(function(b){b.onclick=async function(){if(!confirm('حذف المرفق؟'))return;try{await api('/docs/'+k+'/files/'+b.dataset.del+'/delete',{method:'POST'});viewDoc(k,kind)}catch(e){toast(e.message,true)}}});
+}
+
+/* ---------- سجل الأرقام التسلسلية ---------- */
+async function viewSerials(){
+  var rows=(await api('/serials')).rows;
+  var tbl=function(pr){return '<table class="'+(pr?'ft':'ne-table')+'"><thead><tr><th>ت</th><th>رقم المشروع</th><th>اسم الزبون</th><th>نوع الجهاز</th><th>الموديل</th><th>الرقم التسلسلي</th><th>تاريخ التركيب</th><th>انتهاء الضمان</th></tr></thead><tbody>'+rows.map(function(r,i){return '<tr'+(pr?'':' class="clk" data-p="'+r.projectId+'"')+'><td>'+(i+1)+'</td><td><bdi>'+esc(r.projectNo)+'</bdi></td><td>'+esc(r.customer)+'</td><td>'+esc(r.device)+'</td><td>'+esc(r.model)+'</td><td><b>'+esc(r.serial)+'</b></td><td>'+dmy(r.installDate)+'</td><td>'+(r.warrantyEnd?dmy(r.warrantyEnd):'—')+'</td></tr>'}).join('')+'</tbody></table>'};
+  var NOTE='ملاحظة: يُعدّ أي جهاز غير مدرج في هذا السجل بالرقم التسلسلي غير مشمول بضمان الشركة.';
+  render(head('ser','سجل الأرقام التسلسلية','يُبنى تلقائياً من قوائم تجهيز المشاريع، وتاريخ انتهاء الضمان من ضمانات العرض الفني والمالي','<button class="ne-btn" id="sPr">🖨 طباعة السجل</button>')+tabs('serials')+
+   '<div class="ne-card">'+(rows.length?'<div style="overflow-x:auto">'+tbl(false)+'</div>':'<div class="ne-empty"><b>السجل فارغ</b>يُملأ عند حفظ الأرقام التسلسلية في «قائمة تجهيز المشروع»</div>')+'</div><p class="ne-note">'+NOTE+'</p>');
+  $('#sPr').onclick=function(){printHtml('سجل الأرقام التسلسلية','<div class="ttl">استمارة سجل الأرقام التسلسلية</div>'+tbl(true)+'<div class="nt">'+NOTE+'</div>',{landscape:true})};
+  $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
+}
+
+/* ---------- التوجيه ---------- */
+async function route(){
+  var h=(location.hash||'#projects').slice(1).split('/');
+  try{
+    if(h[0]==='p')await viewProject(h[1]);
+    else if(h[0]==='new')await viewNew();
+    else if(h[0]==='archive')await viewArchive();
+    else if(h[0]==='reports')await viewReports(h[1]==='team');
+    else if(h[0]==='report')await viewReport(h[1],h[2]);
+    else if(h[0]==='docs')await (h[1]?viewDoc(h[1],h[2]):viewDocs());
+    else if(h[0]==='serials')await viewSerials();
+    else await viewProjects();
+  }catch(e){fail(e)}
+}
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/)/.test(h)){history.back();return true}return false};
+(async function(){
+  try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
+  catch(e){return fail(e)}
+  window.addEventListener('hashchange',route);route();
+})();
+})();
+</script>
+</body></html>
