@@ -92,6 +92,7 @@
     rep: SV('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
     doc: SV('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/>'),
     ser: SV('<path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/>'),
+    swot: SV('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>'),
     grid: SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),
     users: SV('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
     clock: SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
@@ -129,6 +130,8 @@
     { h: 'archive', t: 'أرشيف المشاريع', i: ICO.arch },
     { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
     { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
+    { h: 'minutes', t: 'محاضر الاجتماعات', i: ICO.users },
+    { h: 'swot', t: 'تحليل SWOT', i: ICO.swot, need: 'swot' },
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
     { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' }
   ];
@@ -137,7 +140,7 @@
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
@@ -152,13 +155,16 @@
   var COMMON = [
     { t: 'التقارير الدورية', i: 'rep', go: 'o:reports' },
     { t: 'البروتوكول وخطة العمل', i: 'doc', go: 'o:docs/{k}' },
-    { t: 'الاستمارات والطلبات', i: 'form', go: 'r:/hr/forms', any: ['forms.use', 'forms.all', 'hr.view'] },
+    { t: 'محاضر الاجتماعات', i: 'users', go: 'o:minutes' },
+    { t: 'استماراتي وطلباتي', i: 'form', go: 'r:/hr/forms?tab=myreq', any: ['forms.use', 'forms.all', 'hr.view'] },
     { t: 'المراسلات والكتب', i: 'mail', go: 'r:/correspondence', any: ['correspondence.view'] },
     { t: 'تقارير الأقسام', i: 'chart', go: 'r:/reports', any: ['reports.view', 'reports.all'] },
     { t: 'أرشيف المشاريع', i: 'arch', go: 'o:archive' }
   ];
   var DEPTS = [
     { k: 'adm', t: 'الشؤون الإدارية والدعم الإداري', i: 'users', items: [
+      { t: 'استمارات وطلبات الشؤون الإدارية', i: 'form', go: 'r:/hr/forms?tab=dept:ADM', forms: true },
+      { t: 'استمارات وطلبات الموارد البشرية', i: 'form', go: 'r:/hr/forms?tab=dept:HR', forms: true },
       { t: 'الجداول (الاستقبال)', i: 'grid', go: 'o:sheets', sheets: true },
       { t: 'شؤون الموظفين', i: 'users', go: 'r:/hr/staff', any: ['hr.view'] },
       { t: 'التوظيف والتعيين', i: 'hire', go: 'r:/hr/talent', any: ['hr.edit', 'hr.approve', 'hr.admin'] },
@@ -168,13 +174,16 @@
       { t: 'مكتبة الشركة', i: 'lib', go: 'r:/library' },
       { t: 'الأرشيف الإلكتروني', i: 'arch', go: 'r:/archive', any: ['archive.view'] }] },
     { k: 'trn', t: 'التدريب والتطوير', i: 'grad', items: [
+      { t: 'استمارات وطلبات التدريب', i: 'form', go: 'r:/hr/forms?tab=dept:TRN', forms: true },
       { t: 'الدورات والاحتياجات', i: 'grad', go: 'r:/hr/training', any: ['training.view'] },
       { t: 'برامج التهيئة', i: 'users', go: 'r:/hr/onboarding', any: ['training.view'] }] },
     { k: 'fin', t: 'الإدارة المالية والحسابات', i: 'money', items: [
+      { t: 'استمارات وطلبات المالية', i: 'form', go: 'r:/hr/forms?tab=dept:FIN', forms: true },
       { t: 'تسعير المشاريع', i: 'proj', go: 'o:projects' },
       { t: 'الرواتب والمستحقات', i: 'money', go: 'r:/hr/payroll', any: ['hr.payroll'] },
       { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] },
     { k: 'ops', t: 'إدارة العمليات', i: 'proj', items: [
+      { t: 'استمارات وطلبات العمليات', i: 'form', go: 'r:/hr/forms?tab=dept:PRJ', forms: true },
       { t: 'المشاريع', i: 'proj', go: 'o:projects' },
       { t: 'مهامي الميدانية', i: 'tasks', go: 'f:mytasks', fp: 'attendance' },
       { t: 'مسح رمز الحضور', i: 'scan', go: 'f:scan', fp: 'attendance' },
@@ -184,16 +193,20 @@
       { t: 'المخازن والمشتريات', i: 'box', go: 'r:/hr/stores', any: ['@PUR'] },
       { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' }] },
     { k: 'eng', t: 'الإدارة الهندسية', i: 'shield', items: [
+      { t: 'استمارات وطلبات الهندسية', i: 'form', go: 'r:/hr/forms?tab=dept:ENG', forms: true },
       { t: 'المشاريع الميدانية', i: 'field', go: 'r:/field', eng: true },
       { t: 'المشاريع (التصميم والجودة)', i: 'proj', go: 'o:projects' },
       { t: 'تطبيق الكشف', i: 'survey', go: 'f:survey', fp: 'survey' },
       { t: 'تطبيق التنفيذ', i: 'execution', go: 'f:execution', fp: 'execution' },
       { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' }] },
     { k: 'sales', t: 'إدارة المبيعات والتسويق', i: 'chart', items: [
+      { t: 'استمارات وطلبات المبيعات', i: 'form', go: 'r:/hr/forms?tab=dept:SAL', forms: true },
+      { t: 'تحليل SWOT', i: 'swot', go: 'o:swot', swot: true },
       { t: 'مشروع جديد', i: 'add', go: 'o:new' },
       { t: 'المشاريع وموافقة الزبائن', i: 'proj', go: 'o:projects' },
       { t: 'العملاء وعروض الأسعار', i: 'users', go: 'r:/hr/crm', any: ['@SAL'] }] },
     { k: 'pur', t: 'إدارة المشتريات والتجارة العامة', i: 'cart', items: [
+      { t: 'استمارات وطلبات المشتريات', i: 'form', go: 'r:/hr/forms?tab=dept:PUR', forms: true },
       { t: 'المخازن والمشتريات', i: 'box', go: 'r:/hr/stores', any: ['@PUR'] },
       { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' },
       { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] }
@@ -205,6 +218,8 @@
       if (x.fp && fp.indexOf(x.fp) < 0) return false;
       if (x.go === 'o:serials' && !canSerials()) return false;
       if (x.sheets && !(org() || {}).sheets) return false;
+      if (x.swot && !(org() || {}).swot) return false;
+      if (x.forms && !erpCan(['forms.use', 'forms.all', 'hr.view'])) return false;
       return erpCan(x.any);
     });
   }
