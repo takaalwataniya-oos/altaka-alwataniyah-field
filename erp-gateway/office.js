@@ -37,11 +37,20 @@ module.exports = function office(ctx) {
     ['pur', /المشتريات|التجارة|المخازن/],
     ['fin', /المالي|الحسابات|الرواتب|المستحقات|محاسب/],
     ['trn', /التدريب|التطوير|التهيئة/],
-    ['adm', /الشؤون الإدارية|الدعم الإداري|الموارد البشرية|شؤون الموظفين|المكتبة|الاستقبال|السكرتارية|الإدارية/]
+    ['adm', /الشؤون الإدارية|الدعم الإداري|الموارد البشرية|شؤون الموظفين|المكتبة|الاستقبال|السكرتارية|الإدارية|الأرشيف والمراسلات|التوظيف/]
   ];
+  // رموز وحدات ERP (أدق من الأسماء): GM الإدارة العليا، ADM/HR الشؤون الإدارية، ENG الهندسية، PRJ العمليات، FIN المالية، PUR المشتريات، SAL المبيعات، TRN التدريب
+  const CODE_DEPT = { GM: 'top', ADM: 'adm', HR: 'adm', ENG: 'eng', PRJ: 'ops', FIN: 'fin', PUR: 'pur', SAL: 'sales', TRN: 'trn' };
+  function deptFromCodes(codes) {
+    if (!Array.isArray(codes) || !codes.length) return '';
+    const ks = [...new Set(codes.map(c => CODE_DEPT[String(c).split('-')[0].toUpperCase()]).filter(Boolean))];
+    if (ks.includes('top')) return 'top';
+    return ks.length === 1 ? ks[0] : '';
+  }
   function deptOf(e) {
     if (!e) return '';
     if (e.officeDept && DEPT_NAME[e.officeDept]) return e.officeDept;
+    const byCode = deptFromCodes(e.deptCodes); if (byCode) return byCode;
     const d = String(e.department || '');
     for (const [k, re] of DEPT_RE) if (re.test(d)) return k;
     const j = String(e.jobTitle || '');
@@ -54,7 +63,7 @@ module.exports = function office(ctx) {
   function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
   // الجداول (اتصالات الزبائن، بيانات الزبائن، المقابلات…): للموظفين الإداريين والاستقبال
   const RECEPTION_RE = /استقبال|الاستعلامات|رسبشن|reception|سكرتار/i;
-  function canSheets(e) { return !!e && (isTop(e) || deptOf(e) === 'adm' || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
+  function canSheets(e) { return !!e && (isTop(e) || deptOf(e) === 'adm' || (e.deptCodes || []).some(c => /^ADM-REC/i.test(c)) || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
   function orgOf(e) {
     const k = deptOf(e);

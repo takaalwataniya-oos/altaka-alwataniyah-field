@@ -1034,6 +1034,7 @@ function employeeForErp(userName, me) {
     db.employees.push(e);
   } else if (e.source === 'erp') { e.name = name; e.department = unitName(me) || e.department; e.jobTitle = jobOf(me) || e.jobTitle; }
   e.erpUser = userName; if (eid) e.erpEmployeeId = String(eid); e.updatedAt = nowIso();
+  if (me && Array.isArray(me.deptCodes)) e.deptCodes = me.deptCodes.map(String).slice(0, 60);
   if (me && Array.isArray(me.roles)) e.erpRoles = me.roles.map(x => typeof x === 'string' ? x : x ? [x.code, x.key, x.name, x.nameAr].filter(Boolean).join(' ') : '').filter(Boolean).slice(0, 30);
   return e;
 }
