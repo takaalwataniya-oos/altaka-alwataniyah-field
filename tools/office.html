@@ -53,6 +53,16 @@ textarea.ne-input{min-height:90px;resize:vertical;line-height:1.7}
 .muted{color:var(--ne-ink-500)}
 .right{text-align:left}
 
+
+/* SWOT */
+.swg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.swq{border-radius:14px;padding:12px 14px;border:1px solid var(--ne-line);background:#fff}
+.swq h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px}.swq h3 small{font-weight:500;color:var(--ne-ink-500);font-size:13px}
+.swq textarea{min-height:150px;width:100%;border:0;background:transparent;resize:vertical;font:inherit;line-height:1.9;outline:none}
+.swq ul{margin:0;padding-inline-start:20px;line-height:1.9}
+.sw-s{border-top:5px solid #1e9a48;background:#f3fbf6}.sw-w{border-top:5px solid #d6453d;background:#fdf5f4}.sw-o{border-top:5px solid #2b7fd0;background:#f3f8fd}.sw-t{border-top:5px solid #b7791f;background:#fffaf0}
+.dec td input{width:100%}
+@media(max-width:700px){.swg{grid-template-columns:1fr}}
 /* الجداول */
 .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .sg-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--ne-line);border-radius:14px;background:#fff}
@@ -221,12 +231,16 @@ var IC={
  rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
+ swot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+ min:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 3h6M16 7h6M19 11h3"/></svg>',
  ser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>'
 };
 function tabs(cur){
   var t=[['projects','المشاريع'],['archive','أرشيف المشاريع'],['reports','التقارير الدورية'],['docs','البروتوكول وخطة العمل']];
   if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
   if(S.me.sheets)t.push(['sheets','الجداول']);
+  t.splice(3,0,['minutes','محاضر الاجتماعات']);
+  if(S.me.swot)t.push(['swot','تحليل SWOT']);
   return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
 }
 function head(ic,t,sub,acts){return '<div class="ne-ph"><div class="ne-ph-t"><div class="ne-ph-ic">'+IC[ic]+'</div><div><h1>'+esc(t)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div></div><div class="ne-ph-a">'+(acts||'')+'</div></div>'}
@@ -553,6 +567,88 @@ async function viewSheet(key){
   };
 }
 
+/* ---------- تحليل SWOT (المبيعات والتسويق) ---------- */
+var SWQ=[['s','نقاط القوة','Strengths','داخلية · إيجابية'],['w','نقاط الضعف','Weaknesses','داخلية · سلبية'],['o','الفرص','Opportunities','خارجية · إيجابية'],['t','التهديدات','Threats','خارجية · سلبية']];
+var SWS=[['so','استراتيجيات القوة–الفرص (SO)','استغلال نقاط القوة لاقتناص الفرص'],['wo','استراتيجيات الضعف–الفرص (WO)','معالجة الضعف بالاستفادة من الفرص'],['st','استراتيجيات القوة–التهديدات (ST)','استخدام القوة لمواجهة التهديدات'],['wt','استراتيجيات الضعف–التهديدات (WT)','تقليل الضعف وتجنّب التهديدات']];
+async function viewSwots(){
+  var j=await api('/swot');
+  render(head('swot','تحليل SWOT','تحليل نقاط القوة والضعف والفرص والتهديدات لمنتج أو عرض أو حملة أو سوق — لإدارة المبيعات والتسويق','<a class="ne-btn pri" href="#swot/new">+ تحليل جديد</a>')+tabs('swot')+
+   (j.items.length?'<div class="ne-grid g3">'+j.items.map(function(x){return '<a class="ne-card clk" href="#swot/'+x.id+'" style="text-decoration:none;color:inherit;margin:0"><div class="bd"><b style="font-size:16.5px">'+esc(x.title)+'</b>'+(x.subject?'<div class="ne-small muted">'+esc(x.subject)+'</div>':'')+'<div class="row mt" style="gap:6px"><span class="ne-chip green">قوة '+x.s.length+'</span><span class="ne-chip red">ضعف '+x.w.length+'</span><span class="ne-chip blue">فرص '+x.o.length+'</span><span class="ne-chip amber">تهديدات '+x.t.length+'</span></div><div class="ne-small muted mt">'+esc(x.byName)+' · '+dmy(x.date)+'</div></div></a>'}).join('')+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لا تحليلات بعد</b>ابدأ بتحليل لعرض أو منتج أو حملة تسويقية</div></div>'));
+}
+function swotPrint(x){
+  var q=function(k,t,c){return '<td style="width:50%;vertical-align:top;border-top:4px solid '+c+'"><b>'+t+'</b><ul style="margin:4px 0;padding-inline-start:18px">'+(x[k]||[]).map(function(i){return '<li>'+esc(i)+'</li>'}).join('')+'</ul></td>'};
+  var st=SWS.filter(function(z){return (x[z[0]]||[]).length}).map(function(z){return '<tr><td class="l">'+esc(z[1])+'</td><td><ul style="margin:0;padding-inline-start:18px">'+x[z[0]].map(function(i){return '<li>'+esc(i)+'</li>'}).join('')+'</ul></td></tr>'}).join('');
+  return '<div class="ttl">تحليل SWOT — '+esc(x.title)+'</div><table class="ft"><tr><td class="l">الموضوع</td><td>'+esc(x.subject||'')+'</td><td class="l">التاريخ</td><td>'+dmy(x.date)+'</td></tr><tr><td class="l">أعدّه</td><td colspan="3">'+esc(x.byName||S.me.employee.name)+'</td></tr></table>'+
+   '<table class="ft"><tr>'+q('s','نقاط القوة (S)','#1e9a48')+q('w','نقاط الضعف (W)','#d6453d')+'</tr><tr>'+q('o','الفرص (O)','#2b7fd0')+q('t','التهديدات (T)','#b7791f')+'</tr></table>'+
+   (st?'<table class="ft"><tr class="sec"><td colspan="2">الاستراتيجيات المقترحة</td></tr>'+st+'</table>':'')+(x.notes?'<table class="ft"><tr class="sec"><td>ملاحظات</td></tr><tr><td>'+esc(x.notes).replace(/\n/g,'<br>')+'</td></tr></table>':'');
+}
+async function viewSwot(id){
+  var x;if(id==='new')x={title:'',subject:'',date:today(),s:[],w:[],o:[],t:[],so:[],wo:[],st:[],wt:[],notes:'',canEdit:true};
+  else{x=(await api('/swot')).items.filter(function(i){return i.id===id})[0];if(!x)throw new Error('التحليل غير موجود')}
+  var ed=x.canEdit,dis=ed?'':' disabled';
+  render(head('swot',id==='new'?'تحليل SWOT جديد':x.title,x.byName?esc(x.byName)+' · '+when(x.updatedAt):'اكتب كل بند في سطر مستقل','<button class="ne-btn" id="swPr">🖨 طباعة</button><a class="ne-btn" href="#swot">→ رجوع</a>')+
+   '<div class="ne-card"><div class="bd frm" style="border:0"><div class="grid"><label class="f"><span>عنوان التحليل *</span><input class="ne-input" id="swT" value="'+esc(x.title)+'" placeholder="مثال: عرض منظومة 10 أمبير المنزلية"'+dis+'></label><label class="f"><span>الموضوع (منتج، عرض، حملة، سوق، منافس)</span><input class="ne-input" id="swSub" value="'+esc(x.subject)+'"'+dis+'></label><label class="f"><span>التاريخ</span><input type="date" class="ne-input" id="swD" value="'+esc(x.date)+'"'+dis+'></label></div></div></div>'+
+   '<div class="swg">'+SWQ.map(function(q){return '<div class="swq sw-'+q[0]+'"><h3>'+q[1]+' <small>'+q[2]+' · '+q[3]+'</small></h3><textarea data-q="'+q[0]+'" placeholder="بند في كل سطر"'+dis+'>'+esc((x[q[0]]||[]).join('\n'))+'</textarea></div>'}).join('')+'</div>'+
+   '<div class="ne-card mt"><header><h2>الاستراتيجيات المقترحة (مصفوفة TOWS)</h2><small>اختياري</small></header><div class="bd"><div class="swg">'+SWS.map(function(z){return '<label class="f"><span style="font-weight:700">'+z[1]+'</span><div class="ne-small muted">'+z[2]+'</div><textarea class="ne-input" data-q="'+z[0]+'"'+dis+'>'+esc((x[z[0]]||[]).join('\n'))+'</textarea></label>'}).join('')+'</div>'+
+   '<label class="f mt" style="display:block"><span style="font-weight:600">ملاحظات</span><textarea class="ne-input" id="swN"'+dis+'>'+esc(x.notes||'')+'</textarea></label>'+
+   (ed?'<div class="row mt"><button class="ne-btn pri" id="swSv">حفظ التحليل</button>'+(x.id?'<button class="ne-btn" id="swDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+'</div></div>');
+  function collect(){var d={id:x.id,title:$('#swT').value,subject:$('#swSub').value,date:$('#swD').value,notes:$('#swN').value};$$('[data-q]').forEach(function(t){d[t.dataset.q]=t.value.split('\n').map(function(l){return l.replace(/^[-•*\d.)\s]+/,'').trim()}).filter(Boolean)});return d}
+  $('#swPr').onclick=function(){var d=ed?Object.assign({},x,collect()):x;printHtml('تحليل SWOT — '+(d.title||''),swotPrint(d),{unit:'إدارة المبيعات والتسويق'})};
+  if($('#swSv'))$('#swSv').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/swot',{json:collect()});toast('حُفظ التحليل');if(id==='new')location.hash='#swot/'+j.item.id;else viewSwot(j.item.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  if($('#swDel'))$('#swDel').onclick=async function(){if(!confirm('حذف التحليل؟'))return;try{await api('/swot/'+x.id+'/delete',{method:'POST'});location.hash='#swot'}catch(e){toast(e.message,true)}};
+}
+
+/* ---------- محاضر الاجتماعات (لكل قسم، يعتمدها مدير القسم) ---------- */
+var MST={submitted:['بانتظار اعتماد المدير','amber'],approved:['معتمد','green'],returned:['مُعاد للتعديل','red']};
+async function viewMinutes(scope){
+  var j=await api('/minutes?scope='+(scope==='review'?'review':scope==='mine'?'mine':'dept')),L=j.minutes;
+  render(head('min','محاضر الاجتماعات','يكتب موظفو القسم محضر الاجتماع ويُرفع إلى مدير القسم لاعتماده'+(j.myDeptName?' — '+esc(j.myDeptName):''),'<a class="ne-btn pri" href="#minute/new">+ محضر اجتماع جديد</a>')+tabs('minutes')+
+   '<div class="ne-tabs"><a href="#minutes" class="'+(scope==='dept'?'on':'')+'">محاضر القسم</a><a href="#minutes/mine" class="'+(scope==='mine'?'on':'')+'">محاضري</a>'+(S.me.isMgr?'<a href="#minutes/review" class="'+(scope==='review'?'on':'')+'">بانتظار اعتمادي'+(j.pending?' <em>'+j.pending+'</em>':'')+'</a>':'')+'</div>'+
+   '<div class="ne-card">'+(L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الموضوع</th><th class="hide-sm">القسم</th><th class="hide-sm">كتبه</th><th>الحالة</th></tr></thead><tbody>'+L.map(function(m){var st=MST[m.status]||['',''];return '<tr class="clk" data-m="'+m.id+'"><td><b>'+m.no+'</b></td><td>'+dmy(m.date)+'</td><td>'+esc(m.subject)+'</td><td class="hide-sm">'+esc(m.deptName)+'</td><td class="hide-sm">'+esc(m.employeeName)+'</td><td><span class="ne-chip '+st[1]+'">'+st[0]+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا محاضر</b>'+(scope==='review'?'لا محاضر بانتظار اعتمادك':'اكتب محضر الاجتماع من الزر أعلاه')+'</div>')+'</div>');
+  $$('[data-m]').forEach(function(r){r.onclick=function(){location.hash='#minute/'+r.dataset.m}});
+}
+function minPrint(m){
+  var li=function(a){return (a&&a.length)?'<ol style="margin:0;padding-inline-start:20px">'+a.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol>':'&nbsp;'};
+  return '<div class="ttl">محضر اجتماع '+esc(m.deptName||'')+'</div>'+
+   '<table class="ft"><tr><td class="l">رقم المحضر</td><td>'+esc(m.no||'')+'</td><td class="l">تاريخ الاجتماع</td><td>'+dmy(m.date)+'</td></tr>'+
+   '<tr><td class="l">وقت الاجتماع</td><td>'+(m.timeFrom?'من '+esc(m.timeFrom)+' ':'')+(m.timeTo?'إلى '+esc(m.timeTo):'')+'</td><td class="l">مكان الاجتماع</td><td>'+esc(m.place||'')+'</td></tr>'+
+   '<tr><td class="l">رئيس الاجتماع</td><td>'+esc(m.chair||'')+'</td><td class="l">مقرر الاجتماع</td><td>'+esc(m.secretary||'')+'</td></tr>'+
+   '<tr><td class="l">الحضور</td><td colspan="3">'+li(m.attendees)+'</td></tr><tr><td class="l">موضوع الاجتماع</td><td colspan="3"><b>'+esc(m.subject||'')+'</b></td></tr></table>'+
+   '<table class="ft"><tr class="sec"><td>أولاً: محاور الاجتماع</td></tr><tr><td>'+li(m.topics)+'</td></tr></table>'+
+   '<table class="ft"><tr class="sec"><td colspan="4">ثانياً: القرارات والتوصيات</td></tr><tr><th style="width:26px">ت</th><th>القرار / التوصية</th><th style="width:22%">المسؤول</th><th style="width:15%">الموعد</th></tr>'+((m.decisions||[]).length?m.decisions.map(function(d,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(d.text)+'</td><td>'+esc(d.owner||'')+'</td><td>'+(d.due?dmy(d.due):'')+'</td></tr>'}).join(''):'<tr><td colspan="4">&nbsp;</td></tr>')+'</table>'+
+   (m.notes?'<table class="ft"><tr class="sec"><td>ملاحظات</td></tr><tr><td>'+esc(m.notes).replace(/\n/g,'<br>')+'</td></tr></table>':'')+
+   '<div class="sg"><div>مقرر الاجتماع<br><small>'+esc(m.secretary||m.employeeName||'')+'</small></div><div>اعتماد مدير القسم<br><small>'+(m.status==='approved'&&m.review?esc(m.review.byName)+' · '+dmy(m.review.at):'')+'</small></div></div>';
+}
+async function viewMinute(id){
+  var m;
+  if(id==='new')m={date:today(),timeFrom:'',timeTo:'',place:'مقر الشركة',chair:'',secretary:S.me.employee.name,attendees:[],subject:'',topics:[],decisions:[],notes:'',files:[],canEdit:true,deptName:S.me.deptName||'',employeeName:S.me.employee.name};
+  else{m=(await api('/minutes?scope=dept')).minutes.filter(function(x){return x.id===id})[0]||(await api('/minutes?scope=review')).minutes.filter(function(x){return x.id===id})[0];if(!m)throw new Error('المحضر غير موجود')}
+  var ed=m.canEdit,dis=ed?'':' disabled',st=MST[m.status];
+  var dec=(m.decisions||[]).slice();while(dec.length<4)dec.push({text:'',owner:'',due:''});
+  var ta=function(idv,a,ph){return '<textarea class="ne-input" id="'+idv+'" placeholder="'+ph+'"'+dis+'>'+esc((a||[]).join('\n'))+'</textarea>'};
+  render(head('min',id==='new'?'محضر اجتماع جديد':'محضر اجتماع رقم '+m.no,esc(m.deptName||'')+(st?' &nbsp; <span class="ne-chip '+st[1]+'">'+st[0]+'</span>':''),'<button class="ne-btn" id="mnPr">🖨 طباعة</button><a class="ne-btn" href="#minutes">→ رجوع</a>')+
+   (m.review&&m.review.note?'<div class="ne-note mb" style="'+(m.status==='returned'?'background:#fdecea;border-color:#f5c2bd':'')+'"><b>ملاحظة المدير ('+esc(m.review.byName)+'):</b> '+esc(m.review.note)+'</div>':'')+
+   (m.canReview?'<div class="act"><h3>اعتماد المحضر</h3><div class="row"><input class="ne-input" id="mvN" placeholder="ملاحظة (مطلوبة عند الإعادة)" style="flex:1;min-width:220px"><button class="ne-btn pri" data-v="approve">اعتماد</button><button class="ne-btn" data-v="return" style="color:var(--ne-red)">إعادة للتعديل</button></div></div>':'')+
+   '<div class="ne-card"><div class="bd frm" style="border:0"><div class="grid">'+
+   '<label class="f"><span>تاريخ الاجتماع *</span><input type="date" class="ne-input" id="mnD" value="'+esc(m.date)+'"'+dis+'></label>'+
+   '<label class="f"><span>من الساعة</span><input type="time" class="ne-input" id="mnF" value="'+esc(m.timeFrom)+'"'+dis+'></label><label class="f"><span>إلى الساعة</span><input type="time" class="ne-input" id="mnT" value="'+esc(m.timeTo)+'"'+dis+'></label>'+
+   '<label class="f"><span>مكان الاجتماع</span><input class="ne-input" id="mnP" value="'+esc(m.place)+'"'+dis+'></label><label class="f"><span>رئيس الاجتماع</span><input class="ne-input" id="mnC" value="'+esc(m.chair)+'"'+dis+'></label><label class="f"><span>مقرر الاجتماع</span><input class="ne-input" id="mnS" value="'+esc(m.secretary)+'"'+dis+'></label>'+
+   '<label class="f wide"><span>موضوع الاجتماع *</span><input class="ne-input" id="mnSub" value="'+esc(m.subject)+'"'+dis+'></label>'+
+   '<label class="f"><span>الحضور (اسم في كل سطر)</span>'+ta('mnA',m.attendees,'')+'</label><label class="f wide"><span>أولاً: محاور الاجتماع (محور في كل سطر)</span>'+ta('mnTo',m.topics,'')+'</label></div>'+
+   '<h3>ثانياً: القرارات والتوصيات</h3><div style="overflow-x:auto"><table id="mnDec" class="dec"><thead><tr><th>ت</th><th>القرار / التوصية</th><th style="width:200px">المسؤول</th><th style="width:150px">الموعد</th></tr></thead><tbody>'+dec.map(function(d,i){return '<tr><td>'+(i+1)+'</td><td><input data-c="text" value="'+esc(d.text)+'"'+dis+'></td><td><input data-c="owner" value="'+esc(d.owner)+'"'+dis+'></td><td><input type="date" data-c="due" value="'+esc(d.due)+'"'+dis+'></td></tr>'}).join('')+'</tbody></table></div>'+(ed?'<button class="ne-btn sm mt" id="mnAdd">+ قرار</button>':'')+
+   '<h3>ملاحظات</h3><textarea class="ne-input" id="mnN"'+dis+'>'+esc(m.notes||'')+'</textarea>'+
+   (m.id?'<h3>المرفقات</h3><div class="files">'+(m.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/minutes/'+m.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق (صور، PDF)<input type="file" id="mnUp" multiple hidden></label>':'')+'</div>':'')+
+   (ed?'<div class="row mt"><button class="ne-btn pri" id="mnSv">'+(m.id?'حفظ وإعادة الرفع':'رفع المحضر إلى مدير القسم')+'</button>'+(m.id?'<button class="ne-btn" id="mnDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+'</div></div>');
+  function collect(){var L=function(i){return $(i).value.split('\n').map(function(x){return x.replace(/^[-•*\d.)\s]+/,'').trim()}).filter(Boolean)};return{id:m.id,date:$('#mnD').value,timeFrom:$('#mnF').value,timeTo:$('#mnT').value,place:$('#mnP').value,chair:$('#mnC').value,secretary:$('#mnS').value,subject:$('#mnSub').value,attendees:L('#mnA'),topics:L('#mnTo'),notes:$('#mnN').value,
+    decisions:$$('#mnDec tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(d){return d.text})}}
+  if($('#mnAdd'))$('#mnAdd').onclick=function(){var tb=$('#mnDec tbody'),tr=tb.lastElementChild.cloneNode(true);$$('input',tr).forEach(function(i){i.value=''});tr.firstElementChild.textContent=tb.children.length+1;tb.appendChild(tr)};
+  $('#mnPr').onclick=function(){var d=ed?Object.assign({},m,collect()):m;printHtml('محضر اجتماع '+(d.no||'')+' — '+(d.deptName||''),minPrint(d),{unit:d.deptName,footNo:d.no?String(d.no):'',footLabel:'رقم المحضر'})};
+  if($('#mnSv'))$('#mnSv').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/minutes',{json:collect()});toast('رُفع المحضر إلى مدير القسم');if(id==='new')location.hash='#minute/'+j.minute.id;else viewMinute(j.minute.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  if($('#mnDel'))$('#mnDel').onclick=async function(){if(!confirm('حذف المحضر؟'))return;try{await api('/minutes/'+m.id+'/delete',{method:'POST'});location.hash='#minutes/mine'}catch(e){toast(e.message,true)}};
+  if($('#mnUp'))$('#mnUp').onchange=async function(){try{await upload('/minutes/'+m.id+'/files',this.files);toast('أُرفقت');viewMinute(m.id)}catch(e){toast(e.message,true)}};
+  $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/minutes/'+m.id+'/review',{json:{decision:b.dataset.v,note:$('#mvN').value}});toast(b.dataset.v==='approve'?'اعتُمد المحضر':'أُعيد المحضر');location.hash='#minutes/review'}catch(e){toast(e.message,true)}}});
+}
+
 /* ---------- التوجيه ---------- */
 async function route(){
   var h=(location.hash||'#projects').slice(1).split('/');
@@ -565,11 +661,14 @@ async function route(){
     else if(h[0]==='docs')await (h[1]?viewDoc(h[1],h[2]):viewDocs());
     else if(h[0]==='serials')await viewSerials();
     else if(h[0]==='sheets')await viewSheets();
+    else if(h[0]==='swot')await (h[1]?viewSwot(h[1]):viewSwots());
+    else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
+    else if(h[0]==='minute')await viewMinute(h[1]);
     else if(h[0]==='sheet')await viewSheet(h[1]);
     else await viewProjects();
   }catch(e){fail(e)}
 }
-window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/)/.test(h)){history.back();return true}return false};
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/)/.test(h)){history.back();return true}return false};
 (async function(){
   try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
   catch(e){return fail(e)}
