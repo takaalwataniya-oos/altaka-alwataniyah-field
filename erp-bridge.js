@@ -92,6 +92,7 @@
     rep: SV('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
     doc: SV('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/>'),
     ser: SV('<path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/>'),
+    grid: SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),
     users: SV('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
     clock: SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
     mail: SV('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
@@ -104,6 +105,7 @@
     box: SV('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'),
     cart: SV('<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>'),
     chart: SV('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
+    dash: SV('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>'),
     field: SV('<path d="M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12z"/><circle cx="12" cy="10" r="3"/>'),
     qa: SV('<path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
     shield: SV('<path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/>'),
@@ -127,14 +129,15 @@
     { h: 'archive', t: 'أرشيف المشاريع', i: ICO.arch },
     { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
     { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
-    { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' }
+    { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
+    { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' }
   ];
   function org() { return (NE.field && NE.field.org) || null; }
   function fieldPerms() { return (NE.field && NE.field.perms) || []; }
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { return NE.field && org() ? OFFICE.filter(function (x) { return x.need !== 'serials' || canSerials(); }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
@@ -156,6 +159,7 @@
   ];
   var DEPTS = [
     { k: 'adm', t: 'الشؤون الإدارية والدعم الإداري', i: 'users', items: [
+      { t: 'الجداول (الاستقبال)', i: 'grid', go: 'o:sheets', sheets: true },
       { t: 'شؤون الموظفين', i: 'users', go: 'r:/hr/staff', any: ['hr.view'] },
       { t: 'التوظيف والتعيين', i: 'hire', go: 'r:/hr/talent', any: ['hr.edit', 'hr.approve', 'hr.admin'] },
       { t: 'الحضور والانصراف', i: 'clock', go: 'r:/attendance', any: ['attendance.view'] },
@@ -200,6 +204,7 @@
       if (x.eng && !engOk()) return false;
       if (x.fp && fp.indexOf(x.fp) < 0) return false;
       if (x.go === 'o:serials' && !canSerials()) return false;
+      if (x.sheets && !(org() || {}).sheets) return false;
       return erpCan(x.any);
     });
   }
@@ -227,7 +232,7 @@
     var tt = titleTpl.cloneNode(false); tt.textContent = title; g.appendChild(tt);
     var list = document.createElement('div'); list.className = (groups[0].children[1] && groups[0].children[1].className) || 'space-y-1'; g.appendChild(list);
     items.forEach(function (x) {
-      var a = tpl.cloneNode(true); a.removeAttribute('aria-current'); a.setAttribute('href', '#/'); a.setAttribute('data-h', x.h); a.title = x.t;
+      var a = tpl.cloneNode(true); a.style.display = ''; a.removeAttribute('aria-current'); a.setAttribute('href', '#/'); a.setAttribute('data-h', x.h); a.title = x.t;
       var bar = a.querySelector('.absolute'); if (bar) bar.remove();
       var spans = a.querySelectorAll(':scope > span');
       if (spans[0]) spans[0].innerHTML = x.i; if (spans[1]) spans[1].textContent = x.t; else a.appendChild(document.createTextNode(x.t));
@@ -242,6 +247,7 @@
   var navOrig = window.neNav;
   window.neNav = function (f) {
     var o = org(); if (o && !engOk()) f = (f || []).filter(function (x) { return x.path !== '/field'; });
+    if (NE.host === false) f = (f || []).filter(function (x) { return x.path !== '/dashboard'; });
     return typeof navOrig === 'function' ? navOrig(f) : f;
   };
   function hideField() {
@@ -250,13 +256,30 @@
     if (!engOk() && /^#\/field(\/|$|\?)/.test(location.hash)) location.hash = '#/dashboard';
   }
 
+  // لوحة القيادة: على الحاسبة الأم فقط (يُعرف الجهاز بأن بوابة الخادم تعمل عليه نفسه: 127.0.0.1:8780)
+  NE.host = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? true : null;
+  if (NE.host === null) {
+    (function () {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; NE.host = false; schedule(); } }, 2500);
+      try {
+        fetch('http://127.0.0.1:8780/api/mobile/host', { cache: 'no-store' }).then(function (r) { return r.json(); })
+          .then(function (j) { if (done) return; done = true; clearTimeout(t); NE.host = !!(j && j.app === 'altaka-field-gateway' && j.host); schedule(); })
+          .catch(function () { if (done) return; done = true; clearTimeout(t); NE.host = false; schedule(); });
+      } catch (e) { done = true; NE.host = false; }
+    })();
+  }
+  function hideDash() {
+    if (NE.host !== false) return;
+    [].forEach.call(document.querySelectorAll('#root aside a[href="#/dashboard"]'), function (a) { a.style.display = 'none'; });
+    [].forEach.call(document.querySelectorAll('#root .grid > button:not(.ne-dtile)'), function (x) { if (/لوحة القيادة/.test(x.textContent)) x.style.display = 'none'; });
+  }
   // الشاشة الرئيسية: الإدارات ← أيقونات الإدارة
   var curDept = null;
   function homeGrid() {
     return [].slice.call(document.querySelectorAll('#root .grid')).filter(function (x) { return x.children.length >= 2 && [].every.call(x.children, function (c) { return c.tagName === 'BUTTON'; }); })[0];
   }
   function tile(tpl, x, n, onClick, cls) {
-    var b = tpl.cloneNode(true); b.classList.add('ne-dtile'); if (cls) b.classList.add(cls); b.style.animationDelay = (60 + n * 30) + 'ms'; b.removeAttribute('disabled');
+    var b = tpl.cloneNode(true); b.style.display = ''; b.classList.add('ne-dtile'); if (cls) b.classList.add(cls); b.style.animationDelay = (60 + n * 30) + 'ms'; b.removeAttribute('disabled');
     var sp = b.querySelectorAll(':scope > span');
     if (sp[0]) sp[0].innerHTML = (ICO[x.i] || ICO.proj).replace(/width="19" height="19"/, 'width="42" height="42"').replace('stroke-width="2"', 'stroke-width="1.6"');
     if (sp[1]) sp[1].textContent = x.t;
@@ -268,7 +291,7 @@
     var grid = homeGrid(), depts = myDepts();
     var bar = document.getElementById('ne-dbar');
     if (!grid || !NE.field || !depts.length) { if (grid) grid.classList.remove('ne-dgrid'); if (bar) bar.remove(); return; }
-    var key = curDept ? curDept.k : '-';
+    var key = (curDept ? curDept.k : '-') + '|' + NE.host;
     if (grid.getAttribute('data-ne-d') === key && grid.querySelector('.ne-dtile')) return;
     var tpl = [].slice.call(grid.children).filter(function (c) { return !c.classList.contains('ne-dtile'); })[0]; if (!tpl) return;
     [].forEach.call(grid.querySelectorAll('.ne-dtile'), function (t) { t.remove(); });
@@ -276,7 +299,9 @@
     if (!bar || bar.nextElementSibling !== grid) { if (bar) bar.remove(); bar = document.createElement('div'); bar.id = 'ne-dbar'; grid.parentNode.insertBefore(bar, grid); }
     if (!curDept) {
       bar.innerHTML = '<b>' + (depts.length > 1 ? 'الإدارات' : 'إدارتي') + '</b>';
-      depts.forEach(function (d, n) { grid.appendChild(tile(tpl, d, n, function () { curDept = d; deptHome(); })); });
+      var dash = NE.host === true && erpCan(['dashboard.view']);
+      if (dash) grid.appendChild(tile(tpl, { t: 'لوحة القيادة', i: 'dash' }, 0, function () { closeField(); location.hash = '#/dashboard'; }, 'ne-dash'));
+      depts.forEach(function (d, n) { grid.appendChild(tile(tpl, d, n + (dash ? 1 : 0), function () { curDept = d; deptHome(); })); });
     } else {
       bar.innerHTML = '<button type="button" id="ne-dback">→ الإدارات</button><b>' + curDept.t + '</b>';
       bar.querySelector('#ne-dback').onclick = function () { curDept = null; deptHome(); };
@@ -286,7 +311,7 @@
   function navLink() {
     navGroup('ne-office-nav', 'المكتب', myOffice(), 'office');
     navGroup('ne-field-nav', 'العمل الميداني', myTools(), 'field');
-    hideField(); deptHome();
+    hideField(); hideDash(); deptHome();
   }
 
   // اللوحة المنزلقة (العمل الميداني / المكتب) داخل ERP
