@@ -1,0 +1,508 @@
+/* ALTAKA-ALWATANIYAH — «المكتب»: الإدارات، دورة المشروع، التقارير الدورية، البروتوكول وخطة العمل.
+   يعمل داخل بوابة التطبيق (server.js) ويستعمل جلسة الموظف المأخوذة من دخول منظومة ERP.
+
+   دورة المشروع (ملف التعديلات 2026-11-29):
+   المبيعات (إضافة المشروع ونوعه) ← الكشف الموقعي (يحدد الحاجة للتصميم) ← التصميم (اختياري) ← الحسابات (التسعير)
+   ← المبيعات (موافقة الزبون: رفض ← الأرشيف «ملغى»، موافقة ← التنفيذ) ← التنفيذ (تقرير) ← الجودة والمتابعة
+   (رفض ← إدارة العمليات ← التنفيذ مجدداً، موافقة ← الأرشيف «منفّذ»). ويمكن تعديل مسار المشروع من المخوّلين. */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+module.exports = function office(ctx) {
+  const { route, send, readJson, readBody, parseMultipart, storeFile, mobileAuth, can, isSysAdmin, serveFile, uid, nowIso, MEDIA, DATA } = ctx;
+  const db = () => ctx.db();
+  const save = () => ctx.save();
+
+  ['projects', 'workReports'].forEach(k => { if (!Array.isArray(db()[k])) db()[k] = []; });
+  if (!db().deptDocs || typeof db().deptDocs !== 'object') db().deptDocs = {};
+
+  /* ---------------- الإدارات ---------------- */
+  const DEPTS = [
+    { k: 'adm', t: 'الشؤون الإدارية والدعم الإداري' },
+    { k: 'trn', t: 'إدارة التدريب والتطوير' },
+    { k: 'fin', t: 'الإدارة المالية والحسابات' },
+    { k: 'ops', t: 'إدارة العمليات' },
+    { k: 'eng', t: 'الإدارة الهندسية' },
+    { k: 'sales', t: 'إدارة المبيعات والتسويق' },
+    { k: 'pur', t: 'إدارة المشتريات والتجارة العامة' }
+  ];
+  const DEPT_NAME = Object.fromEntries(DEPTS.map(d => [d.k, d.t]).concat([['top', 'الإدارة العليا']]));
+  // الترتيب مهم: «قسم التنفيذ الميداني» يتبع العمليات، و«الإشراف والتنفيذ» يتبع الهندسية
+  const DEPT_RE = [
+    ['top', /الإدارة العليا|المدير العام|المدير المفو[ضّ]+|مجلس الإدارة/],
+    ['ops', /العمليات|المشاريع|المقاولات|الطاقة المتجددة|التنفيذ الميداني/],
+    ['eng', /الهندسي|التصميم|الإشراف|الجودة|السلامة|إدارة الطاقة/],
+    ['sales', /المبيعات|التسويق/],
+    ['pur', /المشتريات|التجارة|المخازن/],
+    ['fin', /المالي|الحسابات|الرواتب|المستحقات|محاسب/],
+    ['trn', /التدريب|التطوير|التهيئة/],
+    ['adm', /الشؤون الإدارية|الدعم الإداري|الموارد البشرية|شؤون الموظفين|المكتبة|الاستقبال|السكرتارية|الإدارية/]
+  ];
+  function deptOf(e) {
+    if (!e) return '';
+    if (e.officeDept && DEPT_NAME[e.officeDept]) return e.officeDept;
+    const d = String(e.department || '');
+    for (const [k, re] of DEPT_RE) if (re.test(d)) return k;
+    const j = String(e.jobTitle || '');
+    for (const [k, re] of DEPT_RE) if (k !== 'top' && re.test(j)) return k;
+    return '';
+  }
+  const ROLE_TOP = /general[-_ ]?manager|\bceo\b|director|deputy|المدير العام|المدير المفو|مدير الأقسام|مدير عام/i;
+  const ROLE_MGR = /manager|head|مدير|رئيس قسم/i;
+  function isTop(e) { return !!e && (isSysAdmin(e) || deptOf(e) === 'top' || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
+  function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
+  function orgOf(e) {
+    const k = deptOf(e);
+    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e) };
+  }
+  function active(e) { return e && e.active !== false; }
+  function staff() { return db().employees.filter(active); }
+  function mini(e) { return e ? Object.assign({ id: e.id, name: e.name, jobTitle: e.jobTitle || '' }, orgOf(e)) : null; }
+
+  /* ---------------- المصادقة ---------------- */
+  function auth(req, res, url) {
+    let a = mobileAuth(req);
+    if (!a && url) { const t = url.searchParams.get('t'); if (t) a = mobileAuth({ headers: { authorization: 'Bearer ' + t } }); }
+    if (!a) { send(res, 401, { error: 'unauthorized', message: 'انتهت الجلسة — أعد فتح الصفحة من منظومة ERP' }); return null; }
+    return a.employee;
+  }
+
+  /* ---------------- الإشعارات ---------------- */
+  function notify(emps, title, body, from) {
+    const codes = [...new Set(emps.filter(Boolean).map(e => String(e.code)))];
+    if (!codes.length) return;
+    db().notifications.push({ id: uid('N'), title, body, audience: 'codes', codes, from: (from && from.name) || 'المكتب', fromUnit: from ? (DEPT_NAME[deptOf(from)] || from.department || '') : '', priority: 'normal', createdAt: nowIso(), active: true, reads: {}, source: 'office' });
+    if (db().notifications.length > 3000) db().notifications = db().notifications.slice(-3000);
+  }
+
+  /* ---------------- مراحل المشروع ---------------- */
+  const TYPES = ['منزلي', 'صناعي', 'زراعي', 'تجاري'];
+  const STAGES = {
+    survey: { t: 'الكشف الموقعي', who: 'موظف الكشف', depts: ['eng', 'ops'], perm: 'survey' },
+    design: { t: 'التصميم', who: 'قسم التصميم', depts: ['eng'] },
+    pricing: { t: 'التسعير', who: 'قسم الحسابات', depts: ['fin'] },
+    approval: { t: 'موافقة الزبون', who: 'قسم المبيعات', depts: ['sales'] },
+    execution: { t: 'التنفيذ', who: 'قسم التنفيذ', depts: ['ops'], perm: 'execution' },
+    quality: { t: 'الجودة والمتابعة', who: 'قسم الجودة والمتابعة', depts: ['eng'] },
+    opsreview: { t: 'مراجعة إدارة العمليات', who: 'إدارة العمليات', depts: ['ops'], mgr: true },
+    done: { t: 'منفّذ — في الأرشيف', archived: true },
+    cancelled: { t: 'ملغى — في الأرشيف', archived: true }
+  };
+  const FLOW = ['survey', 'design', 'pricing', 'approval', 'execution', 'quality', 'done'];
+  // الاستمارات ومرحلة تعبئتها
+  const FORM_STAGE = { survey: ['survey'], offer: ['pricing'], equip: ['execution'], precheck: ['quality'], handover: ['quality'] };
+  const FORM_NAME = { survey: 'استمارة الكشف الموقعي', offer: 'استمارة العرض الفني والمالي', equip: 'استمارة قائمة تجهيز المشروع', precheck: 'استمارة فحص ما قبل التشغيل', handover: 'استمارة الاستلام النهائي والتدريب' };
+
+  function eligible(e, stage) {
+    const s = STAGES[stage]; if (!s || s.archived || !e) return false;
+    if (isTop(e)) return true;
+    if (s.perm && can(e, s.perm)) return true;
+    return s.depts.includes(deptOf(e)) && (!s.mgr || isMgr(e));
+  }
+  function canAct(e, p) {
+    if (!STAGES[p.stage] || STAGES[p.stage].archived) return false;
+    if (isTop(e) || p.assignee === e.id) return true;
+    return eligible(e, p.stage) && (!p.assignee || isMgr(e));
+  }
+  function canRoute(e) { return isTop(e) || (isMgr(e) && ['ops', 'eng', 'sales'].includes(deptOf(e))); }
+  function canCreate(e) { return isTop(e) || deptOf(e) === 'sales'; }
+  function involved(e, p) { return p.createdBy === e.id || p.assignee === e.id || (p.log || []).some(l => l.by === e.id || l.assignee === e.id); }
+  function canSee(e, p) {
+    if (STAGES[p.stage] && STAGES[p.stage].archived) return true; // الأرشيف متاح لجميع الموظفين
+    return isMgr(e) || eligible(e, p.stage) || involved(e, p) || deptOf(e) === 'sales';
+  }
+  function canEditForm(e, p, key) {
+    if (!FORM_STAGE[key]) return false;
+    if (canRoute(e) && !(STAGES[p.stage] || {}).archived) return true;
+    return FORM_STAGE[key].includes(p.stage) && canAct(e, p);
+  }
+  function stageOf(p) { return STAGES[p.stage] || { t: p.stage }; }
+  function summary(p, e) {
+    const s = stageOf(p);
+    return {
+      id: p.id, no: p.no, type: p.type, customer: p.customer, capacity: p.capacity || '', stage: p.stage, stageName: s.t, archived: !!s.archived,
+      assignee: p.assignee || '', assigneeName: p.assigneeName || '', needDesign: p.needDesign, createdAt: p.createdAt, updatedAt: p.updatedAt,
+      createdByName: p.createdByName, total: ((p.forms.offer || {}).data || {}).total || '', mine: !!e && canAct(e, p)
+    };
+  }
+  function full(p, e) {
+    return Object.assign(summary(p, e), {
+      notes: p.notes || '', forms: p.forms, files: p.files || [], log: p.log || [],
+      can: {
+        act: canAct(e, p), route: canRoute(e) || false,
+        forms: Object.fromEntries(Object.keys(FORM_STAGE).map(k => [k, canEditForm(e, p, k)])),
+        upload: canAct(e, p) || canRoute(e)
+      }
+    });
+  }
+  function nextNo() {
+    const y = new Date().getFullYear(), pre = y + '-';
+    const n = db().projects.filter(p => String(p.no || '').startsWith(pre)).reduce((m, p) => Math.max(m, Number(String(p.no).slice(pre.length)) || 0), 0) + 1;
+    return pre + String(n).padStart(3, '0');
+  }
+  function addLog(p, e, action, from, to, note, assignee) {
+    p.log = p.log || [];
+    p.log.push({ at: nowIso(), by: e.id, byName: e.name, byDept: DEPT_NAME[deptOf(e)] || e.department || '', action, from: from || '', to: to || '', note: note || '', assignee: assignee || '' });
+  }
+  function moveTo(p, e, to, action, note, assigneeId) {
+    const from = p.stage;
+    let as = assigneeId ? db().employees.find(x => x.id === assigneeId && active(x)) : null;
+    if (as && !eligible(as, to)) as = null;
+    p.stage = to; p.assignee = as ? as.id : ''; p.assigneeName = as ? as.name : ''; p.updatedAt = nowIso();
+    addLog(p, e, action, from, to, note, p.assignee);
+    const s = STAGES[to];
+    const title = 'مشروع ' + p.no + ' — ' + (s ? s.t : to);
+    const body = (p.customer.name || '') + ' · ' + (p.type || '') + (note ? ' · ' + note : '');
+    if (s && !s.archived) notify(as ? [as] : staff().filter(x => x.id !== e.id && eligible(x, to) && !isTop(x)), title, body, e);
+    else notify(db().employees.filter(x => active(x) && x.id !== e.id && involved(x, p)), title, body, e);
+  }
+  const clip = (v, n) => String(v == null ? '' : v).slice(0, n || 400);
+  function cleanData(d, depth) {
+    // بيانات الاستمارة: كائن/مصفوفة/نصوص فقط، بحجم محدود
+    depth = depth || 0;
+    if (depth > 4) return null;
+    if (Array.isArray(d)) return d.slice(0, 80).map(x => cleanData(x, depth + 1));
+    if (d && typeof d === 'object') { const o = {}; Object.keys(d).slice(0, 120).forEach(k => { o[clip(k, 40)] = cleanData(d[k], depth + 1); }); return o; }
+    if (typeof d === 'boolean' || typeof d === 'number') return d;
+    return clip(d, 3000);
+  }
+
+  /* --- الواجهة: معلومات الموظف --- */
+  route('GET', '/api/mobile/office/me', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const o = orgOf(e);
+    send(res, 200, Object.assign({ employee: mini(e), depts: DEPTS, stages: STAGES, flow: FLOW, types: TYPES, formNames: FORM_NAME },
+      { canCreate: canCreate(e), canRoute: canRoute(e), myStages: Object.keys(STAGES).filter(k => eligible(e, k)) }, o));
+  });
+  route('GET', '/api/mobile/office/staff', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const st = url.searchParams.get('stage');
+    send(res, 200, { staff: staff().filter(x => !st || eligible(x, st)).map(mini) });
+  });
+
+  /* --- المشاريع --- */
+  route('GET', '/api/mobile/office/projects', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const scope = url.searchParams.get('scope') || 'active';
+    const list = db().projects.filter(p => {
+      const arch = !!stageOf(p).archived;
+      if (scope === 'archive' && !arch) return false;
+      if (scope === 'active' && arch) return false;
+      return canSee(e, p);
+    }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    send(res, 200, { projects: list.map(p => summary(p, e)) });
+  });
+  route('POST', '/api/mobile/office/projects', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canCreate(e)) return send(res, 403, { error: 'forbidden', message: 'إضافة المشاريع من صلاحية قسم المبيعات' });
+    const b = await readJson(req);
+    const c = b.customer || {};
+    if (!clip(c.name, 120).trim()) return send(res, 400, { error: 'missing', message: 'اكتب اسم الزبون' });
+    if (!TYPES.includes(b.type)) return send(res, 400, { error: 'missing', message: 'اختر نوع المشروع' });
+    const p = {
+      id: uid('PR'), no: nextNo(), type: b.type,
+      customer: { name: clip(c.name, 120).trim(), phone: clip(c.phone, 40), address: clip(c.address, 300), gps: clip(c.gps, 120) },
+      capacity: clip(b.capacity, 80), notes: clip(b.notes, 2000), stage: 'sales', forms: {}, files: [], log: [],
+      createdBy: e.id, createdByName: e.name, createdAt: nowIso(), updatedAt: nowIso()
+    };
+    db().projects.push(p);
+    addLog(p, e, 'create', '', 'sales', 'إضافة المشروع من قسم المبيعات');
+    moveTo(p, e, 'survey', 'to_survey', clip(b.note, 500), b.assignee);
+    save();
+    send(res, 200, { ok: true, project: full(p, e) });
+  });
+  function getP(req, res, url, id) {
+    const e = auth(req, res, url); if (!e) return {};
+    const p = db().projects.find(x => x.id === id);
+    if (!p) { send(res, 404, { error: 'not_found', message: 'المشروع غير موجود' }); return {}; }
+    if (!canSee(e, p)) { send(res, 403, { error: 'forbidden', message: 'لا يمكنك الاطلاع على هذا المشروع' }); return {}; }
+    return { e, p };
+  }
+  route('GET', '/api/mobile/office/projects/:id', (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    send(res, 200, { project: full(p, e) });
+  });
+  route('POST', '/api/mobile/office/projects/:id/info', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    if (!(canRoute(e) || (p.createdBy === e.id && !stageOf(p).archived))) return send(res, 403, { error: 'forbidden', message: 'لا تملك صلاحية تعديل بيانات المشروع' });
+    const b = await readJson(req), c = b.customer || {};
+    if (TYPES.includes(b.type)) p.type = b.type;
+    ['name', 'phone', 'address', 'gps'].forEach(k => { if (c[k] !== undefined) p.customer[k] = clip(c[k], k === 'address' ? 300 : 120); });
+    if (b.capacity !== undefined) p.capacity = clip(b.capacity, 80);
+    if (b.notes !== undefined) p.notes = clip(b.notes, 2000);
+    p.updatedAt = nowIso(); addLog(p, e, 'edit_info', p.stage, p.stage, 'تعديل بيانات المشروع');
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  route('POST', '/api/mobile/office/projects/:id/form', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    const b = await readJson(req), key = String(b.key || '');
+    if (!FORM_STAGE[key]) return send(res, 400, { error: 'bad_form' });
+    if (!canEditForm(e, p, key)) return send(res, 403, { error: 'forbidden', message: 'لا يمكنك تعديل هذه الاستمارة في مرحلة المشروع الحالية' });
+    p.forms[key] = { data: cleanData(b.data || {}), by: e.id, byName: e.name, at: nowIso() };
+    p.updatedAt = nowIso(); addLog(p, e, 'form', p.stage, p.stage, 'حفظ ' + FORM_NAME[key]);
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  // الإجراءات حسب المرحلة
+  const ACTIONS = {
+    survey_done: { from: 'survey', need: 'survey', to: b => (b.needDesign ? 'design' : 'pricing') },
+    design_done: { from: 'design', to: () => 'pricing' },
+    priced: { from: 'pricing', need: 'offer', to: () => 'approval' },
+    back_design: { from: 'pricing', to: () => 'design', note: true },
+    approve: { from: 'approval', to: () => 'execution' },
+    reject: { from: 'approval', to: () => 'cancelled', note: true },
+    reprice: { from: 'approval', to: () => 'pricing', note: true },
+    exec_done: { from: 'execution', to: () => 'quality' },
+    qa_pass: { from: 'quality', need: 'precheck', to: () => 'done' },
+    qa_fail: { from: 'quality', to: () => 'opsreview', note: true },
+    ops_return: { from: 'opsreview', to: () => 'execution' }
+  };
+  route('POST', '/api/mobile/office/projects/:id/action', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    const b = await readJson(req), A = ACTIONS[b.action];
+    if (!A || A.from !== p.stage) return send(res, 400, { error: 'bad_action', message: 'هذا الإجراء غير متاح في مرحلة المشروع الحالية — حدّث الصفحة' });
+    if (!canAct(e, p)) return send(res, 403, { error: 'forbidden', message: 'المشروع ليس بانتظارك في هذه المرحلة' });
+    const note = clip(b.note, 1000).trim();
+    if (A.note && !note) return send(res, 400, { error: 'note', message: 'اكتب السبب في الملاحظات' });
+    if (A.need && !p.forms[A.need]) return send(res, 400, { error: 'form', message: 'املأ ' + FORM_NAME[A.need] + ' واحفظها أولاً' });
+    if (b.action === 'survey_done') p.needDesign = !!b.needDesign;
+    if (b.action === 'priced') { const t = ((p.forms.offer || {}).data || {}).total; if (!String(t || '').trim()) return send(res, 400, { error: 'form', message: 'اكتب السعر الإجمالي في استمارة العرض' }); }
+    if (b.action === 'exec_done') p.executedAt = p.executedAt || nowIso();
+    if (b.action === 'qa_pass') p.doneAt = nowIso();
+    moveTo(p, e, A.to(b), b.action, note, b.assignee);
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  // تعديل مسار المشروع (المخوّلون فقط)
+  route('POST', '/api/mobile/office/projects/:id/route', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    if (!canRoute(e)) return send(res, 403, { error: 'forbidden', message: 'تعديل مسار المشروع من صلاحية الإدارة العليا ومدراء العمليات والهندسية والمبيعات' });
+    const b = await readJson(req), to = String(b.stage || ''), note = clip(b.note, 1000).trim();
+    if (!STAGES[to]) return send(res, 400, { error: 'bad_stage' });
+    if (!note) return send(res, 400, { error: 'note', message: 'اكتب سبب تعديل المسار' });
+    if (to === 'design') p.needDesign = true;
+    moveTo(p, e, to, 'reroute', note, b.assignee);
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  route('POST', '/api/mobile/office/projects/:id/assign', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    if (!(canRoute(e) || (isMgr(e) && eligible(e, p.stage)))) return send(res, 403, { error: 'forbidden', message: 'التكليف من صلاحية مدير القسم' });
+    const b = await readJson(req);
+    const as = db().employees.find(x => x.id === b.assignee && active(x));
+    if (b.assignee && (!as || !eligible(as, p.stage))) return send(res, 400, { error: 'bad_assignee', message: 'الموظف لا يتبع القسم المسؤول عن هذه المرحلة' });
+    p.assignee = as ? as.id : ''; p.assigneeName = as ? as.name : ''; p.updatedAt = nowIso();
+    addLog(p, e, 'assign', p.stage, p.stage, as ? 'تكليف ' + as.name : 'إلغاء التكليف', p.assignee);
+    if (as) notify([as], 'مشروع ' + p.no + ' — كُلّفت به', stageOf(p).t + ' · ' + (p.customer.name || ''), e);
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  route('POST', '/api/mobile/office/projects/:id/comment', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    const b = await readJson(req), note = clip(b.note, 1500).trim();
+    if (!note) return send(res, 400, { error: 'note', message: 'اكتب الملاحظة' });
+    addLog(p, e, 'comment', p.stage, p.stage, note); p.updatedAt = nowIso();
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  route('POST', '/api/mobile/office/projects/:id/files', async (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    if (!(canAct(e, p) || canRoute(e))) return send(res, 403, { error: 'forbidden', message: 'لا يمكنك إرفاق ملفات في هذه المرحلة' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    if (!mp.files.length) return send(res, 400, { error: 'no_file', message: 'اختر ملفاً' });
+    mp.files.slice(0, 20).forEach(f => {
+      const s = storeFile(f, 'projects');
+      (p.files = p.files || []).push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, stage: p.stage, label: clip(mp.fields.label, 120), by: e.id, byName: e.name, at: nowIso() });
+    });
+    p.updatedAt = nowIso(); addLog(p, e, 'files', p.stage, p.stage, 'إرفاق ' + mp.files.length + ' ملف');
+    save(); send(res, 200, { ok: true, project: full(p, e) });
+  });
+  function sendStored(req, res, rel) {
+    const fp = path.normalize(path.join(MEDIA, rel));
+    if (!fp.startsWith(path.normalize(MEDIA))) return send(res, 403, { error: 'forbidden' });
+    return serveFile(req, res, fp);
+  }
+  route('GET', '/api/mobile/office/projects/:id/files/:fid', (req, res, url, prm) => {
+    const { p } = getP(req, res, url, prm.id); if (!p) return;
+    const f = (p.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+
+  // سجل الأرقام التسلسلية (من قوائم التجهيز + ضمانات العرض)
+  function addYears(iso, y) { if (!iso || !y) return ''; const d = new Date(iso); if (isNaN(d)) return ''; d.setFullYear(d.getFullYear() + Math.floor(y)); const m = Math.round((y % 1) * 12); if (m) d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); }
+  function serialRows() {
+    const out = [];
+    db().projects.forEach(p => {
+      const eq = (p.forms.equip || {}).data, of = ((p.forms.offer || {}).data) || {};
+      if (!eq || !Array.isArray(eq.rows)) return;
+      const inst = String(((p.forms.handover || {}).data || {}).date || '').slice(0, 10) || String(p.executedAt || eq.outDate || '').slice(0, 10);
+      eq.rows.forEach(r => {
+        const sers = String(r.serial || '').split(/[\n,،;]+/).map(s => s.trim()).filter(Boolean);
+        if (!sers.length) return;
+        const m = String(r.item || '');
+        const kind = /لوح/.test(m) ? 'panels' : /عاكس|انفرتر|إنفرتر/.test(m) ? 'inverter' : /بطاري/.test(m) ? 'batteries' : '';
+        const model = kind ? ((of[kind] || {}).type || '') : (r.model || '');
+        const years = kind ? Number(((of.warranty || {})[kind]) || 0) : 0;
+        sers.forEach(s => out.push({ projectId: p.id, projectNo: p.no, customer: p.customer.name, device: m, model: r.model || model, serial: s, installDate: inst, warrantyEnd: addYears(inst, years) }));
+      });
+    });
+    return out;
+  }
+  route('GET', '/api/mobile/office/serials', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!(isMgr(e) || ['ops', 'eng', 'pur', 'sales', 'fin'].includes(deptOf(e)))) return send(res, 403, { error: 'forbidden', message: 'سجل الأرقام التسلسلية لأقسام العمليات والهندسية والمشتريات والمبيعات والحسابات' });
+    send(res, 200, { rows: serialRows() });
+  });
+
+  /* ---------------- التقارير الدورية (يومي / أسبوعي / شهري) ---------------- */
+  const KINDS = { daily: 'التقرير اليومي للمهام والإنجازات', weekly: 'التقرير الأسبوعي', monthly: 'التقرير الشهري' };
+  function reviewers(r) {
+    // يعتمد التقريرَ مديرُ قسم الموظف، وتقاريرُ المدراء تعتمدها الإدارة العليا
+    const emp = db().employees.find(x => x.id === r.employeeId);
+    const mgrRep = emp && isMgr(emp) && !isTop(emp);
+    return staff().filter(x => x.id !== r.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && deptOf(x) === r.dept && r.dept)));
+  }
+  function canReview(e, r) { return e.id !== r.employeeId && reviewers(r).some(x => x.id === e.id); }
+  function repView(r, e) { return Object.assign({}, r, { canEdit: r.employeeId === e.id && r.status !== 'approved', canReview: canReview(e, r), deptName: DEPT_NAME[r.dept] || r.unit || '' }); }
+  route('GET', '/api/mobile/office/reports', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const scope = url.searchParams.get('scope') || 'mine';
+    let list = db().workReports;
+    if (scope === 'mine') list = list.filter(r => r.employeeId === e.id);
+    else list = list.filter(r => r.employeeId !== e.id && (isTop(e) || canReview(e, r)));
+    const k = url.searchParams.get('kind'); if (k) list = list.filter(r => r.kind === k);
+    list = list.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.at).localeCompare(String(a.at))).slice(0, 400);
+    send(res, 200, { reports: list.map(r => repView(r, e)), kinds: KINDS });
+  });
+  route('POST', '/api/mobile/office/reports', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req);
+    if (!KINDS[b.kind]) return send(res, 400, { error: 'kind' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return send(res, 400, { error: 'date', message: 'اختر تاريخ التقرير' });
+    let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
+    if (r && (r.employeeId !== e.id || r.status === 'approved')) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد' });
+    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400) })).filter(t => t.task.trim());
+    if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
+    const data = {
+      kind: b.kind, date: b.date, dateTo: /^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) ? b.dateTo : '', day: clip(b.day, 20),
+      tasks, obstacles: clip(b.obstacles, 2000), plan: (Array.isArray(b.plan) ? b.plan : []).slice(0, 15).map(x => clip(x, 300)).filter(x => x.trim()),
+      summary: clip(b.summary, 4000), metrics: (Array.isArray(b.metrics) ? b.metrics : []).slice(0, 40).map(m => ({ name: clip(m.name, 120), value: clip(m.value, 120) })).filter(m => m.name.trim())
+    };
+    if (!r) {
+      r = Object.assign({ id: uid('RP'), employeeId: e.id, employeeName: e.name, dept: deptOf(e), unit: e.department || '', jobTitle: e.jobTitle || '', files: [], createdAt: nowIso() }, data);
+      db().workReports.push(r);
+    } else Object.assign(r, data);
+    r.status = 'submitted'; r.at = nowIso(); r.review = null;
+    notify(reviewers(r), KINDS[r.kind] + ' — ' + e.name, (r.dateTo ? r.date + ' – ' + r.dateTo : r.date) + ' · ' + tasks.length + ' مهام', e);
+    save(); send(res, 200, { ok: true, report: repView(r, e) });
+  });
+  route('POST', '/api/mobile/office/reports/:id/review', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const r = db().workReports.find(x => x.id === prm.id); if (!r) return send(res, 404, { error: 'not_found' });
+    if (!canReview(e, r)) return send(res, 403, { error: 'forbidden', message: 'يعتمد التقرير مدير قسم الموظف' });
+    const b = await readJson(req), dec = b.decision === 'approve' ? 'approved' : b.decision === 'return' ? 'returned' : '';
+    if (!dec) return send(res, 400, { error: 'decision' });
+    const note = clip(b.note, 1000).trim();
+    if (dec === 'returned' && !note) return send(res, 400, { error: 'note', message: 'اكتب سبب الإعادة' });
+    r.status = dec; r.review = { by: e.id, byName: e.name, at: nowIso(), note };
+    const emp = db().employees.find(x => x.id === r.employeeId);
+    notify([emp], (dec === 'approved' ? 'اعتُمد ' : 'أُعيد ') + KINDS[r.kind], r.date + (note ? ' · ' + note : ''), e);
+    save(); send(res, 200, { ok: true, report: repView(r, e) });
+  });
+  function getR(req, res, url, id) {
+    const e = auth(req, res, url); if (!e) return {};
+    const r = db().workReports.find(x => x.id === id);
+    if (!r) { send(res, 404, { error: 'not_found' }); return {}; }
+    if (!(r.employeeId === e.id || isTop(e) || canReview(e, r))) { send(res, 403, { error: 'forbidden' }); return {}; }
+    return { e, r };
+  }
+  route('POST', '/api/mobile/office/reports/:id/files', async (req, res, url, prm) => {
+    const { e, r } = getR(req, res, url, prm.id); if (!r) return;
+    if (r.employeeId !== e.id || r.status === 'approved') return send(res, 403, { error: 'forbidden' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    mp.files.slice(0, 20).forEach(f => { const s = storeFile(f, 'work-reports'); r.files.push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, at: nowIso() }); });
+    save(); send(res, 200, { ok: true, report: repView(r, e) });
+  });
+  route('GET', '/api/mobile/office/reports/:id/files/:fid', (req, res, url, prm) => {
+    const { r } = getR(req, res, url, prm.id); if (!r) return;
+    const f = (r.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+  route('POST', '/api/mobile/office/reports/:id/delete', (req, res, url, prm) => {
+    const { e, r } = getR(req, res, url, prm.id); if (!r) return;
+    if (r.employeeId !== e.id || r.status === 'approved') return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد' });
+    db().workReports = db().workReports.filter(x => x.id !== r.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */
+  function docOf(k) { const d = db().deptDocs[k] = db().deptDocs[k] || {}; d.files = d.files || []; return d; }
+  function canReadDocs(e, k) { return isTop(e) || deptOf(e) === k; }
+  function canEditDocs(e, k) { return isTop(e) || (isMgr(e) && deptOf(e) === k); }
+  route('GET', '/api/mobile/office/docs', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    send(res, 200, { depts: DEPTS.filter(d => canReadDocs(e, d.k)).map(d => { const x = db().deptDocs[d.k] || {}; return { k: d.k, t: d.t, protocolAt: (x.protocol || {}).at || '', planAt: (x.plan || {}).at || '', files: (x.files || []).length, canEdit: canEditDocs(e, d.k) }; }) });
+  });
+  route('GET', '/api/mobile/office/docs/:dept', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const k = prm.dept; if (!DEPT_NAME[k] || k === 'top') return send(res, 404, { error: 'not_found' });
+    if (!canReadDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'بروتوكول وخطة كل إدارة لمنتسبيها والإدارة العليا' });
+    const d = db().deptDocs[k] || {};
+    send(res, 200, { dept: k, deptName: DEPT_NAME[k], protocol: d.protocol || null, plan: d.plan || null, files: d.files || [], canEdit: canEditDocs(e, k) });
+  });
+  route('POST', '/api/mobile/office/docs/:dept', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const k = prm.dept; if (!DEPT_NAME[k] || k === 'top') return send(res, 404, { error: 'not_found' });
+    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل من صلاحية مدير الإدارة' });
+    const b = await readJson(req); if (!['protocol', 'plan'].includes(b.kind)) return send(res, 400, { error: 'kind' });
+    const d = docOf(k);
+    if (d[b.kind] && d[b.kind].text) { d.history = (d.history || []).concat([{ kind: b.kind, text: d[b.kind].text, by: d[b.kind].byName, at: d[b.kind].at }]).slice(-30); }
+    d[b.kind] = { text: clip(b.text, 60000), by: e.id, byName: e.name, at: nowIso() };
+    save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/docs/:dept/files', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const k = prm.dept; if (!DEPT_NAME[k] || k === 'top') return send(res, 404, { error: 'not_found' });
+    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل من صلاحية مدير الإدارة' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    const d = docOf(k);
+    mp.files.slice(0, 20).forEach(f => { const s = storeFile(f, 'dept-docs'); d.files.push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, label: clip(mp.fields.label, 160), by: e.name, at: nowIso() }); });
+    save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/docs/:dept/files/:fid/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canEditDocs(e, prm.dept)) return send(res, 403, { error: 'forbidden' });
+    const d = docOf(prm.dept); d.files = d.files.filter(f => f.id !== prm.fid); save(); send(res, 200, { ok: true });
+  });
+  route('GET', '/api/mobile/office/docs/:dept/files/:fid', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canReadDocs(e, prm.dept)) return send(res, 403, { error: 'forbidden' });
+    const f = (docOf(prm.dept).files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+
+  /* ---------------- استيراد محتوى أولي (يوضع على الحاسبة الأم، لا في المستودع) ----------------
+     data/import/office-import.json = { deptDocs: { sales: { protocol: "نص", plan: "نص", files: [{ file: "x.pdf", label: "..." }] } } }
+     الملفات المذكورة توضع بجانبه في data/import/. يُستورد مرة واحدة ثم يُعاد تسميته .done */
+  try {
+    const dir = path.join(DATA, 'import'), f = path.join(dir, 'office-import.json');
+    if (fs.existsSync(f)) {
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      Object.entries(j.deptDocs || {}).forEach(([k, v]) => {
+        if (!DEPT_NAME[k]) return;
+        const d = docOf(k);
+        ['protocol', 'plan'].forEach(kind => { if (v[kind] && !(d[kind] && d[kind].text)) d[kind] = { text: String(v[kind]), by: '', byName: 'استيراد أولي', at: nowIso() }; });
+        (v.files || []).forEach(x => {
+          const src = path.join(dir, path.basename(String(x.file || ''))); if (!fs.existsSync(src)) return;
+          if (d.files.some(y => y.name === x.file)) return;
+          const data = fs.readFileSync(src);
+          const s = storeFile({ filename: x.file, type: /\.pdf$/i.test(x.file) ? 'application/pdf' : 'application/octet-stream', data, field: 'file' }, 'dept-docs');
+          d.files.push({ id: uid('F'), path: s.path, name: x.file, type: s.type, size: s.size, label: String(x.label || ''), by: 'استيراد أولي', at: nowIso() });
+        });
+      });
+      fs.renameSync(f, f + '.done');
+      save();
+      console.log(' استيراد محتوى المكتب: تم');
+    }
+  } catch (err) { console.error('office import:', err.message); }
+
+  return { deptOf, isTop, isMgr, orgOf, DEPT_NAME };
+};

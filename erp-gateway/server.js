@@ -374,7 +374,8 @@ function bootstrapFor(emp) {
     tasks: can(emp, 'attendance') ? db.tasks.filter(t => t.status !== 'cancelled' && t.status !== 'closed' && (t.assignees || []).includes(emp.id)).map(taskForMobile) : [],
     perms: permsOf(emp), permNames: PERMS, erpUrl: config.erpPublicUrl || '', erpUser: emp.erpUser || '', erpPath: '/erp/',
     notifications: noticesFor(emp),
-    att: attFor(emp)
+    att: attFor(emp),
+    org: officeApi.orgOf(emp)
   };
 }
 
@@ -728,6 +729,12 @@ route('GET', '/api/mobile/history', (req, res) => {
   const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
   const mine = k => db[k].filter(x => x.employeeId === a.employee.id).map(x => ({ id: x.id, clientId: x.clientId, step: x.step, taskId: x.taskId, at: x.deviceTime || x.createdAt, flags: x.flags, title: x.title }));
   send(res, 200, { events: mine('events'), forms: mine('forms'), obstacles: mine('obstacles'), reports: mine('reports') });
+});
+
+/* ===== المكتب: الإدارات، دورة المشروع، التقارير الدورية، البروتوكول وخطة العمل (office.js) ===== */
+const officeApi = require('./office')({
+  route, send, readJson, readBody, parseMultipart, storeFile, mobileAuth, can, isSysAdmin, serveFile, uid, nowIso, MEDIA, DATA,
+  db: () => db, save: () => save()
 });
 
 /* ===== لوحة الإدارة ===== */
