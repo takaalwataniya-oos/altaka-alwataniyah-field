@@ -507,15 +507,20 @@ async function viewSheet(key){
   function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f&&fc&&r.c[fc.k]!==SH.f)return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
   function draw(){var l=visible();tb.innerHTML=l.map(rowHtml).join('');$$('textarea',tb).forEach(fit);$('#shN').textContent=l.length+' من '+rows.length}
   draw();
-  async function saveRow(tr){
+  // الحفظ: أثناء الكتابة (بعد توقف قصير)، وعند ترك الخلية، وقبل إغلاق النافذة أو الانتقال. حفظ كل سطر بالتتابع حتى لا يتكرر السطر الجديد
+  function doSave(tr){
     var id=tr.getAttribute('data-id'),c={};$$('[data-k]',tr).forEach(function(i){c[i.getAttribute('data-k')]=i.value.trim()});
-    if(!id&&!Object.keys(c).some(function(k){return c[k]}))return;
+    if(!id&&!Object.keys(c).some(function(k){return c[k]&&!/^\d{4}-\d\d-\d\d$|^\d\d:\d\d$/.test(c[k])}))return Promise.resolve();
     tr.className='saving';
-    try{var j=await api('/sheets/'+key+'/rows',{json:{id:id||undefined,c:c}});tr.setAttribute('data-id',j.row.id);var ex=rows.filter(function(r){return r===tr.__r||r.id===j.row.id})[0];if(ex){ex.id=j.row.id;ex.c=j.row.c}else rows.push(j.row);tr.className='saved'}
-    catch(e){tr.className='err';toast(e.message,true)}
+    return api('/sheets/'+key+'/rows',{json:{id:id||undefined,c:c}}).then(function(j){tr.setAttribute('data-id',j.row.id);var ex=rows.filter(function(r){return r===tr.__r||r.id===j.row.id})[0];if(ex){ex.id=j.row.id;ex.c=j.row.c}else rows.push(j.row);tr.className=tr.__dirty?'saving':'saved'},function(e){tr.className='err';toast('لم يُحفظ السطر: '+e.message,true)});
   }
+  function saveRow(tr){clearTimeout(tr.__t);tr.__dirty=false;tr.__q=(tr.__q||Promise.resolve()).then(function(){return doSave(tr)});return tr.__q}
+  function flush(){$$('#shB tr').forEach(function(tr){if(tr.__dirty)saveRow(tr)})}
+  window.__neFlush=flush;
   tb.addEventListener('change',function(ev){var tr=ev.target.closest('tr');if(tr)saveRow(tr)});
-  tb.addEventListener('input',function(ev){if(ev.target.tagName==='TEXTAREA')fit(ev.target)});
+  tb.addEventListener('input',function(ev){if(ev.target.tagName==='TEXTAREA')fit(ev.target);var tr=ev.target.closest('tr');if(!tr)return;tr.__dirty=true;tr.className='saving';clearTimeout(tr.__t);tr.__t=setTimeout(function(){saveRow(tr)},900)});
+  window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
+  window.addEventListener('hashchange',flush,{once:true});
   tb.addEventListener('click',async function(ev){var b=ev.target.closest('[data-del]');if(!b)return;var tr=b.closest('tr'),id=tr.getAttribute('data-id');
     var nm=$('[data-k]',tr);if(!confirm('حذف السطر'+(nm&&nm.value?' «'+nm.value+'»':'')+'؟'))return;
     try{if(id)await api('/sheets/'+key+'/rows/'+id+'/delete',{method:'POST'});rows=rows.filter(function(r){return r.id!==id&&r!==tr.__r});tr.remove();$('#shN').textContent=rows.length+' سطر';toast('حُذف السطر')}catch(e){toast(e.message,true)}});
