@@ -262,9 +262,11 @@
     (function () {
       var done = false, t = setTimeout(function () { if (!done) { done = true; NE.host = false; schedule(); } }, 2500);
       try {
-        fetch('http://127.0.0.1:8780/api/mobile/host', { cache: 'no-store' }).then(function (r) { return r.json(); })
-          .then(function (j) { if (done) return; done = true; clearTimeout(t); NE.host = !!(j && j.app === 'altaka-field-gateway' && j.host); schedule(); })
-          .catch(function () { if (done) return; done = true; clearTimeout(t); NE.host = false; schedule(); });
+        // XMLHttpRequest لا fetch: ملف ne-shim.js في ERP يحوّل fetch للعناوين الخارجية إلى /__proxy المحجوب
+        var x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:8780/api/mobile/host'); x.timeout = 2400;
+        x.onload = function () { if (done) return; done = true; clearTimeout(t); var j = null; try { j = JSON.parse(x.responseText); } catch (e) {} NE.host = !!(j && j.app === 'altaka-field-gateway' && j.host); schedule(); };
+        x.onerror = x.ontimeout = function () { if (done) return; done = true; clearTimeout(t); NE.host = false; schedule(); };
+        x.send();
       } catch (e) { done = true; NE.host = false; }
     })();
   }
@@ -339,7 +341,7 @@
   function frameWin() { try { return wrap.querySelector('#ne-fframe').contentWindow; } catch (e) { return null; } }
   function openField(hash) { var t = TOOLS.filter(function (x) { return x.h === hash; })[0]; openPanel('field', hash || 'mytasks', t && t.t); }
   window.neOpenOffice = function (hash) { openPanel('office', hash || 'projects', 'المكتب'); };
-  function closeField() { if (wrap) wrap.classList.add('ne-hide'); document.documentElement.classList.remove('ne-panel-open'); curKey = null; navLink(); }
+  function closeField() { try { var fw = frameWin(); if (fw && fw.__neFlush) fw.__neFlush(); } catch (e) {} if (wrap) wrap.classList.add('ne-hide'); document.documentElement.classList.remove('ne-panel-open'); curKey = null; navLink(); }
   function place() {
     if (!wrap) return;
     var aside = document.querySelector('#root aside');
