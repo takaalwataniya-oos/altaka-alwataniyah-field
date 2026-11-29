@@ -52,6 +52,23 @@ textarea.ne-input{min-height:90px;resize:vertical;line-height:1.7}
 .big textarea.ne-input{min-height:420px;font-size:15px}
 .muted{color:var(--ne-ink-500)}
 .right{text-align:left}
+
+/* الجداول */
+.sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.sg-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--ne-line);border-radius:14px;background:#fff}
+table.sg{border-collapse:separate;border-spacing:0;min-width:100%;font-size:14.5px}
+table.sg th{position:sticky;top:0;z-index:2;background:#194239;color:#fff;font-weight:600;padding:9px 8px;text-align:right;white-space:nowrap;border-left:1px solid #2a5a4d}
+table.sg td{border-bottom:1px solid #e6eee9;border-left:1px solid #eef3f0;padding:0;vertical-align:top;background:#fff}
+table.sg tr:nth-child(even) td{background:#fafcfb}
+table.sg td.n{padding:8px 6px;color:var(--ne-ink-500);text-align:center;font-variant-numeric:tabular-nums;min-width:44px;position:sticky;right:0;z-index:1;background:#f4f8f6;cursor:default}
+table.sg td input,table.sg td select,table.sg td textarea{width:100%;border:0;background:transparent;padding:8px;font:inherit;color:inherit;outline:none;resize:none;display:block;min-height:36px;line-height:1.55}
+table.sg td textarea{overflow:hidden}
+table.sg td :focus{background:#eefaf2;box-shadow:inset 0 0 0 2px var(--ne-accent)}
+table.sg td .ltr{direction:ltr;text-align:right}
+table.sg tr.saving td.n{color:var(--ne-amber)}table.sg tr.saved td.n{color:var(--ne-accent-700)}table.sg tr.err td.n{color:var(--ne-red)}
+table.sg td.x{width:34px;text-align:center}table.sg td.x button{border:0;background:none;cursor:pointer;color:#b9c6c0;font-size:16px;padding:8px 6px}table.sg td.x button:hover{color:var(--ne-red)}
+.cl-row{display:grid;grid-template-columns:1fr 150px 1.3fr auto;gap:8px;align-items:center;margin-bottom:8px}
+@media(max-width:700px){.cl-row{grid-template-columns:1fr 1fr}.sg-wrap{max-height:none}}
 @media(max-width:700px){.ne-wrap{padding:12px 10px 60px}.ne-table td,.ne-table th{padding:8px}.hide-sm{display:none}}
 </style></head>
 <body class="ne-ui">
@@ -203,11 +220,13 @@ var IC={
  arch:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>',
  rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
+ grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
  ser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>'
 };
 function tabs(cur){
   var t=[['projects','المشاريع'],['archive','أرشيف المشاريع'],['reports','التقارير الدورية'],['docs','البروتوكول وخطة العمل']];
   if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
+  if(S.me.sheets)t.push(['sheets','الجداول']);
   return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
 }
 function head(ic,t,sub,acts){return '<div class="ne-ph"><div class="ne-ph-t"><div class="ne-ph-ic">'+IC[ic]+'</div><div><h1>'+esc(t)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div></div><div class="ne-ph-a">'+(acts||'')+'</div></div>'}
@@ -449,6 +468,86 @@ async function viewSerials(){
   $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
 }
 
+
+/* ---------- الجداول (بدل ملفات Excel): للموظفين الإداريين والاستقبال ---------- */
+var CT={text:'نص',area:'نص طويل',phone:'هاتف',date:'تاريخ',time:'وقت',select:'قائمة اختيار',choice:'قائمة + كتابة حرة',rating:'تقييم 1–5',num:'رقم'};
+async function viewSheets(){
+  var j=await api('/sheets');
+  render(head('grid','الجداول','جداول الاستقبال والشؤون الإدارية — تُعدَّل من داخل البرنامج بدل ملفات Excel',j.canCols?'<button class="ne-btn pri" id="shNew">+ جدول جديد</button>':'')+tabs('sheets')+
+   '<div class="ne-grid g3">'+j.sheets.map(function(x){return '<a class="ne-card clk" href="#sheet/'+x.key+'" style="text-decoration:none;color:inherit;margin:0"><div class="bd"><div class="row"><span class="ne-ph-ic" style="width:40px;height:40px;border-radius:12px">'+IC.grid+'</span><b style="font-size:17px">'+esc(x.title)+'</b></div><div class="ne-small muted mt">'+x.rows+' سطر · '+x.cols+' أعمدة<br>آخر تعديل: '+when(x.updatedAt)+'</div></div></a>'}).join('')+'</div>');
+  if($('#shNew'))$('#shNew').onclick=async function(){var t=prompt('اسم الجدول الجديد');if(!t)return;try{var r=await api('/sheets',{json:{title:t}});location.hash='#sheet/'+r.key}catch(e){toast(e.message,true)}};
+}
+var SH={q:'',f:'',fk:'',desc:false};
+function nowHm(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+function cellHtml(c,v){
+  v=v==null?'':String(v);var a=' data-k="'+esc(c.k)+'"';
+  if(c.type==='area'||c.type==='phone')return '<textarea'+a+(c.type==='phone'?' class="ltr" inputmode="tel"':'')+' rows="1">'+esc(v)+'</textarea>';
+  if(c.type==='date')return '<input type="date"'+a+' value="'+esc(v)+'">';
+  if(c.type==='time')return '<input type="time"'+a+' value="'+esc(v)+'">';
+  if(c.type==='num')return '<input inputmode="decimal" class="ltr"'+a+' value="'+esc(v)+'">';
+  if(c.type==='select'||c.type==='rating'){var o=c.type==='rating'?['1','2','3','4','5']:(c.opts||[]);if(v&&o.indexOf(v)<0)o=o.concat([v]);return '<select'+a+'><option value=""></option>'+o.map(function(x){return '<option value="'+esc(x)+'"'+(x===v?' selected':'')+'>'+(c.type==='rating'?'★'.repeat(+x)+' '+x:esc(x))+'</option>'}).join('')+'</select>'}
+  if(c.type==='choice')return '<input list="dl_'+esc(c.k)+'"'+a+' value="'+esc(v)+'">';
+  return '<input'+a+' value="'+esc(v)+'">';
+}
+function colW(c){return {area:260,phone:140,date:150,time:110,select:150,choice:200,rating:110,num:100}[c.type]||160}
+function fit(t){t.style.height='auto';t.style.height=Math.max(36,t.scrollHeight)+'px'}
+async function viewSheet(key){
+  var d=await api('/sheets/'+key);if(SH.key!==key){SH={q:'',f:'',desc:false,key:key}}
+  var cols=d.cols,rows=d.rows.slice();
+  var fc=cols.filter(function(c){return c.type==='select'||c.type==='choice'})[0];
+  var dateCol=cols.filter(function(c){return c.type==='date'})[0];
+  render(head('grid',d.title,rows.length+' سطر · يُحفظ كل تعديل تلقائياً عند الانتقال من الخلية','<button class="ne-btn pri" id="shAdd">+ سطر جديد</button><button class="ne-btn" id="shPr">🖨 طباعة</button><button class="ne-btn" id="shX">⬇ Excel</button>'+(d.canCols?'<button class="ne-btn" id="shCols">⚙ الأعمدة</button>':'')+'<a class="ne-btn" href="#sheets">→ رجوع</a>')+
+   '<div class="sg-bar"><input class="ne-input" id="shQ" placeholder="بحث في الجدول" value="'+esc(SH.q)+'" style="max-width:300px">'+
+   (fc?'<select class="ne-input" id="shF" style="max-width:240px"><option value="">'+esc(fc.t)+': الكل</option>'+(fc.opts||[]).concat(rows.map(function(r){return r.c[fc.k]}).filter(Boolean)).filter(function(x,i,a){return a.indexOf(x)===i}).map(function(o){return '<option'+(o===SH.f?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>':'')+
+   '<button class="ne-btn sm" id="shSort">'+(SH.desc?'الأحدث أولاً ↓':'الأقدم أولاً ↑')+'</button><span class="sp"></span><span class="ne-small muted" id="shN"></span></div>'+
+   cols.filter(function(c){return c.type==='choice'}).map(function(c){return '<datalist id="dl_'+esc(c.k)+'">'+(c.opts||[]).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>'}).join('')+
+   '<div class="sg-wrap"><table class="sg"><thead><tr><th>ت</th>'+cols.map(function(c){return '<th style="min-width:'+colW(c)+'px">'+esc(c.t)+'</th>'}).join('')+'<th></th></tr></thead><tbody id="shB"></tbody></table></div>');
+  var tb=$('#shB');
+  function rowHtml(r,i){return '<tr data-id="'+(r.id||'')+'"><td class="n" title="'+esc((r.by?'أضافه: '+r.by+' · '+when(r.at):'')+(r.ub?'\nآخر تعديل: '+r.ub+' · '+when(r.uat):''))+'">'+(i+1)+'</td>'+cols.map(function(c){return '<td>'+cellHtml(c,r.c[c.k])+'</td>'}).join('')+'<td class="x"><button type="button" title="حذف السطر" data-del>✕</button></td></tr>'}
+  function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f&&fc&&r.c[fc.k]!==SH.f)return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
+  function draw(){var l=visible();tb.innerHTML=l.map(rowHtml).join('');$$('textarea',tb).forEach(fit);$('#shN').textContent=l.length+' من '+rows.length}
+  draw();
+  async function saveRow(tr){
+    var id=tr.getAttribute('data-id'),c={};$$('[data-k]',tr).forEach(function(i){c[i.getAttribute('data-k')]=i.value.trim()});
+    if(!id&&!Object.keys(c).some(function(k){return c[k]}))return;
+    tr.className='saving';
+    try{var j=await api('/sheets/'+key+'/rows',{json:{id:id||undefined,c:c}});tr.setAttribute('data-id',j.row.id);var ex=rows.filter(function(r){return r===tr.__r||r.id===j.row.id})[0];if(ex){ex.id=j.row.id;ex.c=j.row.c}else rows.push(j.row);tr.className='saved'}
+    catch(e){tr.className='err';toast(e.message,true)}
+  }
+  tb.addEventListener('change',function(ev){var tr=ev.target.closest('tr');if(tr)saveRow(tr)});
+  tb.addEventListener('input',function(ev){if(ev.target.tagName==='TEXTAREA')fit(ev.target)});
+  tb.addEventListener('click',async function(ev){var b=ev.target.closest('[data-del]');if(!b)return;var tr=b.closest('tr'),id=tr.getAttribute('data-id');
+    var nm=$('[data-k]',tr);if(!confirm('حذف السطر'+(nm&&nm.value?' «'+nm.value+'»':'')+'؟'))return;
+    try{if(id)await api('/sheets/'+key+'/rows/'+id+'/delete',{method:'POST'});rows=rows.filter(function(r){return r.id!==id&&r!==tr.__r});tr.remove();$('#shN').textContent=rows.length+' سطر';toast('حُذف السطر')}catch(e){toast(e.message,true)}});
+  $('#shAdd').onclick=function(){
+    var r={id:'',c:{}};cols.forEach(function(c){if(c.type==='date')r.c[c.k]=today()});var t1=cols.filter(function(c){return c.type==='time'})[0];if(t1)r.c[t1.k]=nowHm();
+    SH.q='';SH.f='';if($('#shQ'))$('#shQ').value='';
+    var html=rowHtml(r,rows.length),tmp=document.createElement('tbody');tmp.innerHTML=html;var tr=tmp.firstElementChild;tr.__r=r;
+    if(SH.desc)tb.insertBefore(tr,tb.firstChild);else tb.appendChild(tr);
+    var first=$('[data-k]',tr);tr.scrollIntoView({block:'center'});first.focus();
+  };
+  $('#shQ').oninput=function(){SH.q=this.value.trim();draw()};
+  if($('#shF'))$('#shF').onchange=function(){SH.f=this.value;draw()};
+  $('#shSort').onclick=function(){SH.desc=!SH.desc;this.textContent=SH.desc?'الأحدث أولاً ↓':'الأقدم أولاً ↑';draw()};
+  function fmt(c,v){v=v==null?'':String(v);if(c.type==='date'&&v)return dmy(v);if(c.type==='rating'&&v)return '★'.repeat(+v);return v}
+  $('#shPr').onclick=function(){var l=visible();printHtml(d.title,'<div class="ttl">'+esc(d.title)+'</div><table class="ft"><tr><th style="width:28px">ت</th>'+cols.map(function(c){return '<th>'+esc(c.t)+'</th>'}).join('')+'</tr>'+l.map(function(r,i){return '<tr><td>'+(i+1)+'</td>'+cols.map(function(c){return '<td>'+esc(fmt(c,r.c[c.k])).replace(/\n/g,'<br>')+'</td>'}).join('')+'</tr>'}).join('')+'</table>',{landscape:cols.length>5})};
+  $('#shX').onclick=function(){var l=visible(),q=function(v){v=String(v==null?'':v);return '"'+v.replace(/"/g,'""')+'"'};
+    var csv='﻿'+['ت'].concat(cols.map(function(c){return c.t})).map(q).join(',')+'\r\n'+l.map(function(r,i){return [i+1].concat(cols.map(function(c){return fmt(c,r.c[c.k])})).map(q).join(',')}).join('\r\n');
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=d.title+' '+today()+'.csv';document.body.appendChild(a);a.click();a.remove()};
+  if($('#shCols'))$('#shCols').onclick=function(){
+    var bg=dialog('أعمدة الجدول — '+d.title,'<label class="f" style="display:block;margin-bottom:12px"><span style="font-weight:600">اسم الجدول</span><input class="ne-input" id="clT" value="'+esc(d.title)+'"></label><div id="clL"></div><button class="ne-btn sm" id="clAdd">+ عمود</button><p class="ne-note mt">القائمة: اكتب الخيارات مفصولة بفاصلة. حذف العمود يخفي بياناته من الجدول.</p><div class="row mt"><button class="ne-btn" id="clDel" style="color:var(--ne-red)">حذف الجدول كله</button></div>','<button class="ne-btn sm acc" data-sv>حفظ</button>');
+    var L=cols.map(function(c){return Object.assign({},c)});
+    function drawL(){$('#clL',bg).innerHTML=L.map(function(c,i){return '<div class="cl-row" data-i="'+i+'"><input class="ne-input" data-f="t" value="'+esc(c.t)+'" placeholder="اسم العمود"><select class="ne-input" data-f="type">'+d.types.map(function(t){return '<option value="'+t+'"'+(t===c.type?' selected':'')+'>'+CT[t]+'</option>'}).join('')+'</select><input class="ne-input" data-f="opts" value="'+esc((c.opts||[]).join('، '))+'" placeholder="خيارات القائمة"'+(c.type==='select'||c.type==='choice'?'':' disabled')+'><div class="row" style="gap:2px"><button class="ne-btn sm ghost" data-m="-1" title="تقديم">↑</button><button class="ne-btn sm ghost" data-m="1" title="تأخير">↓</button><button class="ne-btn sm ghost" data-rm title="حذف" style="color:var(--ne-red)">✕</button></div></div>'}).join('')}
+    function sync(){$$('.cl-row',bg).forEach(function(r){var c=L[+r.dataset.i];c.t=$('[data-f=t]',r).value;c.type=$('[data-f=type]',r).value;c.opts=$('[data-f=opts]',r).value.split(/[,،]/).map(function(x){return x.trim()}).filter(Boolean)})}
+    drawL();
+    $('#clL',bg).addEventListener('change',function(ev){if(ev.target.dataset.f==='type'){sync();drawL()}});
+    $('#clL',bg).addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b)return;sync();var i=+b.closest('.cl-row').dataset.i;if(b.hasAttribute('data-rm')){if(confirm('حذف العمود «'+L[i].t+'»؟'))L.splice(i,1)}else{var j=i+(+b.dataset.m);if(j>=0&&j<L.length){var t=L[i];L[i]=L[j];L[j]=t}}drawL()});
+    $('#clAdd',bg).onclick=function(){sync();L.push({k:'',t:'',type:'text'});drawL();var x=$$('.cl-row [data-f=t]',bg).pop();x.focus()};
+    $('[data-sv]',bg).onclick=async function(){sync();try{await api('/sheets/'+key+'/cols',{json:{title:$('#clT',bg).value,cols:L}});toast('حُفظت الأعمدة');bg.remove();viewSheet(key)}catch(e){toast(e.message,true)}};
+    $('#clDel',bg).onclick=async function(){if(!confirm('حذف الجدول «'+d.title+'» وكل بياناته؟ (تبقى نسخة في سلة المحذوفات على الخادم)'))return;try{await api('/sheets/'+key+'/delete',{method:'POST'});bg.remove();location.hash='#sheets'}catch(e){toast(e.message,true)}};
+  };
+}
+
 /* ---------- التوجيه ---------- */
 async function route(){
   var h=(location.hash||'#projects').slice(1).split('/');
@@ -460,10 +559,12 @@ async function route(){
     else if(h[0]==='report')await viewReport(h[1],h[2]);
     else if(h[0]==='docs')await (h[1]?viewDoc(h[1],h[2]):viewDocs());
     else if(h[0]==='serials')await viewSerials();
+    else if(h[0]==='sheets')await viewSheets();
+    else if(h[0]==='sheet')await viewSheet(h[1]);
     else await viewProjects();
   }catch(e){fail(e)}
 }
-window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/)/.test(h)){history.back();return true}return false};
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/)/.test(h)){history.back();return true}return false};
 (async function(){
   try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
   catch(e){return fail(e)}
