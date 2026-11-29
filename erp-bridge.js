@@ -68,75 +68,253 @@
   window.__neFieldSession = function (force) { return fieldLogin(force); };
   window.__neFieldClose = function () { closeField(); };
 
-  /* ---------- 3) قسم «العمل الميداني» داخل ERP (القائمة الجانبية + بطاقات الشاشة الرئيسية) ---------- */
+  /* ---------- 3) الشاشة الرئيسية بالإدارات + «العمل الميداني» و«المكتب» في القائمة الجانبية ----------
+     ملف التعديلات (2026-11-29):
+     1. الشاشة الرئيسية تعرض الإدارات السبع، وبالضغط على إدارة تظهر أيقونات أقسامها وخدماتها.
+        مدير الأقسام (الإدارة العليا/مدير النظام) يرى كل الإدارات، وكل موظف أو مدير يرى إدارته فقط.
+     3. «المشاريع الميدانية» للإدارة الهندسية فقط.
+     6. أُلغيت نافذة «الحضور والمهام الميدانية» وصارت محتوياتها عناصر مستقلة في القائمة الجانبية.
+     المشاريع، أرشيف المشاريع، التقارير الدورية، البروتوكول وخطة العمل: صفحة «المكتب» /app/tools/office.html */
   var SV = function (d) { return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
+  var ICO = {
+    scan: SV('<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M15 8v8M18 8v8"/>'),
+    tasks: SV('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'),
+    survey: SV('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>'),
+    execution: SV('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>'),
+    obstacles: SV('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'),
+    attadm: SV('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M9 15v2M12 15v2M15 15v2"/>'),
+    upload: SV('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
+    bell: SV('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>'),
+    log: SV('<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/>'),
+    proj: SV('<path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/>'),
+    add: SV('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),
+    arch: SV('<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>'),
+    rep: SV('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
+    doc: SV('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/>'),
+    ser: SV('<path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/>'),
+    users: SV('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+    clock: SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    mail: SV('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+    form: SV('<path d="M9 11l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/>'),
+    lib: SV('<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5z"/>'),
+    org: SV('<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-3h14v3"/>'),
+    money: SV('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>'),
+    calc: SV('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>'),
+    grad: SV('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>'),
+    box: SV('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'),
+    cart: SV('<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>'),
+    chart: SV('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
+    field: SV('<path d="M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12z"/><circle cx="12" cy="10" r="3"/>'),
+    qa: SV('<path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
+    shield: SV('<path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/>'),
+    finger: SV('<path d="M12 11v4M8 7a6 6 0 0 1 10 4v2M6 11a6 6 0 0 1 .5-2.4M6 15v-1M9 19c1-1 1.5-2.5 1.5-4v-2a1.5 1.5 0 0 1 3 0v1M17 17v1"/>'),
+    hire: SV('<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4M19 8v6M16 11h6"/>')
+  };
+  // عناصر «العمل الميداني» (كانت داخل نافذة «الحضور والمهام الميدانية»)
   var TOOLS = [
-    { k: 'attendance', h: 'tasks', t: 'الحضور والمهام الميدانية', i: SV('<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M15 8v8M18 8v8"/>') },
-    { k: 'survey', h: 'survey', t: 'تطبيق الكشف', i: SV('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>') },
-    { k: 'execution', h: 'execution', t: 'تطبيق التنفيذ', i: SV('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>') },
-    { k: 'obstacles', h: 'obstacles', t: 'الإبلاغ عن معوّق', i: SV('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>') },
-    { k: 'attadmin', h: 'attadm', t: 'إدارة رموز الحضور', i: SV('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M9 15v2M12 15v2M15 15v2"/>') },
-    { k: 'reports', h: 'reports', t: 'رفع تقرير / استمارة', i: SV('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>') }
+    { k: 'attendance', h: 'scan', t: 'مسح رمز الحضور', i: ICO.scan },
+    { k: 'attendance', h: 'mytasks', t: 'مهامي الميدانية', i: ICO.tasks },
+    { k: 'survey', h: 'survey', t: 'تطبيق الكشف', i: ICO.survey },
+    { k: 'execution', h: 'execution', t: 'تطبيق التنفيذ', i: ICO.execution },
+    { k: 'obstacles', h: 'obstacles', t: 'الإبلاغ عن معوّق', i: ICO.obstacles },
+    { k: 'attadmin', h: 'attadm', t: 'إدارة رموز الحضور', i: ICO.attadm },
+    { k: 'reports', h: 'reports', t: 'رفع تقرير / استمارة', i: ICO.upload },
+    { k: '*', h: 'notices', t: 'إشعارات الميدان', i: ICO.bell },
+    { k: '*', h: 'log', t: 'سجل العمليات الميدانية', i: ICO.log }
   ];
-  var FIELD_PERMS = TOOLS.map(function (x) { return x.k; });
-  function myTools() { var p = (NE.field && NE.field.perms) || []; return TOOLS.filter(function (x) { return p.indexOf(x.k) >= 0; }); }
+  var OFFICE = [
+    { h: 'projects', t: 'المشاريع', i: ICO.proj },
+    { h: 'archive', t: 'أرشيف المشاريع', i: ICO.arch },
+    { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
+    { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
+    { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' }
+  ];
+  function org() { return (NE.field && NE.field.org) || null; }
+  function fieldPerms() { return (NE.field && NE.field.perms) || []; }
+  function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
+  function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
+  function myOffice() { return NE.field ? OFFICE.filter(function (x) { return x.need !== 'serials' || canSerials(); }) : []; }
+  function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
-  function navGroup() {
-    var nav = document.querySelector('#root aside nav'); var mine = document.getElementById('ne-field-nav');
-    if (!nav || !hasField()) { if (mine) mine.remove(); return; }
-    if (mine && nav.contains(mine)) { [].forEach.call(mine.querySelectorAll('a'), function (a) { a.classList.toggle('ne-on', isOpen() && curTool === a.getAttribute('data-h')); }); return; }
-    var groups = nav.querySelectorAll(':scope > div'); if (!groups.length) return;
-    var tpl = [].slice.call(nav.querySelectorAll('a[href^="#/"]')).filter(function (a) { return !/shadow-lift/.test(a.className); })[0] || nav.querySelector('a[href^="#/"]');
+
+  // صلاحيات ERP للمستخدم (لإظهار ما يستطيع فتحه فقط)
+  function erpCan(any) {
+    if (!any || !any.length) return true;
+    var me = NE.me || {}, P = (me.permissions || []).map(function (x) { return x && (x.code || x); });
+    if (!me.permissions) return true;
+    return any.some(function (x) { return x.charAt(0) === '@' ? (window.__neMeDepts || []).indexOf(x.slice(1)) >= 0 : P.indexOf(x) >= 0; });
+  }
+  // الإدارات وأيقونات أقسامها. go: r=صفحة ERP، o=المكتب، f=العمل الميداني، u=رابط
+  var COMMON = [
+    { t: 'التقارير الدورية', i: 'rep', go: 'o:reports' },
+    { t: 'البروتوكول وخطة العمل', i: 'doc', go: 'o:docs/{k}' },
+    { t: 'الاستمارات والطلبات', i: 'form', go: 'r:/hr/forms', any: ['forms.use', 'forms.all', 'hr.view'] },
+    { t: 'المراسلات والكتب', i: 'mail', go: 'r:/correspondence', any: ['correspondence.view'] },
+    { t: 'تقارير الأقسام', i: 'chart', go: 'r:/reports', any: ['reports.view', 'reports.all'] },
+    { t: 'أرشيف المشاريع', i: 'arch', go: 'o:archive' }
+  ];
+  var DEPTS = [
+    { k: 'adm', t: 'الشؤون الإدارية والدعم الإداري', i: 'users', items: [
+      { t: 'شؤون الموظفين', i: 'users', go: 'r:/hr/staff', any: ['hr.view'] },
+      { t: 'التوظيف والتعيين', i: 'hire', go: 'r:/hr/talent', any: ['hr.edit', 'hr.approve', 'hr.admin'] },
+      { t: 'الحضور والانصراف', i: 'clock', go: 'r:/attendance', any: ['attendance.view'] },
+      { t: 'أجهزة البصمة', i: 'finger', go: 'r:/attendance-devices', any: ['attendance.setup.manage', 'attendance.edit'] },
+      { t: 'الهيكل التنظيمي', i: 'org', go: 'r:/organization', any: ['org.view'] },
+      { t: 'مكتبة الشركة', i: 'lib', go: 'r:/library' },
+      { t: 'الأرشيف الإلكتروني', i: 'arch', go: 'r:/archive', any: ['archive.view'] }] },
+    { k: 'trn', t: 'التدريب والتطوير', i: 'grad', items: [
+      { t: 'الدورات والاحتياجات', i: 'grad', go: 'r:/hr/training', any: ['training.view'] },
+      { t: 'برامج التهيئة', i: 'users', go: 'r:/hr/onboarding', any: ['training.view'] }] },
+    { k: 'fin', t: 'الإدارة المالية والحسابات', i: 'money', items: [
+      { t: 'تسعير المشاريع', i: 'proj', go: 'o:projects' },
+      { t: 'الرواتب والمستحقات', i: 'money', go: 'r:/hr/payroll', any: ['hr.payroll'] },
+      { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] },
+    { k: 'ops', t: 'إدارة العمليات', i: 'proj', items: [
+      { t: 'المشاريع', i: 'proj', go: 'o:projects' },
+      { t: 'مهامي الميدانية', i: 'tasks', go: 'f:mytasks', fp: 'attendance' },
+      { t: 'مسح رمز الحضور', i: 'scan', go: 'f:scan', fp: 'attendance' },
+      { t: 'تطبيق التنفيذ', i: 'execution', go: 'f:execution', fp: 'execution' },
+      { t: 'الإبلاغ عن معوّق', i: 'obstacles', go: 'f:obstacles', fp: 'obstacles' },
+      { t: 'إدارة رموز الحضور', i: 'attadm', go: 'f:attadm', fp: 'attadmin' },
+      { t: 'المخازن والمشتريات', i: 'box', go: 'r:/hr/stores', any: ['@PUR'] },
+      { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' }] },
+    { k: 'eng', t: 'الإدارة الهندسية', i: 'shield', items: [
+      { t: 'المشاريع الميدانية', i: 'field', go: 'r:/field', eng: true },
+      { t: 'المشاريع (التصميم والجودة)', i: 'proj', go: 'o:projects' },
+      { t: 'تطبيق الكشف', i: 'survey', go: 'f:survey', fp: 'survey' },
+      { t: 'تطبيق التنفيذ', i: 'execution', go: 'f:execution', fp: 'execution' },
+      { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' }] },
+    { k: 'sales', t: 'إدارة المبيعات والتسويق', i: 'chart', items: [
+      { t: 'مشروع جديد', i: 'add', go: 'o:new' },
+      { t: 'المشاريع وموافقة الزبائن', i: 'proj', go: 'o:projects' },
+      { t: 'العملاء وعروض الأسعار', i: 'users', go: 'r:/hr/crm', any: ['@SAL'] }] },
+    { k: 'pur', t: 'إدارة المشتريات والتجارة العامة', i: 'cart', items: [
+      { t: 'المخازن والمشتريات', i: 'box', go: 'r:/hr/stores', any: ['@PUR'] },
+      { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' },
+      { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] }
+  ];
+  function deptItems(d) {
+    var fp = fieldPerms();
+    return d.items.concat(COMMON).filter(function (x) {
+      if (x.eng && !engOk()) return false;
+      if (x.fp && fp.indexOf(x.fp) < 0) return false;
+      if (x.go === 'o:serials' && !canSerials()) return false;
+      return erpCan(x.any);
+    });
+  }
+  function myDepts() { var o = org(); if (!o) return []; return o.isTop ? DEPTS : DEPTS.filter(function (d) { return d.k === o.dept; }); }
+  function go(x, d) {
+    var g = x.go.replace('{k}', d ? d.k : ''), t = g.slice(0, 1), v = g.slice(2);
+    if (t === 'r') { closeField(); location.hash = '#' + v; }
+    else if (t === 'o') openPanel('office', v, x.t);
+    else if (t === 'f') openPanel('field', v, x.t);
+    else if (t === 'u') window.open(v, '_blank');
+  }
+
+  // القائمة الجانبية: مجموعة «المكتب» ومجموعة «العمل الميداني»
+  function navGroup(id, title, items, app) {
+    var nav = document.querySelector('#root aside nav'); var mine = document.getElementById(id);
+    if (!nav || !items.length) { if (mine) mine.remove(); return; }
+    var sig = items.map(function (x) { return x.h; }).join(',');
+    if (mine && nav.contains(mine) && mine.getAttribute('data-sig') === sig) { [].forEach.call(mine.querySelectorAll('a'), function (a) { a.classList.toggle('ne-on', isOpen() && curKey === app + ':' + a.getAttribute('data-h')); }); return; }
+    if (mine) mine.remove();
+    var groups = nav.querySelectorAll(':scope > div:not(.ne-navg)'); if (!groups.length) return;
+    var tpl = [].slice.call(nav.querySelectorAll('a[href^="#/"]')).filter(function (a) { return !/shadow-lift/.test(a.className) && !a.hasAttribute('data-h'); })[0] || nav.querySelector('a[href^="#/"]');
     var titleTpl = groups[0].firstElementChild;
     if (!tpl || !titleTpl) return;
-    var g = document.createElement('div'); g.id = 'ne-field-nav';
-    var title = titleTpl.cloneNode(false); title.textContent = 'العمل الميداني'; g.appendChild(title);
+    var g = document.createElement('div'); g.id = id; g.className = 'ne-navg'; g.setAttribute('data-sig', sig);
+    var tt = titleTpl.cloneNode(false); tt.textContent = title; g.appendChild(tt);
     var list = document.createElement('div'); list.className = (groups[0].children[1] && groups[0].children[1].className) || 'space-y-1'; g.appendChild(list);
-    myTools().forEach(function (x) {
+    items.forEach(function (x) {
       var a = tpl.cloneNode(true); a.removeAttribute('aria-current'); a.setAttribute('href', '#/'); a.setAttribute('data-h', x.h); a.title = x.t;
       var bar = a.querySelector('.absolute'); if (bar) bar.remove();
       var spans = a.querySelectorAll(':scope > span');
       if (spans[0]) spans[0].innerHTML = x.i; if (spans[1]) spans[1].textContent = x.t; else a.appendChild(document.createTextNode(x.t));
-      a.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(x.h); }, true);
+      a.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); openPanel(app, x.h, x.t); }, true);
       list.appendChild(a);
     });
-    groups[0].parentNode.insertBefore(g, groups[0].nextSibling);
+    var after = document.getElementById(id === 'ne-office-nav' ? '' : 'ne-office-nav');
+    var ref = after && nav.contains(after) ? after : groups[0];
+    ref.parentNode.insertBefore(g, ref.nextSibling);
   }
-  // بطاقات الشاشة الرئيسية (شبكة البطاقات بعد الدخول)
-  function homeTiles() {
-    var grid = [].slice.call(document.querySelectorAll('#root .grid')).filter(function (x) { return x.children.length >= 2 && [].every.call(x.children, function (c) { return c.tagName === 'BUTTON' || c.classList.contains('ne-ftile'); }); })[0];
-    var old = document.querySelectorAll('.ne-ftile');
-    if (!grid || !hasField()) { [].forEach.call(old, function (t) { t.remove(); }); return; }
-    if (grid.querySelector('.ne-ftile')) return;
-    var tpl = [].slice.call(grid.children).filter(function (c) { return c.tagName === 'BUTTON'; })[0]; if (!tpl) return;
-    myTools().forEach(function (x, n) {
-      var b = tpl.cloneNode(true); b.classList.add('ne-ftile'); b.style.animationDelay = (80 + n * 40) + 'ms';
-      var sp = b.querySelectorAll(':scope > span');
-      if (sp[0]) sp[0].innerHTML = x.i.replace(/width="19" height="19"/, 'width="42" height="42"').replace('stroke-width="2"', 'stroke-width="1.6"');
-      if (sp[1]) sp[1].textContent = x.t;
-      b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(x.h); }, true);
-      grid.appendChild(b);
-    });
-    grid.classList.add('ne-grid');
+  // «المشاريع الميدانية» للإدارة الهندسية فقط (والإدارة العليا)
+  var navOrig = window.neNav;
+  window.neNav = function (f) {
+    var o = org(); if (o && !engOk()) f = (f || []).filter(function (x) { return x.path !== '/field'; });
+    return typeof navOrig === 'function' ? navOrig(f) : f;
+  };
+  function hideField() {
+    var o = org(); if (!o) return;
+    [].forEach.call(document.querySelectorAll('#root aside a[href="#/field"]'), function (a) { a.style.display = engOk() ? '' : 'none'; });
+    if (!engOk() && /^#\/field(\/|$|\?)/.test(location.hash)) location.hash = '#/dashboard';
   }
-  function navLink() { navGroup(); homeTiles(); }
-  var curTool = null;
+
+  // الشاشة الرئيسية: الإدارات ← أيقونات الإدارة
+  var curDept = null;
+  function homeGrid() {
+    return [].slice.call(document.querySelectorAll('#root .grid')).filter(function (x) { return x.children.length >= 2 && [].every.call(x.children, function (c) { return c.tagName === 'BUTTON'; }); })[0];
+  }
+  function tile(tpl, x, n, onClick, cls) {
+    var b = tpl.cloneNode(true); b.classList.add('ne-dtile'); if (cls) b.classList.add(cls); b.style.animationDelay = (60 + n * 30) + 'ms'; b.removeAttribute('disabled');
+    var sp = b.querySelectorAll(':scope > span');
+    if (sp[0]) sp[0].innerHTML = (ICO[x.i] || ICO.proj).replace(/width="19" height="19"/, 'width="42" height="42"').replace('stroke-width="2"', 'stroke-width="1.6"');
+    if (sp[1]) sp[1].textContent = x.t;
+    [].slice.call(sp, 2).forEach(function (s) { s.remove(); });
+    b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); onClick(); }, true);
+    return b;
+  }
+  function deptHome() {
+    var grid = homeGrid(), depts = myDepts();
+    var bar = document.getElementById('ne-dbar');
+    if (!grid || !NE.field || !depts.length) { if (grid) grid.classList.remove('ne-dgrid'); if (bar) bar.remove(); return; }
+    var key = curDept ? curDept.k : '-';
+    if (grid.getAttribute('data-ne-d') === key && grid.querySelector('.ne-dtile')) return;
+    var tpl = [].slice.call(grid.children).filter(function (c) { return !c.classList.contains('ne-dtile'); })[0]; if (!tpl) return;
+    [].forEach.call(grid.querySelectorAll('.ne-dtile'), function (t) { t.remove(); });
+    grid.classList.add('ne-dgrid'); grid.setAttribute('data-ne-d', key);
+    if (!bar || bar.nextElementSibling !== grid) { if (bar) bar.remove(); bar = document.createElement('div'); bar.id = 'ne-dbar'; grid.parentNode.insertBefore(bar, grid); }
+    if (!curDept) {
+      bar.innerHTML = '<b>' + (depts.length > 1 ? 'الإدارات' : 'إدارتي') + '</b>';
+      depts.forEach(function (d, n) { grid.appendChild(tile(tpl, d, n, function () { curDept = d; deptHome(); })); });
+    } else {
+      bar.innerHTML = '<button type="button" id="ne-dback">→ الإدارات</button><b>' + curDept.t + '</b>';
+      bar.querySelector('#ne-dback').onclick = function () { curDept = null; deptHome(); };
+      deptItems(curDept).forEach(function (x, n) { grid.appendChild(tile(tpl, x, n, function () { go(x, curDept); })); });
+    }
+  }
+  function navLink() {
+    navGroup('ne-office-nav', 'المكتب', myOffice(), 'office');
+    navGroup('ne-field-nav', 'العمل الميداني', myTools(), 'field');
+    hideField(); deptHome();
+  }
+
+  // اللوحة المنزلقة (العمل الميداني / المكتب) داخل ERP
+  var curKey = null, curApp = null;
   var wrap = null;
   function isOpen() { return !!(wrap && !wrap.classList.contains('ne-hide')); }
-  function openField(hash) {
-    curTool = hash || 'tasks'; hash = curTool;
+  var SRC = { field: '/app/?embed=1#', office: '/app/tools/office.html#' };
+  function openPanel(app, hash, title) {
+    curKey = app + ':' + hash;
     if (!wrap) {
       wrap = document.createElement('div'); wrap.id = 'ne-field';
-      wrap.innerHTML = '<div class="ne-fbar"><button type="button" id="ne-fback">→ رجوع</button><b id="ne-ftitle">العمل الميداني</b></div><iframe id="ne-fframe" allow="camera; microphone; geolocation; clipboard-write; fullscreen; web-share"></iframe>';
+      wrap.innerHTML = '<div class="ne-fbar"><button type="button" id="ne-fback">→ رجوع</button><b id="ne-ftitle"></b></div><iframe id="ne-fframe" allow="camera; microphone; geolocation; clipboard-write; fullscreen; web-share"></iframe>';
       document.body.appendChild(wrap);
-      wrap.querySelector('#ne-fback').onclick = closeField;
-      wrap.querySelector('#ne-fframe').src = '/app/?embed=1' + (hash ? '#' + hash : '');
-    } else if (hash) { try { wrap.querySelector('#ne-fframe').contentWindow.location.hash = hash; } catch (e) {} }
-    var t = TOOLS.filter(function (x) { return x.h === hash; })[0]; wrap.querySelector('#ne-ftitle').textContent = t ? t.t : 'العمل الميداني';
-    wrap.classList.remove('ne-hide'); place(); closeNav(); navLink();
+      wrap.querySelector('#ne-fback').onclick = function () { var w = frameWin(); try { if (w && w.appBack && w.appBack()) return; } catch (e) {} closeField(); };
+    }
+    var fr = wrap.querySelector('#ne-fframe');
+    if (curApp !== app || !fr.getAttribute('src')) { curApp = app; fr.src = SRC[app] + hash; }
+    else {
+      try { var cw = fr.contentWindow; if (cw.location.hash === '#' + hash) cw.dispatchEvent(new HashChangeEvent('hashchange')); else cw.location.hash = hash; }
+      catch (e) { fr.src = SRC[app] + hash; }
+    }
+    wrap.querySelector('#ne-ftitle').textContent = title || (app === 'office' ? 'المكتب' : 'العمل الميداني');
+    wrap.classList.remove('ne-hide'); document.documentElement.classList.add('ne-panel-open'); place(); closeNav(); navLink();
   }
-  function closeField() { if (wrap) wrap.classList.add('ne-hide'); navLink(); }
+  function frameWin() { try { return wrap.querySelector('#ne-fframe').contentWindow; } catch (e) { return null; } }
+  function openField(hash) { var t = TOOLS.filter(function (x) { return x.h === hash; })[0]; openPanel('field', hash || 'mytasks', t && t.t); }
+  window.neOpenOffice = function (hash) { openPanel('office', hash || 'projects', 'المكتب'); };
+  function closeField() { if (wrap) wrap.classList.add('ne-hide'); document.documentElement.classList.remove('ne-panel-open'); curKey = null; navLink(); }
   function place() {
     if (!wrap) return;
     var aside = document.querySelector('#root aside');
@@ -157,7 +335,7 @@
   }
   document.addEventListener('click', function (ev) {
     var a = ev.target && ev.target.closest && ev.target.closest('#root aside nav a, #root .grid > button');
-    if (a && !a.hasAttribute('data-h') && !a.classList.contains('ne-ftile')) { closeNav(); closeField(); }
+    if (a && !a.hasAttribute('data-h') && !a.classList.contains('ne-dtile')) { closeNav(); closeField(); }
   }, true);
 
   /* ---------- مراقبة الواجهة ---------- */
@@ -168,7 +346,7 @@
     if (on) { menuBtn(); navLink(); place(); if (!NE.field && NE.getToken && !loginBusy && !NE.fieldError) fieldLogin().catch(function () {}); }
     else {
       // خرج من ERP ← إنهاء جلسة العمل الميداني
-      if (NE.field || wrap) { NE.field = null; NE.fieldError = null; if (wrap) { wrap.remove(); wrap = null; } }
+      if (NE.field || wrap) { NE.field = null; NE.fieldError = null; curDept = null; curApp = null; document.documentElement.classList.remove('ne-panel-open'); if (wrap) { wrap.remove(); wrap = null; } }
       closeNav();
     }
   }

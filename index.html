@@ -145,6 +145,8 @@ textarea{min-height:90px;resize:vertical}
 .tiles2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .tile.big{background:linear-gradient(135deg,#fff 0%,#f1f8e4 100%);border-color:#cfe39a}
 @media(max-width:360px){.grid{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}}
+
+body.embed.only-tasks #sHome .tiles,body.embed.only-tasks #sHome .tiles2{display:none}
 </style>
 </head>
 <body>
@@ -922,8 +924,12 @@ window.logout=async()=>{const n=await pendingCount();if(!(await confirmDlg('تس
 async function embedLogin(force){try{const P=window.parent&&window.parent.__neFieldSession;if(!P)throw new Error('افتح العمل الميداني من داخل منظومة ERP');
     const j=await P(force);cfg={...cfg,server:location.origin,token:j.token,employee:j.employee,via:'erp',demo:false};saveCfg();boot=j;LS.set('boot',boot);return true}
   catch(e){$('#sBoot').innerHTML=`<div class="card"><div class="body" style="text-align:center"><p>${esc(e.message)}</p></div></div>`;show('sBoot',false);return false}}
-function embedRoute(){const h=(location.hash||'').slice(1);if(!cfg.token)return;closeTool();
-  if(h==='survey'||h==='execution')openTool(h);else if(h==='attadm'){show('sHome',false);renderHome();openAttAdm()}else if(h==='obstacles')openObs();else if(h==='reports')openReport();else{show('sHome',false);renderHome()}}
+function embedRoute(){const h=(location.hash||'').slice(1);if(!cfg.token)return;closeTool();try{closeDlg()}catch(_){}
+  // داخل ERP كل عنصر من القائمة الجانبية يفتح وظيفته مباشرة (أُلغيت نافذة «الحضور والمهام الميدانية» الجامعة)
+  document.body.classList.toggle('only-tasks',h!=='attadm');
+  const home=()=>{show('sHome',false);renderHome()};
+  if(h==='survey'||h==='execution')openTool(h);else if(h==='attadm'){home();openAttAdm()}else if(h==='obstacles')openObs();else if(h==='reports')openReport();
+  else if(h==='scan'){home();attScan()}else if(h==='notices'){home();openNotices()}else if(h==='log'){show('sLog',false);renderLog()}else home()}
 async function launcher(){show('sBoot',false);$('#bootAct').classList.add('hidden');$('#bootSpin').classList.remove('hidden');$('#bootMsg').textContent='جارٍ الاتصال بخادم الشركة…';
   if(await goServer())return;$('#bootSpin').classList.add('hidden');$('#bootMsg').textContent='لا يوجد اتصال بخادم الشركة. تأكد من الإنترنت ثم أعد المحاولة. السجلات الميدانية المحفوظة على الجهاز تُرسل تلقائياً عند الاتصال.';
   $('#bootSrv').value=cfg.server||DEF_SERVER;$('#bootAct').classList.remove('hidden')}

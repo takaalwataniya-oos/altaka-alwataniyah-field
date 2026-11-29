@@ -77,3 +77,12 @@
   #ne-pv .ne-pvbar button{padding:0 10px;font-size:13px}
   #ne-pv .ne-pvbar button[data-a="land"] span{display:none}
 }
+
+/* ===== الشاشة الرئيسية بالإدارات (ملف التعديلات 2026-11-29) ===== */
+.ne-dgrid > button:not(.ne-dtile){display:none!important}
+#ne-dbar{display:flex;align-items:center;gap:12px;margin:0 0 12px;min-height:40px}
+#ne-dbar b{font-size:18px;color:#194239}
+#ne-dbar button{height:38px;padding:0 14px;border-radius:12px;border:1px solid #dfe8e2;background:#fff;font-family:inherit;font-weight:700;font-size:14px;color:#1f4d40;cursor:pointer}
+.ne-dtile{position:relative}
+.ne-navg a.ne-on{background:#fff!important;color:#194239!important}
+html.ne-panel-open #ne-print{display:none}
