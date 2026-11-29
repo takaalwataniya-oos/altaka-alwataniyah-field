@@ -731,6 +731,13 @@ route('GET', '/api/mobile/history', (req, res) => {
   send(res, 200, { events: mine('events'), forms: mine('forms'), obstacles: mine('obstacles'), reports: mine('reports') });
 });
 
+/* ===== هل الطلب من الحاسبة الأم نفسها؟ (لوحة القيادة تظهر على الحاسبة الأم فقط) =====
+   الواجهة على الحاسبة الأم تتصل بـ http://127.0.0.1:8780 مباشرة، وهذا غير ممكن من أي جهاز آخر */
+route('GET', '/api/mobile/host', (req, res) => {
+  const ip = String(req.socket.remoteAddress || '');
+  send(res, 200, { app: 'altaka-field-gateway', host: !viaTunnel(req) && /^(127\.|::1$|::ffff:127\.)/.test(ip) });
+});
+
 /* ===== المكتب: الإدارات، دورة المشروع، التقارير الدورية، البروتوكول وخطة العمل (office.js) ===== */
 const officeApi = require('./office')({
   route, send, readJson, readBody, parseMultipart, storeFile, mobileAuth, can, isSysAdmin, serveFile, uid, nowIso, MEDIA, DATA,

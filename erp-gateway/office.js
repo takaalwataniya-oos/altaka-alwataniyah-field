@@ -52,9 +52,13 @@ module.exports = function office(ctx) {
   const ROLE_MGR = /manager|head|مدير|رئيس قسم/i;
   function isTop(e) { return !!e && (isSysAdmin(e) || deptOf(e) === 'top' || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
   function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
+  // الجداول (اتصالات الزبائن، بيانات الزبائن، المقابلات…): للموظفين الإداريين والاستقبال
+  const RECEPTION_RE = /استقبال|الاستعلامات|رسبشن|reception|سكرتار/i;
+  function canSheets(e) { return !!e && (isTop(e) || deptOf(e) === 'adm' || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
+  function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e) };
+    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -479,6 +483,90 @@ module.exports = function office(ctx) {
     return sendStored(req, res, f.path);
   });
 
+  /* ---------------- الجداول القابلة للتعديل (بدل ملفات Excel) ----------------
+     أنواع الأعمدة: text نص، area نص طويل، phone هاتف، date تاريخ، time وقت، select قائمة، choice قائمة مع كتابة حرة، rating تقييم 1–5، num رقم */
+  const COL_TYPES = ['text', 'area', 'phone', 'date', 'time', 'select', 'choice', 'rating', 'num'];
+  const SHEET_DEFS = {
+    calls: { title: 'اتصالات الزبائن', cols: [
+      { k: 'name', t: 'الاسم الكامل', type: 'text' }, { k: 'phone', t: 'رقم الهاتف', type: 'phone' }, { k: 'address', t: 'العنوان', type: 'text' },
+      { k: 'callTime', t: 'وقت الاتصال', type: 'time' }, { k: 'date', t: 'التاريخ', type: 'date' },
+      { k: 'type', t: 'نوع الاتصال', type: 'select', opts: ['دعم فني صيانة', 'مبيعات'] }, { k: 'taskTime', t: 'وقت تحويل المهمة', type: 'time' },
+      { k: 'followup', t: 'متابعة الاتصال والملاحظات', type: 'area' }, { k: 'rating', t: 'تقييم الخدمة', type: 'rating' }] },
+    customers: { title: 'بيانات الزبائن', cols: [
+      { k: 'name', t: 'الاسم', type: 'text' }, { k: 'phone', t: 'الرقم', type: 'phone' }, { k: 'date', t: 'التاريخ', type: 'date' }, { k: 'time', t: 'الوقت', type: 'time' },
+      { k: 'address', t: 'العنوان', type: 'text' }, { k: 'source', t: 'الجهة', type: 'text' }, { k: 'notes', t: 'ملاحظات', type: 'area' }] },
+    interviews: { title: 'المقابلات', cols: [
+      { k: 'name', t: 'الاسم', type: 'text' }, { k: 'phone', t: 'الرقم', type: 'phone' }, { k: 'degree', t: 'الشهادة', type: 'text' }, { k: 'exp', t: 'الخبرات', type: 'text' },
+      { k: 'status', t: 'الحالة', type: 'choice', opts: ['تم الاتصال', 'تم المقابلة', 'تم المقابلة + تم الاستدعاء للتوظيف وتعذّر', 'تم التوظيف', 'تم التوظيف ومن ثم ترك العمل', 'تم إنهاء الخدمات'] }] }
+  };
+  if (!db().sheets || typeof db().sheets !== 'object') db().sheets = {};
+  Object.entries(SHEET_DEFS).forEach(([k, d]) => { if (!db().sheets[k]) db().sheets[k] = { title: d.title, cols: JSON.parse(JSON.stringify(d.cols)), rows: [], order: Object.keys(SHEET_DEFS).indexOf(k), createdAt: nowIso(), updatedAt: nowIso() }; });
+  function cleanCols(cols) {
+    const seen = new Set();
+    return (Array.isArray(cols) ? cols : []).slice(0, 40).map(c => {
+      let k = String(c.k || '').replace(/[^\w]/g, '').slice(0, 30) || ('c' + Math.random().toString(36).slice(2, 7));
+      while (seen.has(k)) k += '_'; seen.add(k);
+      const type = COL_TYPES.includes(c.type) ? c.type : 'text';
+      const o = { k, t: clip(c.t, 80).trim() || 'عمود', type };
+      if (type === 'select' || type === 'choice') o.opts = (Array.isArray(c.opts) ? c.opts : String(c.opts || '').split(/[,،\n]/)).map(x => clip(x, 120).trim()).filter(Boolean).slice(0, 60);
+      return o;
+    });
+  }
+  function sheetOf(req, res, url, key, needCols) {
+    const e = auth(req, res, url); if (!e) return {};
+    if (!canSheets(e)) { send(res, 403, { error: 'forbidden', message: 'الجداول للموظفين الإداريين والاستقبال' }); return {}; }
+    if (needCols && !canSheetCols(e)) { send(res, 403, { error: 'forbidden', message: 'تعديل أعمدة الجداول من صلاحية مدير الشؤون الإدارية' }); return {}; }
+    if (key === undefined) return { e };
+    const sh = db().sheets[key]; if (!sh) { send(res, 404, { error: 'not_found', message: 'الجدول غير موجود' }); return {}; }
+    return { e, sh };
+  }
+  route('GET', '/api/mobile/office/sheets', (req, res, url) => {
+    const { e } = sheetOf(req, res, url); if (!e) return;
+    const list = Object.entries(db().sheets).map(([k, s]) => ({ key: k, title: s.title, rows: s.rows.length, cols: s.cols.length, updatedAt: s.updatedAt, order: s.order == null ? 99 : s.order })).sort((a, b) => a.order - b.order);
+    send(res, 200, { sheets: list, canCols: canSheetCols(e), types: COL_TYPES });
+  });
+  route('POST', '/api/mobile/office/sheets', async (req, res, url) => {
+    const { e } = sheetOf(req, res, url, undefined, true); if (!e) return;
+    const b = await readJson(req), title = clip(b.title, 80).trim();
+    if (!title) return send(res, 400, { error: 'title', message: 'اكتب اسم الجدول' });
+    const key = 's' + Date.now().toString(36);
+    db().sheets[key] = { title, cols: cleanCols(b.cols && b.cols.length ? b.cols : [{ k: 'name', t: 'الاسم', type: 'text' }, { k: 'phone', t: 'الهاتف', type: 'phone' }, { k: 'notes', t: 'ملاحظات', type: 'area' }]), rows: [], order: Object.keys(db().sheets).length, createdBy: e.name, createdAt: nowIso(), updatedAt: nowIso() };
+    save(); send(res, 200, { ok: true, key });
+  });
+  route('GET', '/api/mobile/office/sheets/:key', (req, res, url, prm) => {
+    const { e, sh } = sheetOf(req, res, url, prm.key); if (!sh) return;
+    send(res, 200, { key: prm.key, title: sh.title, cols: sh.cols, rows: sh.rows, updatedAt: sh.updatedAt, canCols: canSheetCols(e), types: COL_TYPES });
+  });
+  route('POST', '/api/mobile/office/sheets/:key/rows', async (req, res, url, prm) => {
+    const { e, sh } = sheetOf(req, res, url, prm.key); if (!sh) return;
+    const b = await readJson(req), c = {};
+    sh.cols.forEach(col => { if (b.c && b.c[col.k] !== undefined) c[col.k] = clip(b.c[col.k], col.type === 'area' ? 4000 : 500); });
+    let r = b.id ? sh.rows.find(x => x.id === b.id) : null;
+    if (b.id && !r) return send(res, 404, { error: 'not_found', message: 'السطر حُذف من جهاز آخر — حدّث الصفحة' });
+    if (r) { Object.assign(r.c, c); r.ub = e.name; r.uat = nowIso(); }
+    else { r = { id: uid('R'), c, by: e.name, at: nowIso() }; if (b.top) sh.rows.unshift(r); else sh.rows.push(r); if (sh.rows.length > 20000) return send(res, 400, { error: 'full', message: 'الجدول ممتلئ' }); }
+    sh.updatedAt = nowIso(); save(); send(res, 200, { ok: true, row: r });
+  });
+  route('POST', '/api/mobile/office/sheets/:key/rows/:rid/delete', (req, res, url, prm) => {
+    const { e, sh } = sheetOf(req, res, url, prm.key); if (!sh) return;
+    const r = sh.rows.find(x => x.id === prm.rid); if (!r) return send(res, 200, { ok: true });
+    (db().sheetTrash = db().sheetTrash || []).push({ sheet: prm.key, row: r, by: e.name, at: nowIso() });
+    if (db().sheetTrash.length > 2000) db().sheetTrash = db().sheetTrash.slice(-2000);
+    sh.rows = sh.rows.filter(x => x.id !== prm.rid); sh.updatedAt = nowIso(); save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/sheets/:key/cols', async (req, res, url, prm) => {
+    const { sh } = sheetOf(req, res, url, prm.key, true); if (!sh) return;
+    const b = await readJson(req), cols = cleanCols(b.cols);
+    if (!cols.length) return send(res, 400, { error: 'cols', message: 'يجب أن يبقى عمود واحد على الأقل' });
+    sh.cols = cols; if (clip(b.title, 80).trim()) sh.title = clip(b.title, 80).trim(); sh.updatedAt = nowIso();
+    save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/sheets/:key/delete', (req, res, url, prm) => {
+    const { e, sh } = sheetOf(req, res, url, prm.key, true); if (!sh) return;
+    (db().sheetTrash = db().sheetTrash || []).push({ sheet: prm.key, whole: sh, by: e.name, at: nowIso() });
+    delete db().sheets[prm.key]; save(); send(res, 200, { ok: true });
+  });
+
   /* ---------------- استيراد محتوى أولي (يوضع على الحاسبة الأم، لا في المستودع) ----------------
      data/import/office-import.json = { deptDocs: { sales: { protocol: "نص", plan: "نص", files: [{ file: "x.pdf", label: "..." }] } } }
      الملفات المذكورة توضع بجانبه في data/import/. يُستورد مرة واحدة ثم يُعاد تسميته .done */
@@ -498,11 +586,16 @@ module.exports = function office(ctx) {
           d.files.push({ id: uid('F'), path: s.path, name: x.file, type: s.type, size: s.size, label: String(x.label || ''), by: 'استيراد أولي', at: nowIso() });
         });
       });
+      Object.entries(j.sheets || {}).forEach(([k, v]) => {
+        const sh = db().sheets[k]; if (!sh || !Array.isArray(v.rows) || sh.rows.length) return;
+        v.rows.forEach(c => sh.rows.push({ id: uid('R'), c, by: 'استيراد من Excel', at: nowIso() }));
+        sh.updatedAt = nowIso();
+      });
       fs.renameSync(f, f + '.done');
       save();
       console.log(' استيراد محتوى المكتب: تم');
     }
   } catch (err) { console.error('office import:', err.message); }
 
-  return { deptOf, isTop, isMgr, orgOf, DEPT_NAME };
+  return { deptOf, isTop, isMgr, orgOf, canSheets, DEPT_NAME };
 };
