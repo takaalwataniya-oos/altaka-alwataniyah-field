@@ -229,7 +229,11 @@
     var titleTpl = groups[0].firstElementChild;
     if (!tpl || !titleTpl) return;
     var g = document.createElement('div'); g.id = id; g.className = 'ne-navg'; g.setAttribute('data-sig', sig);
-    var tt = titleTpl.cloneNode(false); tt.textContent = title; g.appendChild(tt);
+    var tt = titleTpl.cloneNode(false); tt.textContent = title; tt.classList.add('ne-navt'); tt.title = 'إظهار / إخفاء'; g.appendChild(tt);
+    // مجموعة قابلة للطي، ويُحفظ اختيار كل مستخدم على جهازه
+    var col = {}; try { col = JSON.parse(localStorage.getItem('ne.navcol') || '{}'); } catch (e) {}
+    if (col[id]) g.classList.add('ne-col');
+    tt.addEventListener('click', function () { g.classList.toggle('ne-col'); try { col[id] = g.classList.contains('ne-col'); localStorage.setItem('ne.navcol', JSON.stringify(col)); } catch (e) {} });
     var list = document.createElement('div'); list.className = (groups[0].children[1] && groups[0].children[1].className) || 'space-y-1'; g.appendChild(list);
     items.forEach(function (x) {
       var a = tpl.cloneNode(true); a.style.display = ''; a.removeAttribute('aria-current'); a.setAttribute('href', '#/'); a.setAttribute('data-h', x.h); a.title = x.t;

@@ -86,3 +86,7 @@
 .ne-dtile{position:relative}
 .ne-navg a.ne-on{background:#fff!important;color:#194239!important}
 html.ne-panel-open #ne-print{display:none}
+.ne-navg .ne-navt{cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between}
+.ne-navg .ne-navt::after{content:'▾';font-size:11px;opacity:.7;margin-inline-start:6px;transition:transform .15s}
+.ne-navg.ne-col .ne-navt::after{transform:rotate(90deg)}
+.ne-navg.ne-col > div:last-child{display:none}
