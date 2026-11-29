@@ -233,6 +233,12 @@ const PROFILES = {
 function autoProfile(e) {
   const d = String(e.department || ''), j = String(e.jobTitle || ''), x = d + ' ' + j;
   if (/الإدارة العليا|المدير العام|المدير المفوض|المدير المفوّض/.test(x) || /^مدير|\sمدير/.test(' ' + j)) return 'management';
+  // أدوار ERP الميدانية لها الأولوية على القسم: «موظف الكشف» (survey-officer) و«موظف التنفيذ» (execution-officer)
+  const r = (e.erpRoles || []).join(' ');
+  const sv = /survey-officer|موظف الكشف/.test(r), ex = /execution-officer|موظف التنفيذ|موظف تنفيذ/.test(r);
+  if (sv && ex) return 'engineer';
+  if (sv) return 'inspector';
+  if (ex) return 'executor';
   if (/الإشراف/.test(x)) return 'supervisor';
   if (/التصميم|كشف|مسّاح|مساح/.test(x)) return 'inspector';
   if (/التنفيذ|العمليات|المقاولات|الطاقة المتجددة|فني|كهربائي|نصّاب|نصاب|عامل|سائق/.test(x)) return 'executor';
