@@ -69,7 +69,7 @@ table.sg tr.saving td.n{color:var(--ne-amber)}table.sg tr.saved td.n{color:var(-
 table.sg td.x{width:34px;text-align:center}table.sg td.x button{border:0;background:none;cursor:pointer;color:#b9c6c0;font-size:16px;padding:8px 6px}table.sg td.x button:hover{color:var(--ne-red)}
 .cl-row{display:grid;grid-template-columns:1fr 150px 1.3fr auto;gap:8px;align-items:center;margin-bottom:8px}
 @media(max-width:700px){.cl-row{grid-template-columns:1fr 1fr}.sg-wrap{max-height:none}}
-@media(max-width:700px){.ne-wrap{padding:12px 10px 60px}.ne-table td,.ne-table th{padding:8px}.hide-sm{display:none}}
+@media(max-width:700px){.ne-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ne-kpi{padding:8px 10px}.ne-kpi b{font-size:20px}.ne-kpi span{font-size:12.5px;line-height:1.35}.ne-ph p{display:none}.ne-ph h1{font-size:20px}.ne-wrap{padding:12px 10px 60px}.ne-table td,.ne-table th{padding:8px}.hide-sm{display:none}}
 </style></head>
 <body class="ne-ui">
 <div class="ne-wrap" id="app"><div class="ne-empty">جارٍ التحميل…</div></div>
@@ -101,7 +101,7 @@ async function api(p,opt){
   var r=await fetch('/api/mobile/office'+p,{method:opt.method||(body?'POST':'GET'),headers:h,body:body});
   if(r.status===401&&!opt.retry){await session(true);return api(p,Object.assign({},opt,{retry:true}))}
   var j={};try{j=await r.json()}catch(e){}
-  if(!r.ok)throw new Error(j.message||('خطأ '+r.status));
+  if(!r.ok){var er=new Error(j.message||('خطأ '+r.status));er.status=r.status;throw er}
   return j;
 }
 function fileUrl(u){return u+(u.indexOf('?')>0?'&':'?')+'t='+encodeURIComponent(S.token)}
@@ -231,7 +231,7 @@ function tabs(cur){
 }
 function head(ic,t,sub,acts){return '<div class="ne-ph"><div class="ne-ph-t"><div class="ne-ph-ic">'+IC[ic]+'</div><div><h1>'+esc(t)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div></div><div class="ne-ph-a">'+(acts||'')+'</div></div>'}
 function render(h){$('#app').innerHTML=h;window.scrollTo(0,0)}
-function fail(e){render('<div class="ne-card"><div class="ne-empty"><b>تعذّر التحميل</b>'+esc(e.message)+'<div class="mt"><button class="ne-btn" onclick="location.reload()">إعادة المحاولة</button></div></div></div>')}
+function fail(e){if(e.status===403||e.status===404)return render('<div class="ne-card"><div class="ne-empty"><b>'+(e.status===403?'ليست لديك صلاحية لهذه الصفحة':'غير موجود')+'</b>'+esc(e.message)+'<div class="mt"><a class="ne-btn" href="#projects">→ المشاريع</a></div></div></div>');render('<div class="ne-card"><div class="ne-empty"><b>تعذّر التحميل</b>'+esc(e.message)+'<div class="mt"><button class="ne-btn" onclick="location.reload()">إعادة المحاولة</button></div></div></div>')}
 function chipStage(p){var c=p.stage==='done'?'green':p.stage==='cancelled'?'red':p.mine?'amber':'blue';return '<span class="ne-chip '+c+'">'+esc(p.stageName)+'</span>'}
 async function staffOpts(stage,sel){
   var k='st_'+stage;if(!S.cache[k])S.cache[k]=(await api('/staff?stage='+stage)).staff;
