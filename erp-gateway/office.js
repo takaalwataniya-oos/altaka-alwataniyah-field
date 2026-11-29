@@ -67,7 +67,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e) };
+    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales') };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -443,6 +443,115 @@ module.exports = function office(ctx) {
     const { e, r } = getR(req, res, url, prm.id); if (!r) return;
     if (r.employeeId !== e.id || r.status === 'approved') return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد' });
     db().workReports = db().workReports.filter(x => x.id !== r.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- تحليل SWOT (لموظفي المبيعات والتسويق) ---------------- */
+  if (!Array.isArray(db().swot)) db().swot = [];
+  function canSwot(e) { return !!e && (isTop(e) || deptOf(e) === 'sales'); }
+  function canEditSwot(e, x) { return isTop(e) || x.by === e.id || (isMgr(e) && deptOf(e) === 'sales'); }
+  const lines = (a, n) => (Array.isArray(a) ? a : String(a || '').split('\n')).map(x => clip(x, 400).trim()).filter(Boolean).slice(0, n || 40);
+  route('GET', '/api/mobile/office/swot', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canSwot(e)) return send(res, 403, { error: 'forbidden', message: 'تحليل SWOT لموظفي إدارة المبيعات والتسويق' });
+    send(res, 200, { items: db().swot.slice().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map(x => Object.assign({}, x, { canEdit: canEditSwot(e, x) })) });
+  });
+  route('POST', '/api/mobile/office/swot', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canSwot(e)) return send(res, 403, { error: 'forbidden', message: 'تحليل SWOT لموظفي إدارة المبيعات والتسويق' });
+    const b = await readJson(req);
+    if (!clip(b.title, 160).trim()) return send(res, 400, { error: 'title', message: 'اكتب عنوان التحليل' });
+    let x = b.id ? db().swot.find(y => y.id === b.id) : null;
+    if (b.id && !x) return send(res, 404, { error: 'not_found' });
+    if (x && !canEditSwot(e, x)) return send(res, 403, { error: 'forbidden', message: 'يعدّل التحليلَ كاتبُه أو مدير المبيعات' });
+    const d = { title: clip(b.title, 160).trim(), subject: clip(b.subject, 300), date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : nowIso().slice(0, 10),
+      s: lines(b.s), w: lines(b.w), o: lines(b.o), t: lines(b.t),
+      so: lines(b.so, 20), wo: lines(b.wo, 20), st: lines(b.st, 20), wt: lines(b.wt, 20), notes: clip(b.notes, 3000) };
+    if (!x) { x = Object.assign({ id: uid('SW'), by: e.id, byName: e.name, createdAt: nowIso() }, d); db().swot.push(x); }
+    else Object.assign(x, d, { ub: e.name });
+    x.updatedAt = nowIso(); save(); send(res, 200, { ok: true, item: Object.assign({}, x, { canEdit: true }) });
+  });
+  route('POST', '/api/mobile/office/swot/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const x = db().swot.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
+    if (!canEditSwot(e, x)) return send(res, 403, { error: 'forbidden' });
+    db().swot = db().swot.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- محاضر الاجتماعات: يكتبها موظفو القسم ويعتمدها مدير القسم ---------------- */
+  if (!Array.isArray(db().minutes)) db().minutes = [];
+  function minReviewers(m) {
+    const emp = db().employees.find(x => x.id === m.employeeId);
+    const mgrRep = emp && isMgr(emp) && !isTop(emp);
+    return staff().filter(x => x.id !== m.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && deptOf(x) === m.dept && m.dept)));
+  }
+  function canReviewMin(e, m) { return e.id !== m.employeeId && m.status === 'submitted' && minReviewers(m).some(x => x.id === e.id); }
+  function canSeeMin(e, m) { return m.employeeId === e.id || isTop(e) || (deptOf(e) === m.dept && (m.status === 'approved' || isMgr(e))); }
+  function minView(m, e) { return Object.assign({}, m, { deptName: DEPT_NAME[m.dept] || m.unit || '', canEdit: m.employeeId === e.id && m.status !== 'approved', canReview: canReviewMin(e, m) }); }
+  function nextMinNo(dept) {
+    const y = new Date().getFullYear();
+    return db().minutes.filter(m => m.dept === dept && String(m.date || '').startsWith(String(y))).reduce((a, m) => Math.max(a, Number(m.no) || 0), 0) + 1;
+  }
+  route('GET', '/api/mobile/office/minutes', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const scope = url.searchParams.get('scope') || 'dept';
+    let list = db().minutes.filter(m => canSeeMin(e, m));
+    if (scope === 'mine') list = list.filter(m => m.employeeId === e.id);
+    if (scope === 'review') list = list.filter(m => canReviewMin(e, m));
+    list = list.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.at).localeCompare(String(a.at))).slice(0, 400);
+    send(res, 200, { minutes: list.map(m => minView(m, e)), pending: db().minutes.filter(m => canReviewMin(e, m)).length, myDept: deptOf(e), myDeptName: DEPT_NAME[deptOf(e)] || '' });
+  });
+  route('POST', '/api/mobile/office/minutes', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const dept = deptOf(e) && deptOf(e) !== 'top' ? deptOf(e) : (isTop(e) ? 'top' : '');
+    if (!dept) return send(res, 403, { error: 'forbidden', message: 'لم تُحدَّد إدارتك في منظومة ERP — راجع مدير النظام' });
+    const b = await readJson(req);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return send(res, 400, { error: 'date', message: 'اختر تاريخ الاجتماع' });
+    if (!clip(b.subject, 400).trim()) return send(res, 400, { error: 'subject', message: 'اكتب موضوع الاجتماع' });
+    let m = b.id ? db().minutes.find(x => x.id === b.id) : null;
+    if (b.id && !m) return send(res, 404, { error: 'not_found' });
+    if (m && (m.employeeId !== e.id || m.status === 'approved')) return send(res, 403, { error: 'forbidden', message: 'لا يُعدَّل محضر معتمد' });
+    const d = { date: b.date, timeFrom: clip(b.timeFrom, 8), timeTo: clip(b.timeTo, 8), place: clip(b.place, 160), chair: clip(b.chair, 200), secretary: clip(b.secretary, 120),
+      attendees: lines(b.attendees, 60), subject: clip(b.subject, 400).trim(), topics: lines(b.topics, 40),
+      decisions: (Array.isArray(b.decisions) ? b.decisions : []).slice(0, 40).map(x => ({ text: clip(x.text, 600).trim(), owner: clip(x.owner, 120), due: clip(x.due, 20) })).filter(x => x.text),
+      notes: clip(b.notes, 3000) };
+    if (!m) { m = Object.assign({ id: uid('MN'), no: nextMinNo(dept), dept, unit: e.department || '', employeeId: e.id, employeeName: e.name, files: [], createdAt: nowIso() }, d); db().minutes.push(m); }
+    else Object.assign(m, d);
+    m.status = 'submitted'; m.review = null; m.at = nowIso();
+    notify(minReviewers(m), 'محضر اجتماع ' + m.no + ' — ' + (DEPT_NAME[dept] || ''), m.subject + ' · ' + e.name, e);
+    save(); send(res, 200, { ok: true, minute: minView(m, e) });
+  });
+  route('POST', '/api/mobile/office/minutes/:id/review', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const m = db().minutes.find(x => x.id === prm.id); if (!m) return send(res, 404, { error: 'not_found' });
+    if (!canReviewMin(e, m)) return send(res, 403, { error: 'forbidden', message: 'يعتمد المحضرَ مديرُ القسم' });
+    const b = await readJson(req), dec = b.decision === 'approve' ? 'approved' : b.decision === 'return' ? 'returned' : '';
+    if (!dec) return send(res, 400, { error: 'decision' });
+    const note = clip(b.note, 1000).trim();
+    if (dec === 'returned' && !note) return send(res, 400, { error: 'note', message: 'اكتب سبب الإعادة' });
+    m.status = dec; m.review = { by: e.id, byName: e.name, at: nowIso(), note };
+    notify([db().employees.find(x => x.id === m.employeeId)], (dec === 'approved' ? 'اعتُمد محضر الاجتماع ' : 'أُعيد محضر الاجتماع ') + m.no, m.subject + (note ? ' · ' + note : ''), e);
+    save(); send(res, 200, { ok: true, minute: minView(m, e) });
+  });
+  route('POST', '/api/mobile/office/minutes/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const m = db().minutes.find(x => x.id === prm.id); if (!m) return send(res, 200, { ok: true });
+    if (m.employeeId !== e.id || m.status === 'approved') return send(res, 403, { error: 'forbidden', message: 'لا يُحذف محضر معتمد' });
+    db().minutes = db().minutes.filter(x => x.id !== m.id); save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/minutes/:id/files', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const m = db().minutes.find(x => x.id === prm.id); if (!m) return send(res, 404, { error: 'not_found' });
+    if (m.employeeId !== e.id || m.status === 'approved') return send(res, 403, { error: 'forbidden' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    mp.files.slice(0, 20).forEach(f => { const s = storeFile(f, 'minutes'); m.files.push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, at: nowIso() }); });
+    save(); send(res, 200, { ok: true, minute: minView(m, e) });
+  });
+  route('GET', '/api/mobile/office/minutes/:id/files/:fid', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const m = db().minutes.find(x => x.id === prm.id); if (!m || !canSeeMin(e, m)) return send(res, 404, { error: 'not_found' });
+    const f = (m.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
   });
 
   /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */
