@@ -232,6 +232,7 @@ var IC={
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
  swot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+ mkt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/><path d="M21 9v4"/></svg>',
  min:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 3h6M16 7h6M19 11h3"/></svg>',
  ser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>'
 };
@@ -240,6 +241,7 @@ function tabs(cur){
   if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
   if(S.me.sheets)t.push(['sheets','الجداول']);
   t.splice(3,0,['minutes','محاضر الاجتماعات']);
+  if(S.me.mkt)t.push(['marketing','التسويق الشهري']);
   if(S.me.swot)t.push(['swot','تحليل SWOT']);
   return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
 }
@@ -367,11 +369,12 @@ var RST={submitted:['بانتظار الاعتماد','amber'],approved:['معت
 async function viewReports(team){
   var j=await api('/reports?scope='+(team?'dept':'mine')),L=j.reports;S.kinds=j.kinds;
   var canTeam=S.me.isMgr;
-  render(head('rep','التقارير الدورية','يرفع كل موظف تقريره اليومي أو الأسبوعي أو الشهري إلى مدير قسمه، ويعتمده المدير أو يعيده',
-   '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a><a class="ne-btn" href="#report/new/weekly">+ أسبوعي</a><a class="ne-btn" href="#report/new/monthly">+ شهري</a>')+tabs('reports')+
+  render(head('rep','التقارير الدورية','يكتب كل موظف تقريره اليومي فقط، ويُجمع الأسبوعي والشهري تلقائياً ويُرسل إلى مدير القسم',
+   '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a>')+tabs('reports')+
+   '<div class="ne-note mb">🕓 <b>التقرير الأسبوعي</b> يُجمع تلقائياً من تقاريرك اليومية كل <b>خميس الساعة 4 مساءً</b>، و<b>التقرير الشهري</b> يُجمع من التقارير الأسبوعية واليومية <b>آخر يوم في الشهر الساعة 4 مساءً</b>، ويُرسلان إلى مدير القسم دون أي إجراء منك.</div>'+
    (canTeam?'<div class="ne-tabs"><a href="#reports" class="'+(team?'':'on')+'">تقاريري</a><a href="#reports/team" class="'+(team?'on':'')+'">تقارير قسمي'+(L&&team?' ('+L.filter(function(r){return r.status==='submitted'}).length+' بانتظار الاعتماد)':'')+'</a></div>':'')+
    '<div class="ne-card"><header><h2>'+(team?'تقارير منتسبي القسم':'تقاريري')+'</h2><button class="ne-btn sm" id="cmp">🖨 تجميع تقارير فترة في ملف واحد</button></header>'+
-   (L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>النوع</th><th>الفترة</th>'+(team?'<th>الموظف</th>':'')+'<th>المهام</th><th>الحالة</th><th class="hide-sm">أُرسل</th></tr></thead><tbody>'+L.map(function(r){var s=RST[r.status]||['',''];return '<tr class="clk" data-r="'+r.id+'"><td>'+KN[r.kind]+'</td><td>'+esc(r.day||'')+' '+dmy(r.date)+(r.dateTo?' – '+dmy(r.dateTo):'')+'</td>'+(team?'<td>'+esc(r.employeeName)+'<div class="ne-small muted">'+esc(r.unit||'')+'</div></td>':'')+'<td>'+(r.tasks||[]).length+'</td><td><span class="ne-chip '+s[1]+'">'+s[0]+'</span></td><td class="hide-sm">'+when(r.at)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا تقارير</b>'+(team?'لم يرفع منتسبو القسم تقارير بعد':'ارفع تقريرك من الأزرار أعلاه')+'</div>')+'</div>');
+   (L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>النوع</th><th>الفترة</th>'+(team?'<th>الموظف</th>':'')+'<th>المهام</th><th>الحالة</th><th class="hide-sm">أُرسل</th></tr></thead><tbody>'+L.map(function(r){var s=RST[r.status]||['',''];return '<tr class="clk" data-r="'+r.id+'"><td>'+KN[r.kind]+(r.auto?' <span class="ne-chip blue">تلقائي</span>':'')+'</td><td>'+esc(r.day||'')+' '+dmy(r.date)+(r.dateTo?' – '+dmy(r.dateTo):'')+'</td>'+(team?'<td>'+esc(r.employeeName)+'<div class="ne-small muted">'+esc(r.unit||'')+'</div></td>':'')+'<td>'+(r.tasks||[]).length+'</td><td><span class="ne-chip '+s[1]+'">'+s[0]+'</span></td><td class="hide-sm">'+when(r.at)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا تقارير</b>'+(team?'لم يرفع منتسبو القسم تقارير بعد':'اكتب تقريرك اليومي من الزر أعلاه')+'</div>')+'</div>');
   $$('[data-r]').forEach(function(r){r.onclick=function(){location.hash='#report/'+r.dataset.r}});
   $('#cmp').onclick=function(){
     var emps={};L.forEach(function(r){emps[r.employeeId]=r.employeeName});
@@ -395,18 +398,19 @@ function repPrintBody(r){
 }
 async function viewReport(id,kind){
   var r;
-  if(id==='new'){var t=today();r={kind:kind||'daily',date:kind==='daily'||!kind?t:(kind==='weekly'?new Date(Date.now()-6*864e5).toISOString().slice(0,10):t.slice(0,8)+'01'),dateTo:kind&&kind!=='daily'?t:'',tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''}}
+  if(id==='new'){var t=today();kind='daily';r={kind:'daily',date:t,dateTo:'',tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''}}
   else{var L=(await api('/reports?scope=mine')).reports.concat(S.me.isMgr?(await api('/reports?scope=dept')).reports:[]);r=L.filter(function(x){return x.id===id})[0];if(!r)throw new Error('التقرير غير موجود')}
   var ed=r.canEdit,dis=ed?'':' disabled',daily=r.kind==='daily';
-  var tasks=(r.tasks||[]).slice();while(tasks.length<(daily?6:5))tasks.push({task:'',status:'',pct:'',notes:''});
+  var tasks=(r.tasks||[]).slice();while(tasks.length<(daily?6:r.auto?1:5))tasks.push({task:'',status:'',pct:'',notes:''});
   var mets=(r.metrics||[]).slice();if(!daily)while(mets.length<4)mets.push({name:'',value:''});
-  var plan=(r.plan||[]).slice();while(plan.length<3)plan.push('');
+  var plan=(r.plan||[]).slice();while(plan.length<(r.auto?1:3))plan.push('');
   var st=RST[r.status];
   render(head('rep',(S.kinds||{})[r.kind]||'تقرير',esc(r.employeeName)+' · '+esc(r.unit||'')+(st?' &nbsp; <span class="ne-chip '+st[1]+'">'+st[0]+'</span>':''),'<button class="ne-btn" id="rPr">🖨 طباعة</button><a class="ne-btn" href="#reports">→ رجوع</a>')+
    (r.review&&r.review.note?'<div class="ne-note mb" style="'+(r.status==='returned'?'background:#fdecea;border-color:#f5c2bd':'')+'"><b>ملاحظة المدير ('+esc(r.review.byName)+'):</b> '+esc(r.review.note)+'</div>':'')+
-   (r.canReview?'<div class="act"><h3>اعتماد التقرير</h3><div class="row"><input class="ne-input" id="vN" placeholder="ملاحظة (مطلوبة عند الإعادة)" style="flex:1;min-width:220px"><button class="ne-btn pri" data-v="approve">اعتماد</button><button class="ne-btn" data-v="return" style="color:var(--ne-red)">إعادة للتعديل</button></div></div>':'')+
+   (r.canReview?'<div class="act"><h3>اعتماد التقرير</h3><div class="row"><input class="ne-input" id="vN" placeholder="'+(r.auto?'ملاحظة (اختيارية)':'ملاحظة (مطلوبة عند الإعادة)')+'" style="flex:1;min-width:220px"><button class="ne-btn pri" data-v="approve">اعتماد</button>'+(r.auto?'':'<button class="ne-btn" data-v="return" style="color:var(--ne-red)">إعادة للتعديل</button>')+'</div>'+(r.auto?'<div class="ne-small muted mt">لتصحيح شيء: افتح التقرير اليومي المعني من القائمة أدناه وأعده للموظف، فيُحدَّث هذا التجميع تلقائياً بعد تعديله.</div>':'')+'</div>':'')+
+   (r.auto?'<div class="ne-card"><header><h2>🕓 مجمّع تلقائياً من '+(r.sources||[]).length+' تقرير</h2></header><div class="bd"><div class="files">'+(r.sources||[]).map(function(x){var s=RST[x.status]||['',''];return '<a href="#report/'+x.id+'">'+(x.kind==='weekly'?'أسبوعي '+dmy(x.date)+' – '+dmy(x.dateTo):'يومي '+dayOf(x.date)+' '+dmy(x.date))+' <span class="ne-chip '+s[1]+'">'+s[0]+'</span></a>'}).join('')+'</div></div></div>':'')+
    '<div class="ne-card"><div class="bd frm" style="border:0" id="rf"><div class="grid">'+
-   '<label class="f"><span>نوع التقرير</span><select class="ne-input" id="rK"'+(id==='new'?'':' disabled')+'>'+Object.keys(KN).map(function(k){return '<option value="'+k+'"'+(k===r.kind?' selected':'')+'>'+KN[k]+'</option>'}).join('')+'</select></label>'+
+   '<label class="f"><span>نوع التقرير</span><select class="ne-input" id="rK" disabled>'+Object.keys(KN).map(function(k){return '<option value="'+k+'"'+(k===r.kind?' selected':'')+'>'+KN[k]+(r.auto&&k===r.kind?' (تجميع تلقائي)':'')+'</option>'}).join('')+'</select></label>'+
    '<label class="f"><span>'+(daily?'التاريخ':'من تاريخ')+'</span><input type="date" class="ne-input" id="rD" value="'+esc(r.date)+'"'+dis+'></label>'+
    (daily?'<label class="f"><span>اليوم</span><input class="ne-input" id="rDay" value="'+esc(r.day||dayOf(r.date))+'" disabled></label>':'<label class="f"><span>إلى تاريخ</span><input type="date" class="ne-input" id="rT" value="'+esc(r.dateTo)+'"'+dis+'></label>')+
    '</div><h3>المهام '+(daily?'اليومية ':'')+'والإنجاز</h3><div style="overflow-x:auto"><table id="rTasks"><thead><tr><th>م</th><th>المهمة</th><th style="width:130px">الحالة</th><th style="width:90px">نسبة الإنجاز %</th><th>الإنجاز / الملاحظات</th></tr></thead><tbody>'+tasks.map(function(t,i){return '<tr><td>'+(i+1)+'</td><td><input data-c="task" value="'+esc(t.task)+'"'+dis+'></td><td><select data-c="status" class="ne-input" style="height:34px;padding:0 6px"'+dis+'>'+['','منجزة','قيد التنفيذ','مؤجلة'].map(function(s){return '<option'+(s===t.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select></td><td><input data-c="pct" inputmode="numeric" value="'+esc(t.pct)+'"'+dis+'></td><td><input data-c="notes" value="'+esc(t.notes)+'"'+dis+'></td></tr>'}).join('')+'</tbody></table></div>'+(ed?'<button class="ne-btn sm mt" id="addT">+ مهمة</button>':'')+
@@ -417,7 +421,6 @@ async function viewReport(id,kind){
    (r.id?'<h3>المرفقات</h3><div class="files">'+(r.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/reports/'+r.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق (صور، PDF، Excel)<input type="file" id="rUp" multiple hidden></label>':'')+((r.files||[]).length||ed?'':'<span class="muted ne-small">لا مرفقات</span>')+'</div>':(ed?'<p class="ne-small muted mt">يمكن إرفاق الملفات بعد إرسال التقرير.</p>':''))+
    (ed?'<div class="row mt"><button class="ne-btn pri" id="rSave">'+(r.id?'حفظ وإعادة الإرسال':'إرسال إلى مدير القسم')+'</button>'+(r.id?'<button class="ne-btn" id="rDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+
    '</div></div>');
-  if(id==='new')$('#rK').onchange=function(){location.hash='#report/new/'+this.value};
   if($('#rD')&&daily)$('#rD').onchange=function(){$('#rDay').value=dayOf(this.value)};
   function addRow(tb){var tr=tb.lastElementChild.cloneNode(true);$$('input',tr).forEach(function(i){i.value=''});$$('select',tr).forEach(function(i){i.selectedIndex=0});if(tr.firstElementChild.children.length===0)tr.firstElementChild.textContent=tb.children.length+1;tb.appendChild(tr)}
   if($('#addT'))$('#addT').onclick=function(){addRow($('#rTasks tbody'))};
@@ -451,14 +454,14 @@ function md(t){
 }
 async function viewDocs(){
   var j=await api('/docs');
-  render(head('doc','البروتوكول وخطة العمل','لكل إدارة بروتوكول عمل وخطة، يطّلع عليهما منتسبو الإدارة ويعدّلهما مدير الإدارة')+tabs('docs')+
+  render(head('doc','البروتوكول وخطة العمل','لكل إدارة بروتوكول عمل وخطة، يطّلع عليهما منتسبو الإدارة ويعدّلهما أي موظف فيها، مع حفظ النسخ السابقة')+tabs('docs')+
    (j.depts.length?'<div class="ne-grid g3">'+j.depts.map(function(d){return '<a class="ne-card clk" href="#docs/'+d.k+'" style="text-decoration:none;color:inherit;margin:0"><div class="bd"><b style="font-size:16.5px">'+esc(d.t)+'</b><div class="ne-small muted mt">البروتوكول: '+(d.protocolAt?'محدّث '+dmy(d.protocolAt):'لم يُكتب بعد')+'<br>خطة العمل: '+(d.planAt?'محدّثة '+dmy(d.planAt):'لم تُكتب بعد')+'<br>المرفقات: '+d.files+'</div>'+(d.canEdit?'<span class="ne-chip green mt">يمكنك التعديل</span>':'')+'</div></a>'}).join('')+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لم يُحدَّد قسمك بعد</b>اطلب من مدير النظام ربط حسابك بوحدتك التنظيمية في منظومة ERP</div></div>'));
 }
 async function viewDoc(k,kind){
   kind=kind||'protocol';var d=await api('/docs/'+k),x=d[kind],nm=kind==='protocol'?'البروتوكول':'خطة العمل';
   render(head('doc',nm+' — '+d.deptName,x&&x.at?'آخر تعديل: '+esc(x.byName)+' · '+when(x.at):'لم يُكتب بعد','<button class="ne-btn" id="dPr">🖨 طباعة</button><a class="ne-btn" href="#docs">→ رجوع</a>')+
    '<div class="ne-tabs"><a href="#docs/'+k+'/protocol" class="'+(kind==='protocol'?'on':'')+'">البروتوكول</a><a href="#docs/'+k+'/plan" class="'+(kind==='plan'?'on':'')+'">خطة العمل</a></div>'+
-   '<div id="dBody">'+(x&&x.text?'<div class="doc">'+md(x.text)+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لم يُكتب '+nm+' بعد</b>'+(d.canEdit?'اضغط «تعديل» لكتابته':'يكتبه مدير الإدارة')+'</div></div>')+'</div>'+
+   '<div id="dBody">'+(x&&x.text?'<div class="doc">'+md(x.text)+'</div>':'<div class="ne-card"><div class="ne-empty"><b>لم يُكتب '+nm+' بعد</b>'+(d.canEdit?'اضغط «تعديل» لكتابته':'يكتبه منتسبو الإدارة')+'</div></div>')+'</div>'+
    (d.canEdit?'<div class="row mt"><button class="ne-btn pri" id="dEd">✎ تعديل '+nm+'</button></div>':'')+
    '<div class="ne-card mt"><header><h2>المرفقات</h2>'+(d.canEdit?'<label class="ne-btn sm pri">+ إرفاق ملف<input type="file" id="dUp" multiple hidden></label>':'')+'</header><div class="bd">'+((d.files||[]).length?'<div class="files">'+d.files.map(function(f){return '<span class="row" style="gap:2px"><a target="_blank" href="'+fileUrl('/api/mobile/office/docs/'+k+'/files/'+f.id)+'">📎 '+esc(f.label||f.name)+'</a>'+(d.canEdit?'<button class="ne-btn sm ghost" data-del="'+f.id+'" title="حذف">✕</button>':'')+'</span>'}).join('')+'</div>':'<span class="ne-small muted">لا مرفقات</span>')+'</div></div>');
   $('#dPr').onclick=function(){printHtml(nm+' — '+d.deptName,'<div class="ttl">'+esc(nm)+' — '+esc(d.deptName)+'</div><div class="doc">'+md(x&&x.text)+'</div>',{unit:d.deptName})};
@@ -649,6 +652,70 @@ async function viewMinute(id){
   $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/minutes/'+m.id+'/review',{json:{decision:b.dataset.v,note:$('#mvN').value}});toast(b.dataset.v==='approve'?'اعتُمد المحضر':'أُعيد المحضر');location.hash='#minutes/review'}catch(e){toast(e.message,true)}}});
 }
 
+/* ---------- تقرير التسويق الشهري (المبيعات والتسويق) ---------- */
+var MONTHS=['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+function monthName(m){if(!m)return '';var p=m.split('-');return MONTHS[(+p[1]||1)-1]+' '+p[0]}
+var FUN=[['leads','العملاء المحتملون (Leads)'],['calls','الاتصالات والرسائل'],['visits','الزيارات الميدانية'],['quotes','عروض الأسعار المقدَّمة'],['deals','الصفقات المغلقة'],['salesValue','قيمة المبيعات (د.ع)'],['newCustomers','زبائن جدد']];
+var CMC=[['name','الحملة / النشاط'],['channel','القناة'],['period','المدة'],['budget','الميزانية'],['spent','المصروف'],['leads','العملاء المحتملون'],['result','النتيجة']];
+var SOC=[['platform','المنصة'],['followers','المتابعون'],['newFollowers','متابعون جدد'],['posts','المنشورات'],['reach','الوصول / المشاهدات'],['engagement','التفاعل'],['messages','الرسائل']];
+async function viewMkts(scope){
+  var j=await api('/marketing?scope='+scope),L=j.items;
+  render(head('mkt','التسويق الشهري','تقرير التسويق الشهري: الحملات، منصات التواصل، مؤشرات المبيعات، وخطة الشهر القادم — يُرفع إلى مدير المبيعات والتسويق','<a class="ne-btn pri" href="#marketing/new">+ تقرير شهري جديد</a>')+tabs('marketing')+
+   '<div class="ne-tabs"><a href="#marketing" class="'+(scope==='all'?'on':'')+'">تقارير القسم</a><a href="#marketing/mine" class="'+(scope==='mine'?'on':'')+'">تقاريري</a>'+(S.me.isMgr?'<a href="#marketing/review" class="'+(scope==='review'?'on':'')+'">بانتظار اعتمادي'+(j.pending?' <em>'+j.pending+'</em>':'')+'</a>':'')+'</div>'+
+   '<div class="ne-card">'+(L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الشهر</th><th>أعدّه</th><th>الحملات</th><th class="hide-sm">المصروف</th><th class="hide-sm">العملاء المحتملون</th><th>الحالة</th></tr></thead><tbody>'+L.map(function(x){var st=MST[x.status]||['',''],t=x.totals||{};return '<tr class="clk" data-k="'+x.id+'"><td><b>'+esc(monthName(x.month))+'</b></td><td>'+esc(x.employeeName)+'</td><td>'+(t.campaigns||0)+'</td><td class="hide-sm">'+(t.spent?Number(t.spent).toLocaleString('en'):'—')+'</td><td class="hide-sm">'+(t.leads||'—')+'</td><td><span class="ne-chip '+st[1]+'">'+st[0]+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا تقارير</b>'+(scope==='review'?'لا تقارير بانتظار اعتمادك':'اكتب تقرير التسويق لهذا الشهر من الزر أعلاه')+'</div>')+'</div>');
+  $$('[data-k]').forEach(function(r){r.onclick=function(){location.hash='#marketing/'+r.dataset.k}});
+}
+function mktPrint(x){
+  var tbl=function(cols,rows){return '<tr>'+cols.map(function(c){return '<th>'+esc(c[1])+'</th>'}).join('')+'</tr>'+(rows&&rows.length?rows.map(function(r){return '<tr>'+cols.map(function(c){return '<td>'+esc(r[c[0]]||'')+'</td>'}).join('')+'</tr>'}).join(''):'<tr><td colspan="'+cols.length+'">&nbsp;</td></tr>')};
+  var li=function(a){return (a&&a.length)?'<ol style="margin:0;padding-inline-start:20px">'+a.map(function(v){return '<li>'+esc(v)+'</li>'}).join('')+'</ol>':'&nbsp;'};
+  var f=x.funnel||{};
+  return '<div class="ttl">تقرير التسويق الشهري<br><small style="font-weight:500">'+esc(monthName(x.month))+'</small></div>'+
+   '<table class="ft"><tr><td class="l">أعدّه</td><td>'+esc(x.employeeName||'')+'</td><td class="l">القسم</td><td>إدارة المبيعات والتسويق</td></tr></table>'+
+   '<table class="ft"><tr class="sec"><td colspan="7">01 الحملات والأنشطة التسويقية</td></tr>'+tbl(CMC,x.campaigns)+'</table>'+
+   '<table class="ft"><tr class="sec"><td colspan="7">02 منصات التواصل الاجتماعي</td></tr>'+tbl(SOC,x.social)+'</table>'+
+   '<table class="ft"><tr class="sec"><td colspan="4">03 مؤشرات المبيعات</td></tr>'+[[0,1],[2,3],[4,5],[6]].map(function(p){return '<tr>'+p.map(function(i){return '<td class="l">'+FUN[i][1]+'</td><td>'+esc(f[FUN[i][0]]||'')+'</td>'}).join('')+(p.length<2?'<td></td><td></td>':'')+'</tr>'}).join('')+'</table>'+
+   '<table class="ft"><tr class="sec"><td>04 المعارض والفعاليات</td></tr><tr><td>'+li(x.events)+'</td></tr><tr class="sec"><td>05 أبرز الإنجازات</td></tr><tr><td>'+esc(x.achievements||'').replace(/\n/g,'<br>')+'&nbsp;</td></tr><tr class="sec"><td>06 المنافسون والسوق</td></tr><tr><td>'+esc(x.competitors||'').replace(/\n/g,'<br>')+'&nbsp;</td></tr><tr class="sec"><td>07 التحديات والدعم المطلوب</td></tr><tr><td>'+esc(x.challenges||'').replace(/\n/g,'<br>')+'&nbsp;</td></tr><tr class="sec"><td>08 خطة الشهر القادم'+(x.nextBudget?' — الميزانية المقترحة: '+esc(x.nextBudget):'')+'</td></tr><tr><td>'+li(x.nextPlan)+'</td></tr></table>'+
+   (x.notes?'<table class="ft"><tr class="sec"><td>ملاحظات</td></tr><tr><td>'+esc(x.notes).replace(/\n/g,'<br>')+'</td></tr></table>':'')+
+   '<div class="sg"><div>مُعدّ التقرير<br><small>'+esc(x.employeeName||'')+'</small></div><div>اعتماد مدير المبيعات والتسويق<br><small>'+(x.status==='approved'&&x.review?esc(x.review.byName)+' · '+dmy(x.review.at):'')+'</small></div></div>';
+}
+async function viewMkt(id){
+  var x;
+  if(id==='new'){var d=new Date();x={month:d.toISOString().slice(0,7),campaigns:[],social:[{platform:'فيسبوك'},{platform:'إنستغرام'},{platform:'واتساب'},{platform:'تيك توك'}],funnel:{},events:[],nextPlan:[],files:[],canEdit:true,employeeName:S.me.employee.name}}
+  else{x=(await api('/marketing?scope=all')).items.filter(function(y){return y.id===id})[0]||(await api('/marketing?scope=review')).items.filter(function(y){return y.id===id})[0];if(!x)throw new Error('التقرير غير موجود')}
+  var ed=x.canEdit,dis=ed?'':' disabled',st=MST[x.status];
+  var grid=function(idv,cols,rows,min){rows=(rows||[]).slice();while(rows.length<min)rows.push({});return '<div style="overflow-x:auto"><table id="'+idv+'" class="dec"><thead><tr>'+cols.map(function(c){return '<th>'+esc(c[1])+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+cols.map(function(c){return '<td><input data-c="'+c[0]+'" value="'+esc(r[c[0]]||'')+'"'+dis+'></td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>'};
+  var f=x.funnel||{};
+  render(head('mkt',id==='new'?'تقرير تسويق شهري جديد':'تقرير التسويق — '+monthName(x.month),esc(x.employeeName||'')+(st?' &nbsp; <span class="ne-chip '+st[1]+'">'+st[0]+'</span>':''),'<button class="ne-btn" id="mkPr">🖨 طباعة</button><a class="ne-btn" href="#marketing">→ رجوع</a>')+
+   (x.review&&x.review.note?'<div class="ne-note mb" style="'+(x.status==='returned'?'background:#fdecea;border-color:#f5c2bd':'')+'"><b>ملاحظة المدير ('+esc(x.review.byName)+'):</b> '+esc(x.review.note)+'</div>':'')+
+   (x.canReview?'<div class="act"><h3>اعتماد التقرير</h3><div class="row"><input class="ne-input" id="kvN" placeholder="ملاحظة (مطلوبة عند الإعادة)" style="flex:1;min-width:220px"><button class="ne-btn pri" data-v="approve">اعتماد</button><button class="ne-btn" data-v="return" style="color:var(--ne-red)">إعادة للتعديل</button></div></div>':'')+
+   '<div class="ne-card"><div class="bd frm" style="border:0"><div class="grid"><label class="f"><span>الشهر *</span><input type="month" class="ne-input" id="mkM" value="'+esc(x.month)+'"'+dis+'></label></div>'+
+   '<h3>01 الحملات والأنشطة التسويقية</h3>'+grid('mkC',CMC,x.campaigns,3)+(ed?'<button class="ne-btn sm mt" data-add="mkC">+ حملة</button>':'')+
+   '<h3>02 منصات التواصل الاجتماعي</h3>'+grid('mkS',SOC,x.social,4)+(ed?'<button class="ne-btn sm mt" data-add="mkS">+ منصة</button>':'')+
+   '<h3>03 مؤشرات المبيعات '+(ed?'<button class="ne-btn sm" id="mkSt" style="margin-inline-start:8px">↻ جلب أرقام المشاريع من النظام</button>':'')+'</h3><div class="grid">'+FUN.map(function(k){return '<label class="f"><span>'+k[1]+'</span><input class="ne-input" data-f="'+k[0]+'" inputmode="numeric" value="'+esc(f[k[0]]||'')+'"'+dis+'></label>'}).join('')+'</div><div class="ne-small muted" id="mkStI"></div>'+
+   '<h3>04 المعارض والفعاليات (واحدة في كل سطر)</h3><textarea class="ne-input" id="mkE"'+dis+'>'+esc((x.events||[]).join('\n'))+'</textarea>'+
+   '<h3>05 أبرز الإنجازات</h3><textarea class="ne-input" id="mkA"'+dis+'>'+esc(x.achievements||'')+'</textarea>'+
+   '<h3>06 المنافسون والسوق</h3><textarea class="ne-input" id="mkCo"'+dis+' placeholder="عروض المنافسين، الأسعار، التغيّرات في السوق"></textarea>'+
+   '<h3>07 التحديات والدعم المطلوب</h3><textarea class="ne-input" id="mkCh"'+dis+'>'+esc(x.challenges||'')+'</textarea>'+
+   '<h3>08 خطة الشهر القادم (بند في كل سطر)</h3><textarea class="ne-input" id="mkP"'+dis+'>'+esc((x.nextPlan||[]).join('\n'))+'</textarea>'+
+   '<div class="grid mt"><label class="f"><span>الميزانية المقترحة للشهر القادم</span><input class="ne-input" id="mkB" value="'+esc(x.nextBudget||'')+'"'+dis+'></label></div>'+
+   '<h3>ملاحظات</h3><textarea class="ne-input" id="mkN"'+dis+'>'+esc(x.notes||'')+'</textarea>'+
+   (x.id?'<h3>المرفقات (تصاميم، صور الحملات، كشوفات)</h3><div class="files">'+(x.files||[]).map(function(fl){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/marketing/'+x.id+'/files/'+fl.id)+'">📎 '+esc(fl.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق<input type="file" id="mkUp" multiple hidden></label>':'')+'</div>':(ed?'<p class="ne-small muted mt">يمكن إرفاق الملفات بعد رفع التقرير.</p>':''))+
+   (ed?'<div class="row mt"><button class="ne-btn pri" id="mkSv">'+(x.id?'حفظ وإعادة الرفع':'رفع التقرير إلى مدير المبيعات والتسويق')+'</button>'+(x.id?'<button class="ne-btn" id="mkDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+'</div></div>');
+  $('#mkCo').value=x.competitors||'';
+  var rowsOf=function(sel){return $$(sel+' tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o})};
+  var L=function(i){return $(i).value.split('\n').map(function(v){return v.replace(/^[-•*\d.)\s]+/,'').trim()}).filter(Boolean)};
+  function collect(){var fu={};$$('[data-f]').forEach(function(i){fu[i.dataset.f]=i.value.trim()});return{id:x.id,month:$('#mkM').value,campaigns:rowsOf('#mkC').filter(function(r){return r.name}),social:rowsOf('#mkS').filter(function(r){return r.platform&&(r.followers||r.newFollowers||r.posts||r.reach||r.engagement||r.messages)}),funnel:fu,events:L('#mkE'),achievements:$('#mkA').value,competitors:$('#mkCo').value,challenges:$('#mkCh').value,nextPlan:L('#mkP'),nextBudget:$('#mkB').value,notes:$('#mkN').value}}
+  $$('[data-add]').forEach(function(b){b.onclick=function(){var tb=$('#'+b.dataset.add+' tbody'),tr=tb.lastElementChild.cloneNode(true);$$('input',tr).forEach(function(i){i.value=''});tb.appendChild(tr)}});
+  if($('#mkSt'))$('#mkSt').onclick=async function(){try{var st=await api('/marketing/stats?month='+$('#mkM').value);var ty=Object.keys(st.byType).map(function(k){return k+': '+st.byType[k]}).join('، ');
+    $('#mkStI').textContent='من المشاريع في النظام لشهر '+monthName($('#mkM').value)+': مشاريع جديدة '+st.newProjects+(ty?' ('+ty+')':'')+' · وافق الزبون '+st.approved+' · رفض '+st.rejected+' · نُفّذ '+st.done;
+    var q=$('[data-f="quotes"]'),dl=$('[data-f="deals"]'),nc=$('[data-f="newCustomers"]');if(!q.value)q.value=st.newProjects||'';if(!dl.value)dl.value=st.approved||'';if(!nc.value)nc.value=st.approved||'';toast('أُضيفت الأرقام — راجعها قبل الرفع')}catch(e){toast(e.message,true)}};
+  $('#mkPr').onclick=function(){var d=ed?Object.assign({},x,collect()):x;printHtml('تقرير التسويق الشهري — '+monthName(d.month),mktPrint(d),{unit:'إدارة المبيعات والتسويق',footNo:'MKT-'+String(d.month||'').replace('-',''),footLabel:'رقم التقرير'})};
+  if($('#mkSv'))$('#mkSv').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/marketing',{json:collect()});toast('رُفع التقرير إلى مدير المبيعات والتسويق');if(id==='new')location.hash='#marketing/'+j.item.id;else viewMkt(j.item.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  if($('#mkDel'))$('#mkDel').onclick=async function(){if(!confirm('حذف التقرير؟'))return;try{await api('/marketing/'+x.id+'/delete',{method:'POST'});location.hash='#marketing/mine'}catch(e){toast(e.message,true)}};
+  if($('#mkUp'))$('#mkUp').onchange=async function(){try{await upload('/marketing/'+x.id+'/files',this.files);toast('أُرفقت');viewMkt(x.id)}catch(e){toast(e.message,true)}};
+  $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/marketing/'+x.id+'/review',{json:{decision:b.dataset.v,note:$('#kvN').value}});toast(b.dataset.v==='approve'?'اعتُمد التقرير':'أُعيد التقرير');location.hash='#marketing/review'}catch(e){toast(e.message,true)}}});
+}
+
 /* ---------- التوجيه ---------- */
 async function route(){
   var h=(location.hash||'#projects').slice(1).split('/');
@@ -662,13 +729,14 @@ async function route(){
     else if(h[0]==='serials')await viewSerials();
     else if(h[0]==='sheets')await viewSheets();
     else if(h[0]==='swot')await (h[1]?viewSwot(h[1]):viewSwots());
+    else if(h[0]==='marketing')await (h[1]&&h[1]!=='mine'&&h[1]!=='review'?viewMkt(h[1]):viewMkts(h[1]||'all'));
     else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
     else if(h[0]==='minute')await viewMinute(h[1]);
     else if(h[0]==='sheet')await viewSheet(h[1]);
     else await viewProjects();
   }catch(e){fail(e)}
 }
-window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/)/.test(h)){history.back();return true}return false};
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/|marketing\/(?!mine|review))/.test(h)){history.back();return true}return false};
 (async function(){
   try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
   catch(e){return fail(e)}
