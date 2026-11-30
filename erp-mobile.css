@@ -90,3 +90,37 @@ html.ne-panel-open #ne-print{display:none}
 .ne-navg .ne-navt::after{content:'▾';font-size:11px;opacity:.7;margin-inline-start:6px;transition:transform .15s}
 .ne-navg.ne-col .ne-navt::after{transform:rotate(90deg)}
 .ne-navg.ne-col > div:last-child{display:none}
+
+/* ===== الكتب الرسمية: التوقيع والختم الإلكتروني ونسخ الأقسام (2026-11-30) ===== */
+#ne-esign{max-width:1400px;margin:0 auto;padding:18px 24px 0}
+@media(min-width:1024px){#ne-esign{padding:24px 32px 0}}
+.ne-es-card{background:#fff;border:1px solid #dfe8e3;border-inline-start:4px solid #1f4e9c;border-radius:14px;padding:12px 16px;font-size:14px;color:#14231f}
+.ne-es-h{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.ne-es-h b{font-size:15.5px}
+.ne-small{font-size:12.5px;color:#5c6f68}
+.ne-es-sigs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.ne-es-sig{display:flex;align-items:center;gap:10px;border:1px solid #e4ece8;border-radius:10px;padding:6px 10px;background:#fafcfb}
+.ne-es-sig img{height:42px;max-width:130px;object-fit:contain}
+.ne-es-sig div{display:flex;flex-direction:column;line-height:1.35}.ne-es-sig span{font-size:11.5px;color:#5c6f68}
+.ne-es-a{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ne-es-a button,.ne-esd-a button,.ne-esd-up,.ne-ccbtn{height:34px;padding:0 14px;border-radius:9px;border:1px solid #cfdcd5;background:#fff;color:#1d3b33;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center}
+.ne-es-a button.pri,.ne-esd-a button.pri{background:#1a4a3d;border-color:#1a4a3d;color:#fff}
+.ne-es-auto{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:#33524a}
+.ne-es-cc{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.ne-es-cc .ne-chip{background:#fff6e5;color:#8a5a00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+.ne-es-cc .ne-chip.ok{background:#e3f4ea;color:#1c6b3f}.ne-es-cc .ne-chip.ext{background:#eef1f0;color:#5c6f68}
+.ne-ccbtn{margin-top:6px;height:30px;font-size:12.5px;color:#1f4e9c;border-color:#c9d6ee;background:#f4f7fd}
+.ne-esd-bg{position:fixed;inset:0;background:rgba(10,25,20,.45);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px}
+.ne-esd{background:#fff;border-radius:16px;width:min(620px,100%);max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25);direction:rtl;color:#14231f}
+.ne-esd.wide{width:min(720px,100%)}
+.ne-esd header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ne-esd header b{font-size:16.5px}
+.ne-esd header button{border:0;background:none;font-size:18px;cursor:pointer;color:#5c6f68}
+.ne-esd p{font-size:13.5px;color:#4a5e57;margin:4px 0 10px}
+.ne-esd canvas{width:100%;height:auto;border:2px dashed #b9cbc2;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}
+.ne-esd-a{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.ne-esd-q{width:100%;box-sizing:border-box;height:38px;border:1px solid #cfdcd5;border-radius:9px;padding:0 10px;font:inherit;margin-bottom:8px}
+.ne-cc-list{max-height:52vh;overflow:auto;border:1px solid #e4ece8;border-radius:10px;padding:6px}
+.ne-cc-list label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;cursor:pointer;font-size:14px}
+.ne-cc-list label:hover{background:#f2f7f4}.ne-cc-list label .b{font-weight:700}
+.ne-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1a4a3d;color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;font-size:14px;z-index:2147483001;box-shadow:0 8px 24px rgba(0,0,0,.2);transition:opacity .4s}
+.ne-toast.bad{background:#b42318}.ne-toast.out{opacity:0}

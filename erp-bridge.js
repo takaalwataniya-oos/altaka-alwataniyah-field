@@ -132,6 +132,7 @@
     { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
     { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
     { h: 'minutes', t: 'محاضر الاجتماعات', i: ICO.users },
+    { h: 'inbox', t: 'الكتب الواردة للقسم', i: ICO.mail || ICO.doc },
     { h: 'marketing', t: 'التسويق الشهري', i: ICO.mkt, need: 'swot' },
     { h: 'swot', t: 'تحليل SWOT', i: ICO.swot, need: 'swot' },
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
@@ -160,6 +161,7 @@
     { t: 'محاضر الاجتماعات', i: 'users', go: 'o:minutes' },
     { t: 'استماراتي وطلباتي', i: 'form', go: 'r:/hr/forms?tab=myreq', any: ['forms.use', 'forms.all', 'hr.view'] },
     { t: 'المراسلات والكتب', i: 'mail', go: 'r:/correspondence', any: ['correspondence.view'] },
+    { t: 'الكتب الواردة للقسم', i: 'mail', go: 'o:inbox' },
     { t: 'تقارير الأقسام', i: 'chart', go: 'r:/reports', any: ['reports.view', 'reports.all'] },
     { t: 'أرشيف المشاريع', i: 'arch', go: 'o:archive' }
   ];
@@ -656,6 +658,265 @@
     renderPrev(); hookBrand(); shimFrames();
     var on = signedIn(), b = document.getElementById('ne-print');
     if (on) printBtn(); else { if (b) b.remove(); closePv(); }
+  };
+  render();
+  /* ---------- 7) الكتب الرسمية: التوقيع والختم الإلكتروني + أقسام «نسخة منه إلى» وإرسال النسخ (2026-11-30) ----------
+     - لوحة في صفحة الكتاب: توقيعي (رسم أو صورة)، توقيع الكتاب، الختم، وحالة النسخ المرسلة إلى الأقسام.
+     - كاتب الكتاب يوقّعه تلقائياً (يمكن إيقافه)، والختم يظهر على الكتاب المعتمد الموقّع.
+     - في نموذج الكتاب: زر «اختيار الأقسام» بجانب «نسخة منه إلى»، وبعد اعتماد الكتاب تُرسل نسخة إلى كل قسم مذكور.
+     البيانات في البوابة: /api/mobile/office/esign/… */
+  var ES = { me: null, tree: null, letter: null, view: null, id: null, lastPoll: 0, busy: false };
+  function gwTok() { return NE.field && NE.field.token; }
+  function gw(method, path, body) {
+    return fieldLogin().then(function () {
+      return fetch('/api/mobile/office' + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok() }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'تعذّر الطلب'); return j; }); });
+    });
+  }
+  function gwSync(path) {
+    if (!gwTok()) return null;
+    try { var x = new XMLHttpRequest(); x.open('GET', '/api/mobile/office' + path, false); x.setRequestHeader('Authorization', 'Bearer ' + gwTok()); x.send(); return x.status === 200 ? JSON.parse(x.responseText) : null; } catch (e) { return null; }
+  }
+  function erpGet(path) {
+    var t = NE.getToken && NE.getToken();
+    return fetch(path, { headers: t ? { Authorization: 'Bearer ' + t } : {} }).then(function (r) { if (!r.ok) throw new Error('ERP ' + r.status); return r.json(); });
+  }
+  function hesc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function nname(v) { return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(م|د|أ|ا|السيد|المهندس|الدكتور)\.?\s+/, '').replace(/\s+/g, ' ').trim(); }
+  function fmtT(t) { try { var d = new Date(t); return d.toLocaleDateString('en-GB') + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return t || ''; } }
+  function toastNE(msg, bad) {
+    var t = document.createElement('div'); t.className = 'ne-toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t);
+    setTimeout(function () { t.classList.add('out'); }, 3200); setTimeout(function () { t.remove(); }, 3700);
+  }
+  // الختم الافتراضي (يُستبدل بصورة ختم الشركة إن رُفعت)
+  function defaultStamp() {
+    var top = 'شركة الطاقة الوطنية للمقاولات والتجارة العامة والطاقة المتجددة', c = '#1f4e9c';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><defs><path id="a" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/></defs>' +
+      '<circle cx="100" cy="100" r="96" fill="none" stroke="' + c + '" stroke-width="4"/><circle cx="100" cy="100" r="88" fill="none" stroke="' + c + '" stroke-width="1.5"/><circle cx="100" cy="100" r="58" fill="none" stroke="' + c + '" stroke-width="1.5"/>' +
+      '<text font-family="Tahoma,Arial" font-size="12.5" font-weight="700" fill="' + c + '"><textPath href="#a" startOffset="50%" text-anchor="middle">' + top + '</textPath></text>' +
+      '<text x="100" y="88" text-anchor="middle" font-family="Tahoma,Arial" font-size="15" font-weight="700" fill="' + c + '">الختم الرسمي</text>' +
+      '<text x="100" y="108" text-anchor="middle" font-family="Arial" font-size="10.5" font-weight="700" fill="' + c + '">ALTAKA-ALWATANIYAH</text>' +
+      '<text x="100" y="126" text-anchor="middle" font-family="Tahoma,Arial" font-size="11" fill="' + c + '">العراق — بابل</text></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  // الطباعة: التوقيعات والختم على الكتاب
+  var SIG_CSS = '<style>.ltr-sign.ne-esig{display:flex;flex-wrap:wrap;gap:26px;justify-content:flex-end;align-items:flex-end}.ltr-sign.ne-esig>div{position:relative;text-align:center;min-width:170px}' +
+    '.ne-sig-img{display:block;height:64px;max-width:200px;margin:0 auto -10px;object-fit:contain}.ne-stamp{position:absolute;width:116px;height:116px;top:-58px;right:-78px;opacity:.86;transform:rotate(-11deg);pointer-events:none;object-fit:contain}' +
+    '.ltr-sign.ne-esig .has-sig .sig-line{height:2mm}.ne-sig-meta{display:block;font-size:9px;color:#5c6f68;margin-top:3px;direction:rtl}.ne-sig-role{display:block;font-size:9.5px;color:#7a8a84}</style>';
+  function injectSigns(html, L, d) {
+    var signs = (d && d.signs) || []; if (!signs.length) return html;
+    var main = null, others = [];
+    signs.forEach(function (x) { if (!main && L.signName && nname(x.name) === nname(L.signName)) main = x; else others.push(x); });
+    if (!main && !L.signName && others.length) main = others.shift();
+    var issued = L.status === 'issued' && !!L.number;
+    var meta = function (x) { return '<span class="ne-sig-meta">موقّع إلكترونياً · ' + hesc(fmtT(x.at)) + ' · رمز ' + hesc(x.code) + '</span>'; };
+    var box = function (x, name, title, role, stamp) {
+      return '<div' + (x ? ' class="has-sig"' : '') + '>' + (stamp ? '<img class="ne-stamp" src="' + (d.stamp || defaultStamp()) + '" alt="">' : '') + (x ? '<img class="ne-sig-img" src="' + x.img + '" alt="">' : '') +
+        '<div class="sig-line"></div><b>' + hesc(name) + '</b><small>' + hesc(title) + '</small>' + (role ? '<span class="ne-sig-role">' + hesc(role) + '</span>' : '') + (x ? meta(x) : '') + '</div>';
+    };
+    var blk = '<div class="ltr-sign ne-esig">' + others.map(function (x) { return box(x, x.name, x.title, 'توقيع إلكتروني', false); }).join('') +
+      box(main, L.signName || (main && main.name) || '', L.signTitle || (main && main.title) || '', '', issued) + '</div>';
+    var out = html.replace(/<div class="ltr-sign">[\s\S]*?<\/small><\/div><\/div>/, blk);
+    return out.replace('</head>', SIG_CSS + '</head>');
+  }
+  function hookLetterSign() {
+    var P = window.NEPrint; if (!P || P.__neSign || !P.letterHtml) return;
+    var base = P.letterHtml;
+    P.letterHtml = function (L, opt) {
+      var html = base.apply(this, arguments);
+      try { var d = L && L.id ? gwSync('/esign/letters/' + encodeURIComponent(L.id)) : null; if (d) html = injectSigns(html, L, d); } catch (e) {}
+      return html;
+    };
+    P.__neSign = true;
+  }
+
+  // رسم التوقيع أو رفع صورته
+  function sigDialog(after) {
+    var bg = document.createElement('div'); bg.className = 'ne-esd-bg';
+    bg.innerHTML = '<div class="ne-esd"><header><b>توقيعي الإلكتروني</b><button type="button" data-x>✕</button></header>' +
+      '<p>ارسم توقيعك داخل المربع بالفأرة أو بالإصبع، أو ارفع صورة توقيعك (يفضّل خلفية بيضاء أو شفافة).</p>' +
+      '<canvas width="560" height="200"></canvas><div class="ne-esd-a"><button type="button" data-clr>مسح</button><label class="ne-esd-up">رفع صورة<input type="file" accept="image/*" hidden></label>' +
+      '<span style="flex:1"></span><button type="button" class="pri" data-ok>حفظ التوقيع</button></div></div>';
+    document.body.appendChild(bg);
+    var cv = bg.querySelector('canvas'), cx = cv.getContext('2d'), drawing = false, used = false, last = null;
+    cx.lineWidth = 3.2; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#0b2a6b';
+    function pt(ev) { var r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height }; }
+    cv.addEventListener('pointerdown', function (ev) { drawing = true; used = true; last = pt(ev); try { cv.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); });
+    cv.addEventListener('pointermove', function (ev) { if (!drawing) return; var p = pt(ev); cx.beginPath(); cx.moveTo(last.x, last.y); cx.lineTo(p.x, p.y); cx.stroke(); last = p; ev.preventDefault(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { cv.addEventListener(k, function () { drawing = false; }); });
+    bg.querySelector('[data-clr]').onclick = function () { cx.clearRect(0, 0, cv.width, cv.height); used = false; };
+    bg.querySelector('[data-x]').onclick = function () { bg.remove(); };
+    bg.querySelector('input[type=file]').onchange = function () {
+      var f = this.files && this.files[0]; if (!f) return; var fr = new FileReader();
+      fr.onload = function () { var im = new Image(); im.onload = function () { cx.clearRect(0, 0, cv.width, cv.height); var k = Math.min(cv.width / im.width, cv.height / im.height, 1), w = im.width * k, h = im.height * k; cx.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); used = true; }; im.src = fr.result; };
+      fr.readAsDataURL(f);
+    };
+    bg.querySelector('[data-ok]').onclick = function () {
+      if (!used) return toastNE('ارسم التوقيع أو ارفع صورته', true);
+      // قصّ الفراغ حول التوقيع
+      var d = cx.getImageData(0, 0, cv.width, cv.height).data, x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+      for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) { var i = (y * cv.width + x) * 4; if (d[i + 3] > 20 && (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      if (x1 <= x0 || y1 <= y0) return toastNE('التوقيع فارغ', true);
+      var pad = 6, w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2, o = document.createElement('canvas'); o.width = w; o.height = h;
+      o.getContext('2d').drawImage(cv, x0 - pad, y0 - pad, w, h, 0, 0, w, h);
+      var url = o.toDataURL('image/png');
+      gw('POST', '/esign/me', { img: url }).then(function () { ES.me = null; bg.remove(); toastNE('حُفظ توقيعك الإلكتروني'); if (after) after(); }, function (e) { toastNE(e.message, true); });
+    };
+  }
+  function stampUpload(after) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return; var fr = new FileReader();
+      fr.onload = function () { var im = new Image(); im.onload = function () {
+        var k = Math.min(1, 420 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        gw('POST', '/esign/stamp', { img: c.toDataURL('image/png') }).then(function () { ES.me = null; toastNE('حُفظ ختم الشركة'); if (after) after(); }, function (e) { toastNE(e.message, true); });
+      }; im.src = fr.result; };
+      fr.readAsDataURL(f);
+    };
+    inp.click();
+  }
+
+  // الهيكل التنظيمي (لاختيار الأقسام ومطابقة «نسخة منه إلى»)
+  function loadTree() {
+    if (ES.tree) return Promise.resolve(ES.tree);
+    return erpGet('/api/org/tree').then(function (j) {
+      var arr = (Array.isArray(j) ? j : (j && (j.units || j.items || j.data)) || []).filter(function (u) { return u && !u.isArchived && u.nameAr; });
+      var kids = {}; arr.forEach(function (u) { (kids[u.parentId || ''] = kids[u.parentId || ''] || []).push(u); });
+      Object.keys(kids).forEach(function (k) { kids[k].sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.nameAr).localeCompare(b.nameAr); }); });
+      var order = [], ids = {}; arr.forEach(function (u) { ids[u.id] = 1; });
+      (function walk(pid, dep) { (kids[pid] || []).forEach(function (u) { u._d = dep; order.push(u); walk(u.id, dep + 1); }); })('', 0);
+      arr.forEach(function (u) { if (u.parentId && !ids[u.parentId] && order.indexOf(u) < 0) { u._d = 0; order.push(u); } });
+      var byName = {}; order.forEach(function (u) { byName[nname(u.nameAr)] = u; });
+      function codesOf(u) { var r = [u.code || u.unitCode || ''].filter(Boolean); (kids[u.id] || []).forEach(function (k) { r = r.concat(codesOf(k)); }); return r; }
+      function namesOf(u) { var r = [u.nameAr]; (kids[u.id] || []).forEach(function (k) { r = r.concat(namesOf(k)); }); return r; }
+      ES.tree = { order: order, byName: byName, codesOf: codesOf, namesOf: namesOf };
+      return ES.tree;
+    });
+  }
+  function ccUnits(cc, tree) {
+    var units = [], ext = [];
+    String(cc || '').split('\n').map(function (x) { return x.replace(/^[-•*\d.)\s]+/, '').trim(); }).filter(Boolean).forEach(function (line) {
+      var u = tree && tree.byName[nname(line)];
+      if (u) units.push({ name: u.nameAr, codes: tree.codesOf(u), names: tree.namesOf(u) }); else ext.push(line);
+    });
+    return { units: units, ext: ext };
+  }
+
+  // نموذج الكتاب: زر «اختيار الأقسام» بجانب «نسخة منه إلى»
+  function ccPicker() {
+    if (!/^#\/correspondence\/(new|letter\/[^/]+\/edit)/.test(location.hash || '')) return;
+    var ta = [].slice.call(document.querySelectorAll('#root main textarea')).filter(function (t) { var p = t.parentElement; for (var i = 0; i < 3 && p; i++, p = p.parentElement) if (/نسخة منه إلى/.test(p.textContent || '')) return true; return false; })[0];
+    if (!ta || ta.__neCc) return;
+    ta.__neCc = 1;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ne-ccbtn'; b.textContent = '＋ اختيار الأقسام';
+    ta.insertAdjacentElement('afterend', b);
+    b.onclick = function () { openCc(ta); };
+  }
+  function setTa(ta, v) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, v); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  function openCc(ta) {
+    loadTree().then(function (tree) {
+      var cur = ccUnits(ta.value, tree), sel = {}; cur.units.forEach(function (u) { sel[nname(u.name)] = 1; });
+      var bg = document.createElement('div'); bg.className = 'ne-esd-bg';
+      bg.innerHTML = '<div class="ne-esd wide"><header><b>نسخة منه إلى — اختيار الأقسام</b><button type="button" data-x>✕</button></header>' +
+        '<p>اختر الأقسام التي تصلها نسخة من الكتاب. بعد اعتماد الكتاب وصدور رقمه تُرسل النسخة تلقائياً إلى منتسبي كل قسم مختار (إشعار + «الكتب الواردة للقسم»).</p>' +
+        '<input class="ne-esd-q" placeholder="بحث عن قسم…"><div class="ne-cc-list">' + tree.order.map(function (u) {
+          return '<label style="padding-inline-start:' + (6 + u._d * 20) + 'px" data-n="' + hesc(nname(u.nameAr)) + '"><input type="checkbox" value="' + hesc(u.nameAr) + '"' + (sel[nname(u.nameAr)] ? ' checked' : '') + '> <span class="' + (u._d < 2 ? 'b' : '') + '">' + hesc(u.nameAr) + '</span></label>';
+        }).join('') + '</div>' +
+        (cur.ext.length ? '<p class="ne-small">جهات مكتوبة يدوياً تبقى كما هي: ' + cur.ext.map(hesc).join('، ') + '</p>' : '') +
+        '<div class="ne-esd-a"><button type="button" data-all>تحديد الإدارات الرئيسية</button><button type="button" data-none>إلغاء التحديد</button><span style="flex:1"></span><button type="button" class="pri" data-ok>اعتماد الاختيار</button></div></div>';
+      document.body.appendChild(bg);
+      var q = bg.querySelector('.ne-esd-q');
+      q.oninput = function () { var v = nname(q.value); [].forEach.call(bg.querySelectorAll('.ne-cc-list label'), function (l) { l.style.display = !v || l.dataset.n.indexOf(v) >= 0 ? '' : 'none'; }); };
+      bg.querySelector('[data-x]').onclick = function () { bg.remove(); };
+      bg.querySelector('[data-none]').onclick = function () { [].forEach.call(bg.querySelectorAll('.ne-cc-list input'), function (i) { i.checked = false; }); };
+      bg.querySelector('[data-all]').onclick = function () { [].forEach.call(bg.querySelectorAll('.ne-cc-list label'), function (l, k) { if (tree.order[k]._d <= 1) l.querySelector('input').checked = true; }); };
+      bg.querySelector('[data-ok]').onclick = function () {
+        var picked = [].slice.call(bg.querySelectorAll('.ne-cc-list input:checked')).map(function (i) { return i.value; });
+        setTa(ta, cur.ext.concat(picked).join('\n')); bg.remove();
+        toastNE(picked.length ? 'اختير ' + picked.length + ' قسم — تُرسل النسخ عند اعتماد الكتاب' : 'لم يُختر أي قسم');
+      };
+    }, function (e) { toastNE('تعذّر تحميل الهيكل التنظيمي: ' + e.message, true); });
+  }
+
+  // صفحة الكتاب: لوحة التوقيع والختم والنسخ
+  function letterId() { var m = /^#\/correspondence\/letter\/([^/?#]+)\/?(\?.*)?$/.exec(location.hash || ''); return m ? decodeURIComponent(m[1]) : null; }
+  function esPanel() {
+    var id = letterId(), pn = document.getElementById('ne-esign'), main = document.querySelector('#root main');
+    if (!id || !main) { if (pn) pn.remove(); ES.id = null; return; }
+    if (!pn || !main.contains(pn)) {
+      if (pn) pn.remove();
+      pn = document.createElement('div'); pn.id = 'ne-esign'; pn.className = 'no-print'; pn.innerHTML = '<div class="ne-es-card"><b>التوقيع والختم الإلكتروني</b> <span class="ne-small">جارٍ التحميل…</span></div>';
+      main.insertBefore(pn, main.firstChild); ES.id = null;
+    }
+    var now = Date.now();
+    if (ES.id === id && now - ES.lastPoll < 8000) return;
+    if (ES.busy) return;
+    ES.busy = true; ES.lastPoll = now; ES.id = id;
+    Promise.all([erpGet('/api/correspondence/' + encodeURIComponent(id)), ES.me ? ES.me : gw('GET', '/esign/me'), gw('GET', '/esign/letters/' + encodeURIComponent(id)), loadTree().catch(function () { return null; })])
+      .then(function (r) {
+        ES.busy = false; var L = r[0] && (r[0].letter || r[0]); ES.me = r[1]; ES.letter = L; ES.view = r[2];
+        return autoActs(id, L, r[1], r[2], r[3]).then(function (v) { if (v) ES.view = v; drawPanel(id, L, ES.me, ES.view, r[3]); });
+      })
+      .catch(function (e) { ES.busy = false; var p = document.getElementById('ne-esign'); if (p) p.innerHTML = '<div class="ne-es-card"><b>التوقيع والختم الإلكتروني</b> <span class="ne-small">تعذّر التحميل: ' + hesc(e.message) + '</span></div>'; });
+  }
+  function signBody(L, auto) { return { number: L.number || '', subject: L.subject || '', date: L.date || '', title: (NE.field && NE.field.employee && NE.field.employee.jobTitle) || '', auto: !!auto }; }
+  function autoActs(id, L, me, v, tree) {
+    var jobs = Promise.resolve(null), myId = NE.me && NE.me.id;
+    var mine = (v.signs || []).filter(function (x) { return x.empId === (NE.field && NE.field.employee && NE.field.employee.id); })[0];
+    if (me && me.sig && L && L.status !== 'cancelled') {
+      if (!mine && me.auto && !v.optedOut && L.createdById && L.createdById === myId) jobs = gw('POST', '/esign/letters/' + encodeURIComponent(id) + '/sign', signBody(L, true));
+      else if (mine && (mine.number || '') !== (L.number || '')) jobs = gw('POST', '/esign/letters/' + encodeURIComponent(id) + '/sign', signBody(L, mine.auto));
+    }
+    return jobs.then(function (nv) {
+      var cur = nv || v;
+      if (!L || L.status !== 'issued' || !L.number || !tree) return nv;
+      var cc = ccUnits(L.cc, tree), sent = {}; (cur.copies || []).forEach(function (c) { sent[nname(c.unitName)] = 1; });
+      var todo = cc.units.filter(function (u) { return !sent[nname(u.name)]; });
+      if (!todo.length) return nv;
+      return gw('POST', '/esign/letters/' + encodeURIComponent(id) + '/distribute', { letter: L, units: todo, deptName: (NE.field && NE.field.employee && NE.field.employee.department) || '' }).then(function (r) {
+        if (r.sent && r.sent.length) toastNE('أُرسلت نسخة الكتاب إلى: ' + r.sent.join('، '));
+        return gw('GET', '/esign/letters/' + encodeURIComponent(id));
+      }, function (e) { toastNE(e.message, true); return nv; });
+    });
+  }
+  function drawPanel(id, L, me, v, tree) {
+    var pn = document.getElementById('ne-esign'); if (!pn || letterId() !== id) return;
+    var myEmp = NE.field && NE.field.employee && NE.field.employee.id;
+    var mine = (v.signs || []).filter(function (x) { return x.empId === myEmp; })[0];
+    var issued = L && L.status === 'issued' && L.number;
+    var cc = tree ? ccUnits(L && L.cc, tree) : { units: [], ext: [] }, sent = {}; (v.copies || []).forEach(function (c) { sent[nname(c.unitName)] = c; });
+    var h = '<div class="ne-es-card"><div class="ne-es-h"><b>✍ التوقيع والختم الإلكتروني</b><span class="ne-small">' +
+      (issued ? ((v.signs || []).length ? 'الكتاب معتمد: يظهر التوقيع والختم في الطباعة' : 'الكتاب معتمد ولم يوقَّع بعد — لا يظهر الختم قبل التوقيع') : 'يظهر الختم عند اعتماد الكتاب وصدور رقمه') + '</span></div>' +
+      '<div class="ne-es-sigs">' + ((v.signs || []).length ? v.signs.map(function (x) { return '<div class="ne-es-sig"><img src="' + x.img + '" alt=""><div><b>' + hesc(x.name) + '</b><span>' + hesc(x.title || '') + '</span><span>' + hesc(fmtT(x.at)) + ' · رمز <bdi>' + hesc(x.code) + '</bdi>' + (x.auto ? ' · تلقائي' : '') + '</span></div></div>'; }).join('') : '<span class="ne-small">لا توقيعات على هذا الكتاب بعد.</span>') +
+      (issued && (v.signs || []).length ? '<div class="ne-es-sig"><img src="' + (v.stamp || defaultStamp()) + '" alt="" style="height:58px;width:58px"><div><b>ختم الشركة</b><span>' + (v.stamp ? 'صورة الختم المعتمدة' : 'الختم الافتراضي') + '</span></div></div>' : '') + '</div>' +
+      '<div class="ne-es-a">' + (me && me.sig
+        ? (L && L.status !== 'cancelled' ? (mine ? '<button type="button" data-es="unsign">إلغاء توقيعي</button>' : '<button type="button" class="pri" data-es="sign">توقيع الكتاب إلكترونياً</button>') : '') +
+          '<button type="button" data-es="mysig">تعديل توقيعي</button><label class="ne-es-auto"><input type="checkbox" data-es="auto"' + (me.auto ? ' checked' : '') + '> وقّع تلقائياً على الكتب التي أكتبها</label>'
+        : '<button type="button" class="pri" data-es="mysig">إنشاء توقيعي الإلكتروني</button><span class="ne-small">احفظ توقيعك مرة واحدة ثم تُوقَّع به كتبك</span>') +
+      (me && me.canStamp ? '<span style="flex:1"></span><button type="button" data-es="stamp">' + (me.stamp ? 'تغيير صورة ختم الشركة' : 'رفع صورة ختم الشركة') + '</button>' + (me.stamp ? '<button type="button" data-es="stamp0">الختم الافتراضي</button>' : '') : '') + '</div>' +
+      ((cc.units.length || cc.ext.length) ? '<div class="ne-es-cc"><b>نسخة منه إلى:</b> ' + cc.units.map(function (u) { var s = sent[nname(u.name)]; return '<span class="ne-chip ' + (s ? 'ok' : '') + '">' + hesc(u.name) + (s ? ' ✓ أُرسلت (' + s.recipients + ')' : issued ? ' — جارٍ الإرسال' : ' — تُرسل عند الاعتماد') + '</span>'; }).join('') +
+        cc.ext.map(function (x) { return '<span class="ne-chip ext" title="جهة خارجية أو غير موجودة في الهيكل — لا تُرسل إلكترونياً">' + hesc(x) + '</span>'; }).join('') + '</div>' : '') + '</div>';
+    pn.innerHTML = h;
+    var act = function (k) {
+      var u = '/esign/letters/' + encodeURIComponent(id);
+      if (k === 'sign') gw('POST', u + '/sign', signBody(L, false)).then(function (nv) { ES.view = nv; drawPanel(id, L, ES.me, nv, tree); toastNE('وُقِّع الكتاب إلكترونياً'); }, function (e) { toastNE(e.message, true); });
+      else if (k === 'unsign') gw('POST', u + '/unsign').then(function (nv) { ES.view = nv; drawPanel(id, L, ES.me, nv, tree); toastNE('أُلغي توقيعك'); }, function (e) { toastNE(e.message, true); });
+      else if (k === 'mysig') sigDialog(function () { ES.lastPoll = 0; ES.id = null; esPanel(); });
+      else if (k === 'stamp') stampUpload(function () { ES.lastPoll = 0; ES.id = null; esPanel(); });
+      else if (k === 'stamp0') gw('POST', '/esign/stamp', { img: null }).then(function () { ES.me = null; ES.lastPoll = 0; ES.id = null; esPanel(); });
+    };
+    [].forEach.call(pn.querySelectorAll('button[data-es]'), function (b) { b.onclick = function () { act(b.dataset.es); }; });
+    var ab = pn.querySelector('input[data-es="auto"]');
+    if (ab) ab.onchange = function () { gw('POST', '/esign/me', { auto: ab.checked }).then(function () { if (ES.me) ES.me.auto = ab.checked; toastNE(ab.checked ? 'سيُوقَّع تلقائياً على كتبك' : 'أُوقف التوقيع التلقائي'); }); };
+  }
+  setInterval(function () { if (letterId() && signedIn()) esPanel(); }, 9000);
+
+  var renderPrev2 = render;
+  render = function () {
+    renderPrev2();
+    try { hookLetterSign(); } catch (e) {}
+    if (signedIn() && NE.getToken) { try { ccPicker(); } catch (e) {} try { esPanel(); } catch (e) {} }
   };
   render();
 })();
