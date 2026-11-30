@@ -739,6 +739,121 @@ module.exports = function office(ctx) {
     return sendStored(req, res, f.path);
   });
 
+
+  /* ---------------- الكتب الرسمية: التوقيع والختم الإلكتروني، ونسخ الكتاب إلى الأقسام (طلب 2026-11-30) ----------------
+     - لكل موظف توقيع إلكتروني (صورة يرسمها أو يرفعها مرة واحدة)، ويوقّع به الكتاب؛ يُحفظ مع التوقيع رمز تحقق ونسخة من الصورة.
+     - ختم الشركة: صورة يرفعها مدير النظام/الإدارة العليا/مدير الشؤون الإدارية، وإلا يُرسم ختم افتراضي في الطباعة.
+     - «نسخة منه إلى»: تُختار الأقسام من الهيكل، وعند صدور الكتاب تصل نسخة إلى كل قسم مذكور (إشعار + «الكتب الواردة للقسم»). */
+  if (!db().esign || typeof db().esign !== 'object') db().esign = {};
+  ['sigs', 'letters'].forEach(k => { if (!db().esign[k] || typeof db().esign[k] !== 'object') db().esign[k] = {}; });
+  if (!Array.isArray(db().letterCopies)) db().letterCopies = [];
+  const ES = () => db().esign;
+  const nodeCrypto = require('crypto');
+  const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  const okImg = v => typeof v === 'string' && v.length <= 300000 && IMG_RE.test(v);
+  function canStampAdmin(e) { return !!e && (isTop(e) || isSysAdmin(e) || (isMgr(e) && deptOf(e) === 'adm')); }
+  const normName = v => String(v || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(م|د|أ|ا|السيد|المهندس|الدكتور)\.?\s+/, '').replace(/\s+/g, ' ').trim();
+  function letterView(id) {
+    const L = ES().letters[id] || { signs: [] };
+    return { signs: (L.signs || []).map(x => Object.assign({}, x)), stamp: (ES().stamp || {}).img || null,
+      copies: db().letterCopies.filter(c => c.letterId === id).map(c => ({ unitName: c.unitName, sentAt: c.sentAt, recipients: c.recipients || 0, byName: c.byName })) };
+  }
+  route('GET', '/api/mobile/office/esign/me', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const g = ES().sigs[e.id] || {};
+    send(res, 200, { sig: g.img || null, sigAt: g.at || '', auto: g.auto !== false, stamp: (ES().stamp || {}).img || null, stampAt: (ES().stamp || {}).at || '', canStamp: canStampAdmin(e), name: e.name, title: e.jobTitle || '' });
+  });
+  route('POST', '/api/mobile/office/esign/me', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    let b; try { b = await readJson(req); } catch (_) { return send(res, 413, { error: 'too_large', message: 'الصورة كبيرة جداً' }); }
+    const g = ES().sigs[e.id] = ES().sigs[e.id] || {};
+    if ('img' in b) {
+      if (b.img === null) { delete g.img; g.at = nowIso(); }
+      else if (!okImg(b.img)) return send(res, 400, { error: 'img', message: 'صورة التوقيع غير صالحة أو كبيرة جداً' });
+      else { g.img = b.img; g.at = nowIso(); }
+    }
+    if ('auto' in b) g.auto = b.auto !== false;
+    g.name = e.name; save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/esign/stamp', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canStampAdmin(e)) return send(res, 403, { error: 'forbidden', message: 'ختم الشركة يغيّره مدير النظام أو الإدارة العليا أو مدير الشؤون الإدارية' });
+    let b; try { b = await readJson(req); } catch (_) { return send(res, 413, { error: 'too_large', message: 'الصورة كبيرة جداً' }); }
+    if (b.img === null) ES().stamp = null;
+    else if (!okImg(b.img)) return send(res, 400, { error: 'img', message: 'صورة الختم غير صالحة أو كبيرة جداً' });
+    else ES().stamp = { img: b.img, at: nowIso(), by: e.name };
+    save(); send(res, 200, { ok: true });
+  });
+  route('GET', '/api/mobile/office/esign/letters/:id', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const LL = ES().letters[prm.id] || {};
+    send(res, 200, Object.assign(letterView(prm.id), { mine: !!(LL.signs || []).find(x => x.empId === e.id), optedOut: !!(LL.optOut || {})[e.id] }));
+  });
+  route('POST', '/api/mobile/office/esign/letters/:id/sign', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const g = ES().sigs[e.id] || {};
+    if (!g.img) return send(res, 400, { error: 'nosig', message: 'احفظ توقيعك الإلكتروني أولاً' });
+    const b = await readJson(req), id = clip(prm.id, 80);
+    const L = ES().letters[id] = ES().letters[id] || { signs: [] };
+    const at = nowIso(), number = clip(b.number, 60), subject = clip(b.subject, 300), date = clip(b.date, 20);
+    const code = nodeCrypto.createHash('sha256').update([id, number, subject, date, e.id, at].join('|')).digest('hex').slice(0, 10).toUpperCase();
+    L.signs = (L.signs || []).filter(x => x.empId !== e.id).concat([{ empId: e.id, name: e.name, title: clip(b.title, 120) || e.jobTitle || '', at, img: g.img, code, number, subject, auto: !!b.auto }]);
+    if (L.optOut) delete L.optOut[e.id];
+    L.updatedAt = at; save();
+    send(res, 200, Object.assign(letterView(id), { mine: true }));
+  });
+  route('POST', '/api/mobile/office/esign/letters/:id/unsign', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const L = ES().letters[prm.id] = ES().letters[prm.id] || { signs: [] };
+    L.signs = (L.signs || []).filter(x => x.empId !== e.id); (L.optOut = L.optOut || {})[e.id] = true; save();
+    send(res, 200, Object.assign(letterView(prm.id), { mine: false, optedOut: true }));
+  });
+  // التحقق العام من توقيع (برمزه)
+  route('GET', '/api/mobile/office/esign/verify', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const c = String(url.searchParams.get('code') || '').trim().toUpperCase(); let hit = null;
+    Object.entries(ES().letters).forEach(([id, L]) => (L.signs || []).forEach(x => { if (x.code === c) hit = { letterId: id, name: x.name, title: x.title, at: x.at, number: x.number, subject: x.subject }; }));
+    send(res, hit ? 200 : 404, hit || { error: 'not_found', message: 'رمز التوقيع غير موجود' });
+  });
+  // توزيع نسخ الكتاب المعتمد على الأقسام المذكورة في «نسخة منه إلى»
+  route('POST', '/api/mobile/office/esign/letters/:id/distribute', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req), L = b.letter || {};
+    if (L.status !== 'issued' || !L.number) return send(res, 400, { error: 'not_issued', message: 'تُرسل النسخ بعد اعتماد الكتاب وصدور رقمه' });
+    const snap = { id: clip(prm.id, 80), number: clip(L.number, 60), date: clip(L.date, 20), subject: clip(L.subject, 400), body: clip(L.body, 20000), type: clip(L.type, 80),
+      direction: clip(L.direction, 12), toParty: clip(L.toParty, 600), fromParty: clip(L.fromParty, 600), cc: clip(L.cc, 3000), signName: clip(L.signName, 160), signTitle: clip(L.signTitle, 160),
+      refNumber: clip(L.refNumber, 60), refDate: clip(L.refDate, 20), verifyCode: clip(L.verifyCode, 40), status: 'issued', deptCode: clip(L.deptCode, 10) };
+    const sent = [], already = [];
+    (Array.isArray(b.units) ? b.units : []).slice(0, 40).forEach(u => {
+      const name = clip(u && u.name, 160).trim(); if (!name) return;
+      const codes = (Array.isArray(u.codes) ? u.codes : []).map(c => clip(c, 40).toUpperCase()).filter(Boolean).slice(0, 80);
+      const names = [name].concat(Array.isArray(u.names) ? u.names : []).map(x => clip(x, 160).trim()).filter(Boolean).slice(0, 80);
+      if (db().letterCopies.some(c => c.letterId === snap.id && c.unitName === name)) { already.push(name); return; }
+      const rec = staff().filter(x => x.id !== e.id && ((x.deptCodes || []).some(c => codes.includes(String(c).toUpperCase())) || names.includes(String(x.department || '').trim())));
+      db().letterCopies.push({ id: uid('LC'), letterId: snap.id, number: snap.number, date: snap.date, subject: snap.subject, unitName: name, codes, names, recipients: rec.length,
+        deptName: clip(b.deptName, 160), by: e.id, byName: e.name, sentAt: nowIso(), snapshot: snap, reads: {} });
+      notify(rec, 'نسخة كتاب رسمي إلى ' + name, snap.number + ' — ' + snap.subject, e);
+      sent.push(name);
+    });
+    if (db().letterCopies.length > 5000) db().letterCopies = db().letterCopies.slice(-5000);
+    save(); send(res, 200, { ok: true, sent, already });
+  });
+  function canSeeCopy(e, c) {
+    if (isTop(e) || c.by === e.id) return true;
+    const mine = (e.deptCodes || []).map(x => String(x).toUpperCase());
+    return (c.codes || []).some(x => mine.includes(x)) || (c.names || [c.unitName]).includes(String(e.department || '').trim());
+  }
+  route('GET', '/api/mobile/office/esign/inbox', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const list = db().letterCopies.filter(c => canSeeCopy(e, c)).slice().sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt))).slice(0, 300);
+    send(res, 200, { items: list.map(c => Object.assign({}, c, { read: !!(c.reads || {})[e.id], signs: letterView(c.letterId).signs.map(x => ({ name: x.name, title: x.title, at: x.at, code: x.code })) })), unread: list.filter(c => !(c.reads || {})[e.id]).length });
+  });
+  route('POST', '/api/mobile/office/esign/inbox/:id/read', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const c = db().letterCopies.find(x => x.id === prm.id); if (!c || !canSeeCopy(e, c)) return send(res, 404, { error: 'not_found' });
+    (c.reads = c.reads || {})[e.id] = nowIso(); save(); send(res, 200, { ok: true });
+  });
+
   /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */
   function docOf(k) { const d = db().deptDocs[k] = db().deptDocs[k] || {}; d.files = d.files || []; return d; }
   function canReadDocs(e, k) { return isTop(e) || deptOf(e) === k; }
