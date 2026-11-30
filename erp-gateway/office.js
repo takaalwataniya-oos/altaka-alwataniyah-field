@@ -67,7 +67,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales') };
+    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales'), mkt: !!e && (isTop(e) || deptOf(e) === 'sales') };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -373,7 +373,7 @@ module.exports = function office(ctx) {
     return staff().filter(x => x.id !== r.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && deptOf(x) === r.dept && r.dept)));
   }
   function canReview(e, r) { return e.id !== r.employeeId && reviewers(r).some(x => x.id === e.id); }
-  function repView(r, e) { return Object.assign({}, r, { canEdit: r.employeeId === e.id && r.status !== 'approved', canReview: canReview(e, r), deptName: DEPT_NAME[r.dept] || r.unit || '' }); }
+  function repView(r, e) { return Object.assign({}, r, { canEdit: r.employeeId === e.id && r.status !== 'approved' && !r.auto, canReview: canReview(e, r) && r.status !== 'approved', deptName: DEPT_NAME[r.dept] || r.unit || '' }); }
   route('GET', '/api/mobile/office/reports', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const scope = url.searchParams.get('scope') || 'mine';
@@ -387,10 +387,11 @@ module.exports = function office(ctx) {
   route('POST', '/api/mobile/office/reports', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const b = await readJson(req);
-    if (!KINDS[b.kind]) return send(res, 400, { error: 'kind' });
+    if (b.kind && b.kind !== 'daily') return send(res, 400, { error: 'kind', message: 'التقارير الأسبوعية والشهرية تُجمع تلقائياً من التقارير اليومية — لا تُكتب يدوياً' });
+    b.kind = 'daily';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return send(res, 400, { error: 'date', message: 'اختر تاريخ التقرير' });
     let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
-    if (r && (r.employeeId !== e.id || r.status === 'approved')) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد' });
+    if (r && (r.employeeId !== e.id || r.status === 'approved' || r.auto || r.kind !== 'daily')) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400) })).filter(t => t.task.trim());
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
@@ -413,6 +414,7 @@ module.exports = function office(ctx) {
     const b = await readJson(req), dec = b.decision === 'approve' ? 'approved' : b.decision === 'return' ? 'returned' : '';
     if (!dec) return send(res, 400, { error: 'decision' });
     const note = clip(b.note, 1000).trim();
+    if (dec === 'returned' && r.auto) return send(res, 400, { error: 'auto', message: 'التقرير المجمّع تلقائياً لا يُعاد — أعد التقرير اليومي المعني وسيُحدَّث التجميع تلقائياً' });
     if (dec === 'returned' && !note) return send(res, 400, { error: 'note', message: 'اكتب سبب الإعادة' });
     r.status = dec; r.review = { by: e.id, byName: e.name, at: nowIso(), note };
     const emp = db().employees.find(x => x.id === r.employeeId);
@@ -428,7 +430,7 @@ module.exports = function office(ctx) {
   }
   route('POST', '/api/mobile/office/reports/:id/files', async (req, res, url, prm) => {
     const { e, r } = getR(req, res, url, prm.id); if (!r) return;
-    if (r.employeeId !== e.id || r.status === 'approved') return send(res, 403, { error: 'forbidden' });
+    if (r.employeeId !== e.id || r.status === 'approved' || r.auto) return send(res, 403, { error: 'forbidden' });
     let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
     const mp = parseMultipart(body, req.headers['content-type']);
     mp.files.slice(0, 20).forEach(f => { const s = storeFile(f, 'work-reports'); r.files.push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, at: nowIso() }); });
@@ -441,9 +443,94 @@ module.exports = function office(ctx) {
   });
   route('POST', '/api/mobile/office/reports/:id/delete', (req, res, url, prm) => {
     const { e, r } = getR(req, res, url, prm.id); if (!r) return;
-    if (r.employeeId !== e.id || r.status === 'approved') return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد' });
+    if (r.employeeId !== e.id || r.status === 'approved' || r.auto) return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد أو مجمّع تلقائياً' });
     db().workReports = db().workReports.filter(x => x.id !== r.id); save(); send(res, 200, { ok: true });
   });
+
+
+  /* ---------- التجميع التلقائي: الأسبوعي كل خميس 4 مساءً، والشهري آخر يوم في الشهر 4 مساءً (بتوقيت بغداد) ---------- */
+  const TZ = 3 * 3600e3, AUTO_HOUR = 16;
+  const ymd = d => d.toISOString().slice(0, 10);                      // d بتوقيت بغداد ممثّلاً بـ UTC
+  const addD = (s, n) => ymd(new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5));
+  const DAYN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const dmyS = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+  function periodsDue(nowMs) {
+    const b = new Date(nowMs + TZ), today = ymd(b), afterCut = b.getUTCHours() >= AUTO_HOUR;
+    const out = [];
+    // آخر 5 أسابيع: من الجمعة إلى الخميس
+    let thu = addD(today, -((b.getUTCDay() - 4 + 7) % 7));
+    if (thu === today && !afterCut) thu = addD(thu, -7);
+    for (let i = 0; i < 5; i++) { const t = addD(thu, -7 * i); out.push({ kind: 'weekly', from: addD(t, -6), to: t }); }
+    // آخر شهرين مكتملين (آخر يوم في الشهر الساعة 4 مساءً)
+    let y = b.getUTCFullYear(), m = b.getUTCMonth();
+    const lastOf = (yy, mm) => ymd(new Date(Date.UTC(yy, mm + 1, 0)));
+    let end = lastOf(y, m);
+    if (!(end === today && afterCut)) { m -= 1; if (m < 0) { m = 11; y -= 1; } end = lastOf(y, m); }
+    for (let i = 0; i < 2; i++) { out.push({ kind: 'monthly', from: end.slice(0, 8) + '01', to: end }); m -= 1; if (m < 0) { m = 11; y -= 1; } end = lastOf(y, m); }
+    return out;
+  }
+  function statsOf(tasks) {
+    const c = s => tasks.filter(t => t.status === s).length;
+    const ps = tasks.map(t => parseFloat(t.pct)).filter(x => !isNaN(x));
+    return { total: tasks.length, done: c('منجزة'), prog: c('قيد التنفيذ'), post: c('مؤجلة'), avg: ps.length ? Math.round(ps.reduce((a, x) => a + x, 0) / ps.length) : '' };
+  }
+  function buildAuto(per, empId, dailies, weeklies) {
+    dailies = dailies.slice().sort((a, b) => a.date.localeCompare(b.date));
+    const last = dailies[dailies.length - 1] || {};
+    const emp = db().employees.find(x => x.id === empId) || {};
+    const tasks = [];
+    dailies.forEach(r => (r.tasks || []).forEach(t => tasks.push({ task: t.task, status: t.status, pct: t.pct, notes: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (t.notes ? ' · ' + t.notes : '') })));
+    const st = statsOf(tasks);
+    const have = new Set(dailies.map(r => r.date)), missing = [];
+    for (let d = per.from; d <= per.to; d = addD(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() !== 5 && !have.has(d)) missing.push(d);
+    const metrics = [
+      { name: 'عدد التقارير اليومية', value: String(dailies.length) },
+      per.kind === 'monthly' ? { name: 'عدد التقارير الأسبوعية', value: String(weeklies.length) } : null,
+      { name: 'إجمالي المهام', value: String(st.total) },
+      { name: 'المهام المنجزة', value: String(st.done) },
+      { name: 'قيد التنفيذ', value: String(st.prog) },
+      { name: 'المؤجلة', value: String(st.post) },
+      st.avg !== '' ? { name: 'متوسط نسبة الإنجاز', value: st.avg + '%' } : null,
+      { name: 'أيام عمل بلا تقرير يومي', value: String(missing.length) }
+    ].filter(Boolean);
+    const summary = 'تجميع تلقائي لـ ' + dailies.length + ' تقرير يومي' + (per.kind === 'monthly' ? ' و' + weeklies.length + ' تقرير أسبوعي' : '') + ' للفترة من ' + dmyS(per.from) + ' إلى ' + dmyS(per.to) + '.' +
+      (missing.length ? '\nأيام عمل بلا تقرير يومي: ' + missing.map(dmyS).join('، ') : '') +
+      (per.kind === 'monthly' && weeklies.length ? '\nالتقارير الأسبوعية: ' + weeklies.map(w => dmyS(w.date) + ' – ' + dmyS(w.dateTo)).join('، ') : '');
+    const obstacles = dailies.filter(r => String(r.obstacles || '').trim()).map(r => dmyS(r.date) + ': ' + String(r.obstacles).trim()).join('\n');
+    const files = []; dailies.forEach(r => (r.files || []).forEach(f => files.push(Object.assign({}, f, { name: dmyS(r.date) + ' — ' + f.name }))));
+    return {
+      kind: per.kind, date: per.from, dateTo: per.to, day: '', auto: true,
+      employeeId: empId, employeeName: emp.name || last.employeeName || '', dept: last.dept || deptOf(emp), unit: emp.department || last.unit || '', jobTitle: emp.jobTitle || last.jobTitle || '',
+      tasks: tasks.slice(0, 400), metrics, summary, obstacles: clip(obstacles, 6000), plan: (last.plan || []).slice(),
+      files: files.slice(0, 200), sources: dailies.map(r => ({ id: r.id, kind: 'daily', date: r.date, status: r.status })).concat(weeklies.map(w => ({ id: w.id, kind: 'weekly', date: w.date, dateTo: w.dateTo, status: w.status })))
+    };
+  }
+  const sig = r => (r.sources || []).map(x => x.id + ':' + (x.status || '')).join(',') + '|' + (r.tasks || []).length;
+  function autoCompile(nowMs) {
+    let changed = 0;
+    const all = db().workReports;
+    periodsDue(nowMs || Date.now()).forEach(per => {
+      const dailies = all.filter(r => r.kind === 'daily' && r.date >= per.from && r.date <= per.to);
+      const emps = [...new Set(dailies.map(r => r.employeeId))];
+      emps.forEach(id => {
+        const ds = dailies.filter(r => r.employeeId === id);
+        const ws = per.kind === 'monthly' ? all.filter(r => r.kind === 'weekly' && r.auto && r.employeeId === id && r.dateTo >= per.from && r.dateTo <= per.to).sort((a, b) => a.date.localeCompare(b.date)) : [];
+        const built = buildAuto(per, id, ds, ws);
+        const ex = all.find(r => r.auto && r.kind === per.kind && r.employeeId === id && r.date === per.from && r.dateTo === per.to);
+        if (!ex) {
+          const r = Object.assign({ id: uid('RP'), createdAt: nowIso(), at: nowIso(), status: 'submitted', review: null }, built);
+          all.push(r); changed++;
+          notify(reviewers(r), KINDS[r.kind] + ' (تجميع تلقائي) — ' + r.employeeName, dmyS(r.date) + ' – ' + dmyS(r.dateTo) + ' · ' + ds.length + ' تقارير يومية', { name: 'التجميع التلقائي للتقارير' });
+        } else if (ex.status !== 'approved' && sig(ex) !== sig(built)) {
+          Object.assign(ex, built, { id: ex.id, updatedAt: nowIso() }); changed++;
+        }
+      });
+    });
+    if (changed) save();
+    return changed;
+  }
+  setTimeout(() => { try { autoCompile(); } catch (err) { console.error('[office] autoCompile', err); } }, 15000);
+  setInterval(() => { try { autoCompile(); } catch (err) { console.error('[office] autoCompile', err); } }, 5 * 60e3);
 
   /* ---------------- تحليل SWOT (لموظفي المبيعات والتسويق) ---------------- */
   if (!Array.isArray(db().swot)) db().swot = [];
@@ -554,10 +641,108 @@ module.exports = function office(ctx) {
     return sendStored(req, res, f.path);
   });
 
+
+  /* ---------------- تقرير التسويق الشهري (لقسم المبيعات والتسويق) ---------------- */
+  if (!Array.isArray(db().marketing)) db().marketing = [];
+  function canMkt(e) { return !!e && (isTop(e) || deptOf(e) === 'sales'); }
+  function mktReviewers(x) {
+    const emp = db().employees.find(y => y.id === x.employeeId);
+    const mgrRep = emp && isMgr(emp) && !isTop(emp);
+    return staff().filter(y => y.id !== x.employeeId && (isTop(y) || (!mgrRep && isMgr(y) && deptOf(y) === 'sales')));
+  }
+  function canReviewMkt(e, x) { return e.id !== x.employeeId && x.status === 'submitted' && mktReviewers(x).some(y => y.id === e.id); }
+  function canSeeMkt(e, x) { return x.employeeId === e.id || isTop(e) || (deptOf(e) === 'sales' && (x.status === 'approved' || isMgr(e))); }
+  function mktView(x, e) { return Object.assign({}, x, { canEdit: x.employeeId === e.id && x.status !== 'approved', canReview: canReviewMkt(e, x) }); }
+  const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[,،\s]/g, '')); return isNaN(n) ? '' : n; };
+  function mktProjectStats(month) {
+    const inM = s => String(s || '').slice(0, 7) === month;
+    const ps = db().projects || [];
+    const byType = {};
+    ps.filter(p => inM(p.createdAt)).forEach(p => { byType[p.type || 'غير محدد'] = (byType[p.type || 'غير محدد'] || 0) + 1; });
+    let approved = 0, rejected = 0, done = 0;
+    ps.forEach(p => (p.log || []).forEach(l => { if (!inM(l.at)) return; if (l.from === 'approval' && l.to === 'execution') approved++; if (l.from === 'approval' && l.to === 'cancelled') rejected++; if (l.to === 'done') done++; }));
+    return { newProjects: ps.filter(p => inM(p.createdAt)).length, byType, approved, rejected, done };
+  }
+  route('GET', '/api/mobile/office/marketing', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canMkt(e)) return send(res, 403, { error: 'forbidden', message: 'تقرير التسويق الشهري لقسم المبيعات والتسويق' });
+    const scope = url.searchParams.get('scope') || 'all';
+    let list = db().marketing.filter(x => canSeeMkt(e, x));
+    if (scope === 'mine') list = list.filter(x => x.employeeId === e.id);
+    if (scope === 'review') list = list.filter(x => canReviewMkt(e, x));
+    list = list.slice().sort((a, b) => String(b.month).localeCompare(String(a.month)) || String(b.at).localeCompare(String(a.at))).slice(0, 300);
+    send(res, 200, { items: list.map(x => mktView(x, e)), pending: db().marketing.filter(x => canReviewMkt(e, x)).length });
+  });
+  route('GET', '/api/mobile/office/marketing/stats', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canMkt(e)) return send(res, 403, { error: 'forbidden' });
+    const m = String(url.searchParams.get('month') || ''); if (!/^\d{4}-\d{2}$/.test(m)) return send(res, 400, { error: 'month' });
+    send(res, 200, mktProjectStats(m));
+  });
+  route('POST', '/api/mobile/office/marketing', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canMkt(e)) return send(res, 403, { error: 'forbidden', message: 'تقرير التسويق الشهري لقسم المبيعات والتسويق' });
+    const b = await readJson(req);
+    if (!/^\d{4}-\d{2}$/.test(String(b.month || ''))) return send(res, 400, { error: 'month', message: 'اختر شهر التقرير' });
+    let x = b.id ? db().marketing.find(y => y.id === b.id) : null;
+    if (b.id && !x) return send(res, 404, { error: 'not_found' });
+    if (x && (x.employeeId !== e.id || x.status === 'approved')) return send(res, 403, { error: 'forbidden', message: 'لا يُعدَّل تقرير معتمد' });
+    const rows = (a, keys, n) => (Array.isArray(a) ? a : []).slice(0, n || 30).map(r => Object.fromEntries(keys.map(k => [k, clip((r || {})[k], 300).trim()]))).filter(r => r[keys[0]]);
+    const f = b.funnel || {};
+    const d = {
+      month: b.month,
+      campaigns: rows(b.campaigns, ['name', 'channel', 'period', 'budget', 'spent', 'leads', 'result'], 30),
+      social: rows(b.social, ['platform', 'followers', 'newFollowers', 'posts', 'reach', 'engagement', 'messages'], 15),
+      funnel: Object.fromEntries(['leads', 'calls', 'visits', 'quotes', 'deals', 'salesValue', 'newCustomers'].map(k => [k, clip(f[k], 40).trim()])),
+      events: lines(b.events, 20), achievements: clip(b.achievements, 4000), competitors: clip(b.competitors, 3000),
+      challenges: clip(b.challenges, 3000), nextPlan: lines(b.nextPlan, 20), nextBudget: clip(b.nextBudget, 200), notes: clip(b.notes, 2000)
+    };
+    if (!x) { x = Object.assign({ id: uid('MK'), employeeId: e.id, employeeName: e.name, unit: e.department || '', files: [], createdAt: nowIso() }, d); db().marketing.push(x); }
+    else Object.assign(x, d);
+    const spent = x.campaigns.reduce((a, c) => a + (Number(num(c.spent)) || 0), 0);
+    x.totals = { campaigns: x.campaigns.length, spent, leads: x.campaigns.reduce((a, c) => a + (Number(num(c.leads)) || 0), 0) };
+    x.status = 'submitted'; x.review = null; x.at = nowIso();
+    notify(mktReviewers(x), 'تقرير التسويق الشهري ' + x.month + ' — ' + e.name, x.campaigns.length + ' حملات', e);
+    save(); send(res, 200, { ok: true, item: mktView(x, e) });
+  });
+  route('POST', '/api/mobile/office/marketing/:id/review', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const x = db().marketing.find(y => y.id === prm.id); if (!x) return send(res, 404, { error: 'not_found' });
+    if (!canReviewMkt(e, x)) return send(res, 403, { error: 'forbidden', message: 'يعتمد التقريرَ مديرُ المبيعات والتسويق' });
+    const b = await readJson(req), dec = b.decision === 'approve' ? 'approved' : b.decision === 'return' ? 'returned' : '';
+    if (!dec) return send(res, 400, { error: 'decision' });
+    const note = clip(b.note, 1000).trim();
+    if (dec === 'returned' && !note) return send(res, 400, { error: 'note', message: 'اكتب سبب الإعادة' });
+    x.status = dec; x.review = { by: e.id, byName: e.name, at: nowIso(), note };
+    notify([db().employees.find(y => y.id === x.employeeId)], (dec === 'approved' ? 'اعتُمد' : 'أُعيد') + ' تقرير التسويق الشهري ' + x.month, note, e);
+    save(); send(res, 200, { ok: true, item: mktView(x, e) });
+  });
+  route('POST', '/api/mobile/office/marketing/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const x = db().marketing.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
+    if (x.employeeId !== e.id || x.status === 'approved') return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد' });
+    db().marketing = db().marketing.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/marketing/:id/files', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const x = db().marketing.find(y => y.id === prm.id); if (!x) return send(res, 404, { error: 'not_found' });
+    if (x.employeeId !== e.id || x.status === 'approved') return send(res, 403, { error: 'forbidden' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    mp.files.slice(0, 20).forEach(f => { const s = storeFile(f, 'marketing'); x.files.push({ id: uid('F'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, at: nowIso() }); });
+    save(); send(res, 200, { ok: true, item: mktView(x, e) });
+  });
+  route('GET', '/api/mobile/office/marketing/:id/files/:fid', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const x = db().marketing.find(y => y.id === prm.id); if (!x || !canSeeMkt(e, x)) return send(res, 404, { error: 'not_found' });
+    const f = (x.files || []).find(y => y.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+
   /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */
   function docOf(k) { const d = db().deptDocs[k] = db().deptDocs[k] || {}; d.files = d.files || []; return d; }
   function canReadDocs(e, k) { return isTop(e) || deptOf(e) === k; }
-  function canEditDocs(e, k) { return isTop(e) || (isMgr(e) && deptOf(e) === k); }
+  function canEditDocs(e, k) { return isTop(e) || deptOf(e) === k; }  // أي موظف في الإدارة (طلب 2026-11-30)، مع حفظ النسخ السابقة واسم المعدِّل
   route('GET', '/api/mobile/office/docs', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     send(res, 200, { depts: DEPTS.filter(d => canReadDocs(e, d.k)).map(d => { const x = db().deptDocs[d.k] || {}; return { k: d.k, t: d.t, protocolAt: (x.protocol || {}).at || '', planAt: (x.plan || {}).at || '', files: (x.files || []).length, canEdit: canEditDocs(e, d.k) }; }) });
@@ -572,7 +757,7 @@ module.exports = function office(ctx) {
   route('POST', '/api/mobile/office/docs/:dept', async (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
     const k = prm.dept; if (!DEPT_NAME[k] || k === 'top') return send(res, 404, { error: 'not_found' });
-    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل من صلاحية مدير الإدارة' });
+    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل لمنتسبي الإدارة فقط' });
     const b = await readJson(req); if (!['protocol', 'plan'].includes(b.kind)) return send(res, 400, { error: 'kind' });
     const d = docOf(k);
     if (d[b.kind] && d[b.kind].text) { d.history = (d.history || []).concat([{ kind: b.kind, text: d[b.kind].text, by: d[b.kind].byName, at: d[b.kind].at }]).slice(-30); }
@@ -582,7 +767,7 @@ module.exports = function office(ctx) {
   route('POST', '/api/mobile/office/docs/:dept/files', async (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
     const k = prm.dept; if (!DEPT_NAME[k] || k === 'top') return send(res, 404, { error: 'not_found' });
-    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل من صلاحية مدير الإدارة' });
+    if (!canEditDocs(e, k)) return send(res, 403, { error: 'forbidden', message: 'التعديل لمنتسبي الإدارة فقط' });
     let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
     const mp = parseMultipart(body, req.headers['content-type']);
     const d = docOf(k);
@@ -715,5 +900,5 @@ module.exports = function office(ctx) {
     }
   } catch (err) { console.error('office import:', err.message); }
 
-  return { deptOf, isTop, isMgr, orgOf, canSheets, DEPT_NAME };
+  return { deptOf, isTop, isMgr, orgOf, canSheets, DEPT_NAME, autoCompile, periodsDue };
 };
