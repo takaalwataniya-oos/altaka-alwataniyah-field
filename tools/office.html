@@ -241,6 +241,7 @@ function tabs(cur){
   if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
   if(S.me.sheets)t.push(['sheets','الجداول']);
   t.splice(3,0,['minutes','محاضر الاجتماعات']);
+  t.splice(4,0,['inbox','الكتب الواردة للقسم']);
   if(S.me.mkt)t.push(['marketing','التسويق الشهري']);
   if(S.me.swot)t.push(['swot','تحليل SWOT']);
   return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
@@ -716,6 +717,26 @@ async function viewMkt(id){
   $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/marketing/'+x.id+'/review',{json:{decision:b.dataset.v,note:$('#kvN').value}});toast(b.dataset.v==='approve'?'اعتُمد التقرير':'أُعيد التقرير');location.hash='#marketing/review'}catch(e){toast(e.message,true)}}});
 }
 
+/* ---------- الكتب الواردة للقسم (نسخ الكتب الرسمية من «نسخة منه إلى») ---------- */
+function letterBodyHtml(L,signs){
+  return '<div style="line-height:1.9;font-size:15px"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div style="white-space:pre-line"><b>'+esc(L.toParty||'')+'</b></div><div class="ne-small"><div>العدد: <b><bdi>'+esc(L.number)+'</bdi></b></div><div>التاريخ: <b>'+dmy(L.date)+'</b></div></div></div>'+
+   '<h3 style="text-align:center;margin:14px 0">م / '+esc(L.subject)+'</h3><div style="white-space:pre-wrap">'+esc(L.body||'')+'</div>'+
+   '<div style="margin-top:18px;text-align:left"><b>'+esc(L.signName||'')+'</b><div class="ne-small muted">'+esc(L.signTitle||'')+'</div></div>'+
+   ((signs||[]).length?'<div class="ne-note mt">✍ موقّع إلكترونياً من: '+signs.map(function(x){return esc(x.name)+' ('+when(x.at)+' · رمز <bdi>'+esc(x.code)+'</bdi>)'}).join('، ')+'</div>':'')+
+   (L.cc?'<div class="mt ne-small"><b>نسخة منه إلى:</b><br>'+esc(L.cc).replace(/\n/g,'<br>')+'</div>':'')+'</div>';
+}
+async function viewInbox(){
+  var j=await api('/esign/inbox'),L=j.items;
+  render(head('doc','الكتب الواردة للقسم','نسخ الكتب الرسمية المعتمدة التي ذُكر فيها قسمك في «نسخة منه إلى»'+(j.unread?' — '+j.unread+' غير مقروء':''))+tabs('inbox')+
+   '<div class="ne-card">'+(L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>العدد</th><th>التاريخ</th><th>الموضوع</th><th class="hide-sm">من</th><th class="hide-sm">إلى القسم</th><th>الحالة</th></tr></thead><tbody>'+L.map(function(c){return '<tr class="clk" data-c="'+c.id+'"'+(c.read?'':' style="font-weight:700"')+'><td><bdi>'+esc(c.number)+'</bdi></td><td>'+dmy(c.date)+'</td><td>'+esc(c.subject)+'</td><td class="hide-sm">'+esc(c.deptName||c.byName)+'</td><td class="hide-sm">'+esc(c.unitName)+'</td><td>'+(c.read?'<span class="ne-chip green">مقروء</span>':'<span class="ne-chip amber">جديد</span>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا كتب واردة</b>تصل هنا نسخة كل كتاب رسمي معتمد يُذكر فيه قسمك في «نسخة منه إلى»</div>')+'</div>');
+  $$('[data-c]').forEach(function(r){r.onclick=async function(){var c=L.filter(function(x){return x.id===r.dataset.c})[0];
+    var bg=dialog('كتاب '+c.number+' — نسخة إلى '+c.unitName,letterBodyHtml(c.snapshot,c.signs),'<button class="ne-btn sm acc" data-pr>🖨 طباعة على ورق الشركة</button>'+(PW?'<button class="ne-btn sm" data-op>فتح في المراسلات</button>':''));
+    $('[data-pr]',bg).onclick=function(){try{if(PW&&PW.nePrintLetter)PW.nePrintLetter(c.snapshot,{dept:c.deptName||''});else printHtml('كتاب '+c.number,letterBodyHtml(c.snapshot,c.signs),{footNo:c.number,footLabel:'العدد'})}catch(e){toast(e.message,true)}};
+    if($('[data-op]',bg))$('[data-op]',bg).onclick=function(){try{PW.__neFieldClose&&PW.__neFieldClose();PW.location.hash='#/correspondence/letter/'+c.letterId}catch(e){}};
+    if(!c.read){try{await api('/esign/inbox/'+c.id+'/read',{method:'POST'});c.read=true;r.style.fontWeight='';r.lastElementChild.innerHTML='<span class="ne-chip green">مقروء</span>'}catch(e){}}
+  }});
+}
+
 /* ---------- التوجيه ---------- */
 async function route(){
   var h=(location.hash||'#projects').slice(1).split('/');
@@ -729,6 +750,7 @@ async function route(){
     else if(h[0]==='serials')await viewSerials();
     else if(h[0]==='sheets')await viewSheets();
     else if(h[0]==='swot')await (h[1]?viewSwot(h[1]):viewSwots());
+    else if(h[0]==='inbox')await viewInbox();
     else if(h[0]==='marketing')await (h[1]&&h[1]!=='mine'&&h[1]!=='review'?viewMkt(h[1]):viewMkts(h[1]||'all'));
     else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
     else if(h[0]==='minute')await viewMinute(h[1]);
