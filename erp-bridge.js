@@ -665,7 +665,7 @@
      - كاتب الكتاب يوقّعه تلقائياً (يمكن إيقافه)، والختم يظهر على الكتاب المعتمد الموقّع.
      - في نموذج الكتاب: زر «اختيار الأقسام» بجانب «نسخة منه إلى»، وبعد اعتماد الكتاب تُرسل نسخة إلى كل قسم مذكور.
      البيانات في البوابة: /api/mobile/office/esign/… */
-  var ES = { me: null, tree: null, letter: null, view: null, id: null, lastPoll: 0, busy: false };
+  var ES = { archTried: {}, me: null, tree: null, letter: null, view: null, id: null, lastPoll: 0, busy: false };
   function gwTok() { return NE.field && NE.field.token; }
   function gw(method, path, body) {
     return fieldLogin().then(function () {
@@ -804,16 +804,26 @@
   }
 
   // نموذج الكتاب: زر «اختيار الأقسام» بجانب «نسخة منه إلى»
+  // حقل «نسخة منه إلى» نفسه: أقرب غلاف لا يضم إلا هذا الحقل ويحمل عنوانه (لا حقل «النص» المجاور)
+  function ccField() {
+    return [].slice.call(document.querySelectorAll('#root main textarea')).filter(function (t) {
+      for (var p = t.parentElement; p && p !== document.body && p.querySelectorAll('input,select,textarea').length === 1; p = p.parentElement) {
+        var txt = [].map.call(p.querySelectorAll('label,span,div,p,b'), function (x) { return x.children.length ? '' : x.textContent; }).join(' ');
+        if (/نسخة منه إلى/.test(txt)) return true;
+      }
+      return false;
+    })[0] || null;
+  }
   function ccPicker() {
     if (!/^#\/correspondence\/(new|letter\/[^/]+\/edit)/.test(location.hash || '')) return;
-    var ta = [].slice.call(document.querySelectorAll('#root main textarea')).filter(function (t) { var p = t.parentElement; for (var i = 0; i < 3 && p; i++, p = p.parentElement) if (/نسخة منه إلى/.test(p.textContent || '')) return true; return false; })[0];
+    var ta = ccField();
     if (!ta || ta.__neCc) return;
     ta.__neCc = 1;
     var b = document.createElement('button'); b.type = 'button'; b.className = 'ne-ccbtn'; b.textContent = '＋ اختيار الأقسام';
     ta.insertAdjacentElement('afterend', b);
     b.onclick = function () { openCc(ta); };
   }
-  function setTa(ta, v) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, v); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  function setTa(ta, v) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, v); ta.dispatchEvent(new Event('input', { bubbles: true })); try { ta.style.height = 'auto'; ta.style.height = Math.max(42, ta.scrollHeight + 4) + 'px'; } catch (e) {} }
   function openCc(ta) {
     loadTree().then(function (tree) {
       var cur = ccUnits(ta.value, tree), sel = {}; cur.units.forEach(function (u) { sel[nname(u.name)] = 1; });
@@ -837,6 +847,90 @@
         toastNE(picked.length ? 'اختير ' + picked.length + ' قسم — تُرسل النسخ عند اعتماد الكتاب' : 'لم يُختر أي قسم');
       };
     }, function (e) { toastNE('تعذّر تحميل الهيكل التنظيمي: ' + e.message, true); });
+  }
+
+  // أرشفة النسخة الرسمية (PDF موقّعة ومختومة) فور اعتماد الكتاب
+  function myPerms() { return ((NE.me || {}).permissions || []).map(function (x) { return x && (x.code || x); }); }
+  function canArchive() { var P = myPerms(); return !(NE.me && NE.me.permissions) || ['correspondence.create', 'archive.create', 'archive.edit', 'archive.manage'].some(function (k) { return P.indexOf(k) >= 0; }); }
+  function erpSend(method, path, body) {
+    var t = NE.getToken && NE.getToken(), h = t ? { Authorization: 'Bearer ' + t } : {};
+    if (body && !(body instanceof FormData)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
+    return fetch(path, { method: method, headers: h, body: body }).then(function (r) { return r.text().then(function (x) { var j = null; try { j = JSON.parse(x); } catch (e) {} if (!r.ok) throw new Error((j && j.message) || ('ERP ' + r.status)); return j; }); });
+  }
+  function pdfOf(html) {
+    return fieldLogin().then(function () {
+      return fetch('/api/mobile/office/esign/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok() }, body: JSON.stringify({ html: html }) })
+        .then(function (r) { if (!r.ok) throw new Error('pdf'); return r.blob(); })
+        .then(function (b) { return { blob: b, ext: 'pdf', type: 'application/pdf' }; });
+    }).catch(function () { return { blob: new Blob([html], { type: 'text/html' }), ext: 'html', type: 'text/html' }; });
+  }
+  var corrDepts = null;
+  function corrDeptName(code) {
+    var get = corrDepts ? Promise.resolve(corrDepts) : erpGet('/api/correspondence/settings').then(function (j) { corrDepts = (j && j.depts) || []; return corrDepts; }).catch(function () { return []; });
+    return get.then(function (d) { var x = d.filter(function (y) { return y.code === code; })[0]; return x ? x.name : (code || ''); });
+  }
+  function archiveLetter(id, L) {
+    var u = '/esign/letters/' + encodeURIComponent(id);
+    return gw('POST', u + '/archive-claim').then(function (c) {
+      if (!c.ok) return null;
+      return corrDeptName(L.deptCode).then(function (dn) {
+        var html = window.NEPrint && window.NEPrint.letterHtml ? window.NEPrint.letterHtml(L, { dept: dn }) : null;
+        if (!html) throw new Error('تعذّر تجهيز نسخة الكتاب');
+        return pdfOf(html).then(function (f) {
+          var name = 'النسخة الرسمية ' + L.number + '.' + f.ext, file = new File([f.blob], name, { type: f.type });
+          var fd = new FormData(); fd.append('files', file);
+          // 1) مرفقات الكتاب («المرفقات والأرشيف») ← 2) التأكد من وجوده في الأرشيف الإلكتروني، وإلا يُضاف مباشرة
+          return erpSend('POST', '/api/correspondence/' + encodeURIComponent(id) + '/attachments', fd).then(function () { return 'attachments'; }, function () { return ''; })
+            .then(function (how) {
+              return erpGet('/api/archive?q=' + encodeURIComponent(L.number) + '&page=1&pageSize=20').then(function (j) {
+                return ((j && j.items) || []).some(function (x) { return x.letterId === id || x.letterNumber === L.number; });
+              }, function () { return false; }).then(function (found) {
+                if (found) return how || 'archive';
+                return erpGet('/api/archive/categories').catch(function () { return []; }).then(function (cats) {
+                  cats = Array.isArray(cats) ? cats.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title)) || ''; }).filter(Boolean) : [];
+                  var cat = cats.filter(function (x) { return /مراسل|كتب|صادر|وارد/.test(x); })[0] || cats[0] || 'المراسلات';
+                  var a = new FormData();
+                  [['title', 'كتاب ' + L.number + ' — ' + (L.subject || '')], ['category', cat], ['deptCode', L.deptCode || ''], ['docDate', L.date || ''], ['party', L.direction === 'in' ? (L.fromParty || '') : (L.toParty || '')],
+                    ['tags', 'كتاب رسمي ' + L.number], ['notes', 'النسخة الرسمية الموقّعة والمختومة — أُرشفت تلقائياً عند الاعتماد'], ['letterId', id], ['letterNumber', L.number]].forEach(function (p) { a.append(p[0], p[1]); });
+                  a.append('files', file);
+                  return erpSend('POST', '/api/archive', a).then(function () { return how ? how + '+archive' : 'archive'; });
+                });
+              });
+            });
+        });
+      }).then(function (how) { return gw('POST', u + '/archived', { how: how, number: L.number }); },
+        function (e) { return gw('POST', u + '/archived', { failed: e.message }).then(function () { toastNE('تعذّرت أرشفة الكتاب: ' + e.message, true); }); });
+    }).catch(function () { return null; });
+  }
+
+  // نموذج الكتاب: بطاقة التوقيع والختم (حالة توقيعي + الإنشاء + التوقيع التلقائي)
+  function esForm() {
+    var pn = document.getElementById('ne-esign-f'), main = document.querySelector('#root main');
+    if (!/^#\/correspondence\/(new|letter\/[^/]+\/edit)/.test(location.hash || '') || !main) { if (pn) pn.remove(); return; }
+    if (pn && main.contains(pn)) return;
+    if (pn) pn.remove();
+    // تحت بطاقة الكتاب مباشرة (قرب «نسخة منه إلى» وأزرار الحفظ)
+    var anchor = ccField() || document.querySelector('#root main textarea');
+    if (!anchor) return;
+    pn = document.createElement('div'); pn.id = 'ne-esign-f'; pn.className = 'no-print ne-esign-wrap';
+    var blk = anchor; while (blk && blk.parentElement && blk.parentElement !== main && !(blk.parentElement.classList && blk.parentElement.classList.contains('page'))) blk = blk.parentElement;
+    if (blk && blk.parentElement && blk !== anchor) blk.parentElement.insertBefore(pn, blk.nextSibling); else main.insertBefore(pn, main.firstChild);
+    var draw = function () {
+      var me = ES.me || {};
+      pn.innerHTML = '<div class="ne-es-card"><div class="ne-es-h"><b>✍ التوقيع والختم الإلكتروني</b><span class="ne-small">' +
+        (me.sig ? (me.auto ? 'يُوقَّع هذا الكتاب بتوقيعك تلقائياً بعد حفظه، ويُختم ويُؤرشف وتُرسل نسخه فور اعتماده' : 'التوقيع التلقائي متوقف — وقّع الكتاب من صفحته بعد الحفظ') : 'لم تحفظ توقيعك الإلكتروني بعد') + '</span></div>' +
+        '<div class="ne-es-a">' + (me.sig ? '<img src="' + me.sig + '" alt="" style="height:40px;max-width:160px;object-fit:contain;border:1px solid #e4ece8;border-radius:8px;padding:2px 6px;background:#fff">' : '') +
+        '<button type="button" class="' + (me.sig ? '' : 'pri') + '" data-f="sig">' + (me.sig ? 'تعديل توقيعي' : 'إنشاء توقيعي الإلكتروني') + '</button>' +
+        (me.sig ? '<label class="ne-es-auto"><input type="checkbox" data-f="auto"' + (me.auto ? ' checked' : '') + '> وقّع تلقائياً على الكتب التي أكتبها</label>' : '') +
+        '<span style="flex:1"></span><img src="' + (me.stamp || defaultStamp()) + '" alt="" title="ختم الشركة" style="height:40px;width:40px">' +
+        (me.canStamp ? '<button type="button" data-f="stamp">' + (me.stamp ? 'تغيير صورة الختم' : 'رفع صورة ختم الشركة') + '</button>' : '') + '</div></div>';
+      var q = function (k) { return pn.querySelector('[data-f="' + k + '"]'); };
+      if (q('sig')) q('sig').onclick = function () { sigDialog(function () { load(); }); };
+      if (q('stamp')) q('stamp').onclick = function () { stampUpload(function () { load(); }); };
+      if (q('auto')) q('auto').onchange = function () { var on = this.checked; gw('POST', '/esign/me', { auto: on }).then(function () { if (ES.me) ES.me.auto = on; draw(); }); };
+    };
+    var load = function () { pn.innerHTML = '<div class="ne-es-card"><b>✍ التوقيع والختم الإلكتروني</b> <span class="ne-small">جارٍ التحميل…</span></div>'; gw('GET', '/esign/me').then(function (m) { ES.me = m; draw(); }, function (e) { pn.innerHTML = '<div class="ne-es-card"><b>✍ التوقيع والختم الإلكتروني</b> <span class="ne-small">غير متاح الآن (' + hesc(e.message) + ') — يعمل بعد تحديث الخادم</span></div>'; }); };
+    if (ES.me) draw(); else load();
   }
 
   // صفحة الكتاب: لوحة التوقيع والختم والنسخ
@@ -870,14 +964,16 @@
     }
     return jobs.then(function (nv) {
       var cur = nv || v;
-      if (!L || L.status !== 'issued' || !L.number || !tree) return nv;
+      if (!L || L.status !== 'issued' || !L.number) return nv;
+      if (!tree) tree = { byName: {}, codesOf: function () { return []; }, namesOf: function () { return []; } };
       var cc = ccUnits(L.cc, tree), sent = {}; (cur.copies || []).forEach(function (c) { sent[nname(c.unitName)] = 1; });
       var todo = cc.units.filter(function (u) { return !sent[nname(u.name)]; });
-      if (!todo.length) return nv;
+      var arch = function (x) { if (cur.archivedAt || !canArchive() || ES.archTried[id]) return x; ES.archTried[id] = 1; return archiveLetter(id, L).then(function () { return gw('GET', '/esign/letters/' + encodeURIComponent(id)); }, function () { return x; }); };
+      if (!todo.length) return arch(nv);
       return gw('POST', '/esign/letters/' + encodeURIComponent(id) + '/distribute', { letter: L, units: todo, deptName: (NE.field && NE.field.employee && NE.field.employee.department) || '' }).then(function (r) {
         if (r.sent && r.sent.length) toastNE('أُرسلت نسخة الكتاب إلى: ' + r.sent.join('، '));
         return gw('GET', '/esign/letters/' + encodeURIComponent(id));
-      }, function (e) { toastNE(e.message, true); return nv; });
+      }, function (e) { toastNE(e.message, true); return nv; }).then(arch);
     });
   }
   function drawPanel(id, L, me, v, tree) {
@@ -895,6 +991,8 @@
           '<button type="button" data-es="mysig">تعديل توقيعي</button><label class="ne-es-auto"><input type="checkbox" data-es="auto"' + (me.auto ? ' checked' : '') + '> وقّع تلقائياً على الكتب التي أكتبها</label>'
         : '<button type="button" class="pri" data-es="mysig">إنشاء توقيعي الإلكتروني</button><span class="ne-small">احفظ توقيعك مرة واحدة ثم تُوقَّع به كتبك</span>') +
       (me && me.canStamp ? '<span style="flex:1"></span><button type="button" data-es="stamp">' + (me.stamp ? 'تغيير صورة ختم الشركة' : 'رفع صورة ختم الشركة') + '</button>' + (me.stamp ? '<button type="button" data-es="stamp0">الختم الافتراضي</button>' : '') : '') + '</div>' +
+      '<div class="ne-es-cc"><b>الأرشيف:</b> ' + (v.archivedAt ? '<span class="ne-chip ok">✓ النسخة الرسمية مؤرشفة · ' + hesc(fmtT(v.archivedAt)) + (v.archivedBy ? ' · ' + hesc(v.archivedBy) : '') + '</span>'
+        : issued ? (v.archiveError ? '<span class="ne-chip">تعذّرت الأرشفة: ' + hesc(v.archiveError) + ' — تُعاد المحاولة</span>' : '<span class="ne-chip">جارٍ أرشفة النسخة الرسمية…</span>') : '<span class="ne-chip ext">تُؤرشف النسخة الرسمية تلقائياً عند الاعتماد</span>') + '</div>' +
       ((cc.units.length || cc.ext.length) ? '<div class="ne-es-cc"><b>نسخة منه إلى:</b> ' + cc.units.map(function (u) { var s = sent[nname(u.name)]; return '<span class="ne-chip ' + (s ? 'ok' : '') + '">' + hesc(u.name) + (s ? ' ✓ أُرسلت (' + s.recipients + ')' : issued ? ' — جارٍ الإرسال' : ' — تُرسل عند الاعتماد') + '</span>'; }).join('') +
         cc.ext.map(function (x) { return '<span class="ne-chip ext" title="جهة خارجية أو غير موجودة في الهيكل — لا تُرسل إلكترونياً">' + hesc(x) + '</span>'; }).join('') + '</div>' : '') + '</div>';
     pn.innerHTML = h;
@@ -916,7 +1014,7 @@
   render = function () {
     renderPrev2();
     try { hookLetterSign(); } catch (e) {}
-    if (signedIn() && NE.getToken) { try { ccPicker(); } catch (e) {} try { esPanel(); } catch (e) {} }
+    if (signedIn() && NE.getToken) { try { ccPicker(); } catch (e) {} try { esForm(); } catch (e) {} try { esPanel(); } catch (e) {} }
   };
   render();
 })();
