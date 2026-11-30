@@ -92,6 +92,7 @@
     rep: SV('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
     doc: SV('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/>'),
     ser: SV('<path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/>'),
+    mkt: SV('<path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/><path d="M21 9v4"/>'),
     swot: SV('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>'),
     grid: SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),
     users: SV('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
@@ -131,6 +132,7 @@
     { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
     { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
     { h: 'minutes', t: 'محاضر الاجتماعات', i: ICO.users },
+    { h: 'marketing', t: 'التسويق الشهري', i: ICO.mkt, need: 'swot' },
     { h: 'swot', t: 'تحليل SWOT', i: ICO.swot, need: 'swot' },
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
     { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' }
@@ -201,6 +203,7 @@
       { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' }] },
     { k: 'sales', t: 'إدارة المبيعات والتسويق', i: 'chart', items: [
       { t: 'استمارات وطلبات المبيعات', i: 'form', go: 'r:/hr/forms?tab=dept:SAL', forms: true },
+      { t: 'التسويق الشهري', i: 'mkt', go: 'o:marketing', swot: true },
       { t: 'تحليل SWOT', i: 'swot', go: 'o:swot', swot: true },
       { t: 'مشروع جديد', i: 'add', go: 'o:new' },
       { t: 'المشاريع وموافقة الزبائن', i: 'proj', go: 'o:projects' },
