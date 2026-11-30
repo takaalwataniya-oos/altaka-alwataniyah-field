@@ -756,7 +756,8 @@ module.exports = function office(ctx) {
   function letterView(id) {
     const L = ES().letters[id] || { signs: [] };
     return { signs: (L.signs || []).map(x => Object.assign({}, x)), stamp: (ES().stamp || {}).img || null,
-      copies: db().letterCopies.filter(c => c.letterId === id).map(c => ({ unitName: c.unitName, sentAt: c.sentAt, recipients: c.recipients || 0, byName: c.byName })) };
+      copies: db().letterCopies.filter(c => c.letterId === id).map(c => ({ unitName: c.unitName, sentAt: c.sentAt, recipients: c.recipients || 0, byName: c.byName })),
+      archivedAt: L.archivedAt || '', archivedBy: L.archivedBy || '', archiveHow: L.archiveHow || '', archiveError: L.archiveError || '' };
   }
   route('GET', '/api/mobile/office/esign/me', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
@@ -807,6 +808,45 @@ module.exports = function office(ctx) {
     const L = ES().letters[prm.id] = ES().letters[prm.id] || { signs: [] };
     L.signs = (L.signs || []).filter(x => x.empId !== e.id); (L.optOut = L.optOut || {})[e.id] = true; save();
     send(res, 200, Object.assign(letterView(prm.id), { mine: false, optedOut: true }));
+  });
+
+  // أرشفة الكتاب المعتمد: حجز (حتى لا يؤرشفه جهازان معاً) ثم تسجيل الإتمام
+  route('POST', '/api/mobile/office/esign/letters/:id/archive-claim', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const L = ES().letters[prm.id] = ES().letters[prm.id] || { signs: [] };
+    if (L.archivedAt) return send(res, 200, { ok: false, done: true, archivedAt: L.archivedAt });
+    if (L.archiveClaim && Date.now() - Date.parse(L.archiveClaim.at) < 3 * 60e3 && L.archiveClaim.by !== e.id) return send(res, 200, { ok: false, busy: true });
+    L.archiveClaim = { by: e.id, at: nowIso() }; save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/esign/letters/:id/archived', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req), L = ES().letters[prm.id] = ES().letters[prm.id] || { signs: [] };
+    if (b.failed) { delete L.archiveClaim; L.archiveError = clip(b.failed, 300); save(); return send(res, 200, { ok: true }); }
+    L.archivedAt = nowIso(); L.archivedBy = e.name; L.archiveHow = clip(b.how, 40); L.archiveNumber = clip(b.number, 60); delete L.archiveClaim; delete L.archiveError;
+    save(); send(res, 200, { ok: true, archivedAt: L.archivedAt });
+  });
+  // تحويل الكتاب (HTML على ورق الشركة) إلى PDF بمتصفح Edge/Chrome الموجود على الحاسبة الأم
+  const BROWSERS = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+  route('POST', '/api/mobile/office/esign/pdf', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req); let html = String(b.html || '');
+    if (!html || html.length > 8e6) return send(res, 400, { error: 'html' });
+    const exe = BROWSERS.find(x => { try { return fs.existsSync(x); } catch (_) { return false; } });
+    if (!exe) return send(res, 501, { error: 'no_browser', message: 'لا يوجد متصفح على الخادم لإنشاء PDF' });
+    const local = 'http://127.0.0.1:' + (req.socket.localPort || 8780);
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<base href="[^"]*">/i, '<base href="' + local + '/">').replace(/https?:\/\/[^/"'\s)]+\/(ext|app)\//g, local + '/$1/')
+      .replace('</head>', '<style>.toolbar{display:none!important}body{background:#fff!important}.sheet{box-shadow:none!important;margin:0 auto!important}</style></head>');
+    const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-pdf-')), hf = path.join(dir, 'l.html'), pf = path.join(dir, 'l.pdf');
+    fs.writeFileSync(hf, html, 'utf8');
+    const cp = require('child_process');
+    const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-pdf-header-footer', '--run-all-compositor-stages-before-draw', '--virtual-time-budget=4000', '--user-data-dir=' + path.join(dir, 'p'), '--print-to-pdf=' + pf, 'file:///' + hf.replace(/\\/g, '/')];
+    if (process.platform !== 'win32') args.unshift('--no-sandbox');
+    cp.execFile(exe, args, { timeout: 45000, windowsHide: true }, () => {
+      let buf = null; try { buf = fs.readFileSync(pf); } catch (_) {}
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+      if (!buf || buf.length < 500) return send(res, 500, { error: 'pdf_failed', message: 'تعذّر إنشاء PDF' });
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'no-store' }); res.end(buf);
+    });
   });
   // التحقق العام من توقيع (برمزه)
   route('GET', '/api/mobile/office/esign/verify', (req, res, url) => {
