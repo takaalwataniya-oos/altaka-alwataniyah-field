@@ -67,7 +67,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales'), mkt: !!e && (isTop(e) || deptOf(e) === 'sales') };
+    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales'), mkt: !!e && (isTop(e) || deptOf(e) === 'sales'), autoReports: deptOf(e) === 'sales' };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -366,6 +366,9 @@ module.exports = function office(ctx) {
 
   /* ---------------- التقارير الدورية (يومي / أسبوعي / شهري) ---------------- */
   const KINDS = { daily: 'التقرير اليومي للمهام والإنجازات', weekly: 'التقرير الأسبوعي', monthly: 'التقرير الشهري' };
+  // التجميع التلقائي للأسبوعي والشهري لقسم المبيعات والتسويق فقط؛ بقية الأقسام تكتب اليومي والأسبوعي والشهري يدوياً (2026-12-02)
+  const AUTO_DEPTS = ['sales'];
+  const autoDept = e => !!e && AUTO_DEPTS.includes(deptOf(e));
   function reviewers(r) {
     // يعتمد التقريرَ مديرُ قسم الموظف، وتقاريرُ المدراء تعتمدها الإدارة العليا
     const emp = db().employees.find(x => x.id === r.employeeId);
@@ -387,11 +390,12 @@ module.exports = function office(ctx) {
   route('POST', '/api/mobile/office/reports', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const b = await readJson(req);
-    if (b.kind && b.kind !== 'daily') return send(res, 400, { error: 'kind', message: 'التقارير الأسبوعية والشهرية تُجمع تلقائياً من التقارير اليومية — لا تُكتب يدوياً' });
-    b.kind = 'daily';
+    b.kind = KINDS[b.kind] ? b.kind : 'daily';
+    if (b.kind !== 'daily' && autoDept(e)) return send(res, 400, { error: 'kind', message: 'تقارير قسم المبيعات والتسويق الأسبوعية والشهرية تُجمع تلقائياً من التقارير اليومية — لا تُكتب يدوياً' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return send(res, 400, { error: 'date', message: 'اختر تاريخ التقرير' });
+    if (b.kind !== 'daily' && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) || b.dateTo < b.date)) return send(res, 400, { error: 'dateTo', message: 'اختر تاريخ نهاية الفترة (لا يسبق تاريخ البداية)' });
     let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
-    if (r && (r.employeeId !== e.id || r.status === 'approved' || r.auto || r.kind !== 'daily')) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
+    if (r && (r.employeeId !== e.id || r.status === 'approved' || r.auto || r.kind !== b.kind)) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400) })).filter(t => t.task.trim());
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
@@ -448,7 +452,7 @@ module.exports = function office(ctx) {
   });
 
 
-  /* ---------- التجميع التلقائي: الأسبوعي كل خميس 4 مساءً، والشهري آخر يوم في الشهر 4 مساءً (بتوقيت بغداد) ---------- */
+  /* ---------- التجميع التلقائي (قسم المبيعات والتسويق فقط): الأسبوعي كل خميس 4 مساءً، والشهري آخر يوم في الشهر 4 مساءً (بتوقيت بغداد) ---------- */
   const TZ = 3 * 3600e3, AUTO_HOUR = 16;
   const ymd = d => d.toISOString().slice(0, 10);                      // d بتوقيت بغداد ممثّلاً بـ UTC
   const addD = (s, n) => ymd(new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5));
@@ -511,7 +515,8 @@ module.exports = function office(ctx) {
     const all = db().workReports;
     periodsDue(nowMs || Date.now()).forEach(per => {
       const dailies = all.filter(r => r.kind === 'daily' && r.date >= per.from && r.date <= per.to);
-      const emps = [...new Set(dailies.map(r => r.employeeId))];
+      // قسم المبيعات والتسويق فقط
+      const emps = [...new Set(dailies.map(r => r.employeeId))].filter(id => { const em = db().employees.find(x => x.id === id); return em ? autoDept(em) : AUTO_DEPTS.includes((dailies.find(r => r.employeeId === id) || {}).dept); });
       emps.forEach(id => {
         const ds = dailies.filter(r => r.employeeId === id);
         const ws = per.kind === 'monthly' ? all.filter(r => r.kind === 'weekly' && r.auto && r.employeeId === id && r.dateTo >= per.from && r.dateTo <= per.to).sort((a, b) => a.date.localeCompare(b.date)) : [];
