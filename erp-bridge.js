@@ -1028,8 +1028,9 @@
     if (window.__nePUF02) return; window.__nePUF02 = 1;
     var COLS = ['المورد', 'المادة', 'سعر المادة', 'السعر الإجمالي', 'السعر كتابةً', 'مدة التجهيز', 'الضمان / الملاحظات'];
     var TOP = 'الإدارة العليا';
-    function G(n) { try { return eval(n); } catch (e) { return undefined; } }
-    function tst(m, k) { var t = G('toast'); if (typeof t === 'function') t(m, k); else alert(m); }
+    // ملاحظة: سياسة أمان الصفحة تمنع eval، فالوصول إلى متغيرات ERP العامة يكون بالاسم مباشرة
+    function G(n) { try { if (n === 'FX_FORMS') return typeof FX_FORMS !== 'undefined' ? FX_FORMS : undefined; if (n === 'state') return typeof state !== 'undefined' ? state : undefined; if (n === 'toast') return typeof toast !== 'undefined' ? toast : undefined; } catch (e) {} return undefined; }
+    function tst(m, k) { var t = G('toast'); if (typeof t === 'function') t(m, k); else console.warn(m); }
     function num(s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[٫]/g, '.').replace(/[^\d.]/g, ''); return s === '' ? NaN : Number(s); }
     function fmt(s) { var n = num(s); if (!isFinite(n)) return ''; var p = String(s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[^\d.]/g, '').split('.'); return Number(p[0] || 0).toLocaleString('en-US') + (p.length > 1 ? '.' + p[1].slice(0, 3) : ''); }
     var ONES = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
@@ -1051,6 +1052,7 @@
       var F = G('FX_FORMS'); if (!F) return false;
       var f = F.find(function (x) { return x.id === 'quotes'; }); if (!f) return true; if (f.__ne) return true; f.__ne = 1;
       f.fields.forEach(function (fd) { if (fd.k === 'offers') fd.cols = COLS.slice(); });
+      f.req = true; // تُقدَّم كطلب للاعتماد
       if (f.appr.indexOf(TOP) < 0) f.appr = f.appr.concat([TOP]);
       f.desc = 'مقارنة ثلاثة عروض على الأقل واختيار العرض الأنسب — يُرسل إلى الإدارة العليا للاعتماد.';
       return true;
@@ -1096,13 +1098,15 @@
       sel.addEventListener('change', function () { sup.value = sel.value === '__x' ? cur : sel.value; });
       if (!list.length) sel.title = 'لا يوجد موردون مدرجون — أضفهم من المشتريات › الموردون';
       money(unit); money(tot);
-      wr.readOnly = true; wr.tabIndex = -1; wr.style.background = '#f4f6f5'; wr.placeholder = 'يُكتب تلقائياً';
+      wr.readOnly = true; wr.style.fontSize = '12px'; wr.tabIndex = -1; wr.style.background = '#f4f6f5'; wr.placeholder = 'يُكتب تلقائياً';
       var upd = function () { wr.value = inWords(tot.value); }; upd();
       tot.addEventListener('input', upd);
     }
     function enhance() {
       var t = document.getElementById('fx_offers'); if (!t) return;
       var th = t.querySelectorAll('thead th'); if (th.length !== COLS.length) return;
+      if (!t.__neWrap) { t.__neWrap = 1; var wrap = document.createElement('div'); wrap.style.cssText = 'overflow-x:auto;max-width:100%'; t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
+        t.style.minWidth = '1050px'; t.style.tableLayout = 'fixed'; var W = ['17%', '13%', '11%', '12%', '22%', '10%', '15%']; [].forEach.call(th, function (h, i) { h.style.width = W[i]; }); }
       [].forEach.call(t.querySelectorAll('tbody tr'), enhanceRow);
       if (!t.__neHint) { t.__neHint = 1; var p = document.createElement('div'); p.className = 'small'; p.style.cssText = 'margin-top:4px;color:#5b6b66';
         p.textContent = suppliers().length ? 'المورد يُختار من سجل الموردين المدرجين (المشتريات › الموردون). السعر كتابةً يُملأ تلقائياً من السعر الإجمالي.' : 'لا يوجد موردون مدرجون بعد — أضفهم أولاً من المشتريات › الموردون.';
@@ -1119,6 +1123,8 @@
     }, true);
     var tries = 0;
     (function boot() { if (!patchForm() && tries++ < 300) return setTimeout(boot, 100);
+      // إعادة رسم الشاشة الحالية حتى تظهر الاستمارة بإعداداتها الجديدة
+      try { if (typeof render === 'function') render(); } catch (e) {}
       setInterval(function () { try { wrapDb(); fixOld(); } catch (e) {} }, 1500); try { wrapDb(); fixOld(); } catch (e) {}
       new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
     })();
@@ -1131,5 +1137,4 @@
     });
   }
   setInterval(inject, 800);
-  if (/\/hr\//.test(location.pathname)) { try { (0, eval)(SRC); } catch (e) {} }
 })();
