@@ -369,10 +369,10 @@ var KN={daily:'يومي',weekly:'أسبوعي',monthly:'شهري'};
 var RST={submitted:['بانتظار الاعتماد','amber'],approved:['معتمد','green'],returned:['مُعاد للتعديل','red']};
 async function viewReports(team){
   var j=await api('/reports?scope='+(team?'dept':'mine')),L=j.reports;S.kinds=j.kinds;
-  var canTeam=S.me.isMgr;
-  render(head('rep','التقارير الدورية','يكتب كل موظف تقريره اليومي فقط، ويُجمع الأسبوعي والشهري تلقائياً ويُرسل إلى مدير القسم',
-   '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a>')+tabs('reports')+
-   '<div class="ne-note mb">🕓 <b>التقرير الأسبوعي</b> يُجمع تلقائياً من تقاريرك اليومية كل <b>خميس الساعة 4 مساءً</b>، و<b>التقرير الشهري</b> يُجمع من التقارير الأسبوعية واليومية <b>آخر يوم في الشهر الساعة 4 مساءً</b>، ويُرسلان إلى مدير القسم دون أي إجراء منك.</div>'+
+  var canTeam=S.me.isMgr,auto=S.me.dept==='sales';
+  render(head('rep','التقارير الدورية',auto?'يكتب كل موظف تقريره اليومي فقط، ويُجمع الأسبوعي والشهري تلقائياً ويُرسل إلى مدير القسم':'يكتب كل موظف تقاريره اليومية والأسبوعية والشهرية بنفسه ويرسلها إلى مدير القسم',
+   '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a>'+(auto?'':'<a class="ne-btn pri" href="#report/new/weekly">+ تقرير أسبوعي</a><a class="ne-btn pri" href="#report/new/monthly">+ تقرير شهري</a>'))+tabs('reports')+
+   (auto?'<div class="ne-note mb">🕓 <b>التقرير الأسبوعي</b> يُجمع تلقائياً من تقاريرك اليومية كل <b>خميس الساعة 4 مساءً</b>، و<b>التقرير الشهري</b> يُجمع من التقارير الأسبوعية واليومية <b>آخر يوم في الشهر الساعة 4 مساءً</b>، ويُرسلان إلى مدير القسم دون أي إجراء منك.</div>':'<div class="ne-note mb">✍️ التقارير <b>اليومية والأسبوعية والشهرية</b> تُملأ يدوياً: اختر نوع التقرير من الأزرار أعلاه واكتبه ثم أرسله إلى مدير القسم.</div>')+
    (canTeam?'<div class="ne-tabs"><a href="#reports" class="'+(team?'':'on')+'">تقاريري</a><a href="#reports/team" class="'+(team?'on':'')+'">تقارير قسمي'+(L&&team?' ('+L.filter(function(r){return r.status==='submitted'}).length+' بانتظار الاعتماد)':'')+'</a></div>':'')+
    '<div class="ne-card"><header><h2>'+(team?'تقارير منتسبي القسم':'تقاريري')+'</h2><button class="ne-btn sm" id="cmp">🖨 تجميع تقارير فترة في ملف واحد</button></header>'+
    (L.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>النوع</th><th>الفترة</th>'+(team?'<th>الموظف</th>':'')+'<th>المهام</th><th>الحالة</th><th class="hide-sm">أُرسل</th></tr></thead><tbody>'+L.map(function(r){var s=RST[r.status]||['',''];return '<tr class="clk" data-r="'+r.id+'"><td>'+KN[r.kind]+(r.auto?' <span class="ne-chip blue">تلقائي</span>':'')+'</td><td>'+esc(r.day||'')+' '+dmy(r.date)+(r.dateTo?' – '+dmy(r.dateTo):'')+'</td>'+(team?'<td>'+esc(r.employeeName)+'<div class="ne-small muted">'+esc(r.unit||'')+'</div></td>':'')+'<td>'+(r.tasks||[]).length+'</td><td><span class="ne-chip '+s[1]+'">'+s[0]+'</span></td><td class="hide-sm">'+when(r.at)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا تقارير</b>'+(team?'لم يرفع منتسبو القسم تقارير بعد':'اكتب تقريرك اليومي من الزر أعلاه')+'</div>')+'</div>');
@@ -399,7 +399,9 @@ function repPrintBody(r){
 }
 async function viewReport(id,kind){
   var r;
-  if(id==='new'){var t=today();kind='daily';r={kind:'daily',date:t,dateTo:'',tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''}}
+  if(id==='new'){var t=today();kind=(kind==='weekly'||kind==='monthly')&&S.me.dept!=='sales'?kind:'daily';
+    var from=kind==='weekly'?new Date(Date.now()-6*864e5).toISOString().slice(0,10):kind==='monthly'?t.slice(0,8)+'01':t;
+    r={kind:kind,date:from,dateTo:kind==='daily'?'':t,tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''}}
   else{var L=(await api('/reports?scope=mine')).reports.concat(S.me.isMgr?(await api('/reports?scope=dept')).reports:[]);r=L.filter(function(x){return x.id===id})[0];if(!r)throw new Error('التقرير غير موجود')}
   var ed=r.canEdit,dis=ed?'':' disabled',daily=r.kind==='daily';
   var tasks=(r.tasks||[]).slice();while(tasks.length<(daily?6:r.auto?1:5))tasks.push({task:'',status:'',pct:'',notes:''});
