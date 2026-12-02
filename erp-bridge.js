@@ -1018,3 +1018,118 @@
   };
   render();
 })();
+
+/* ===== PU-F02 «محضر مقارنة عروض أسعار» — تعديلات 2026-12-02 =====
+   ١) فوارز الآلاف في الأسعار  ٢) أعمدة «المادة» و«سعر المادة» بعد المورد و«السعر كتابةً» بعد السعر الإجمالي
+   ٣) يُرسل الطلب إلى الإدارة العليا للاعتماد  ٤) المورد يُختار من الموردين المدرجين فقط
+   تُحقن داخل إطار الموارد البشرية (/hr/) لأن شيفرة ERP مترجمة ولا تُعدَّل مباشرة */
+(function () {
+  function hrExt() {
+    if (window.__nePUF02) return; window.__nePUF02 = 1;
+    var COLS = ['المورد', 'المادة', 'سعر المادة', 'السعر الإجمالي', 'السعر كتابةً', 'مدة التجهيز', 'الضمان / الملاحظات'];
+    var TOP = 'الإدارة العليا';
+    function G(n) { try { return eval(n); } catch (e) { return undefined; } }
+    function tst(m, k) { var t = G('toast'); if (typeof t === 'function') t(m, k); else alert(m); }
+    function num(s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[٫]/g, '.').replace(/[^\d.]/g, ''); return s === '' ? NaN : Number(s); }
+    function fmt(s) { var n = num(s); if (!isFinite(n)) return ''; var p = String(s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[^\d.]/g, '').split('.'); return Number(p[0] || 0).toLocaleString('en-US') + (p.length > 1 ? '.' + p[1].slice(0, 3) : ''); }
+    var ONES = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+    var TENS = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+    var HUN = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+    function w999(n) { var h = Math.floor(n / 100), r = n % 100, o = []; if (h) o.push(HUN[h]); if (r) { if (r < 20) o.push(ONES[r]); else { var u = r % 10; o.push(u ? ONES[u] + ' و' + TENS[Math.floor(r / 10)] : TENS[Math.floor(r / 10)]); } } return o.join(' و'); }
+    var SC = [['', '', '', ''], ['ألف', 'ألفان', 'آلاف', 'ألف'], ['مليون', 'مليونان', 'ملايين', 'مليون'], ['مليار', 'ملياران', 'مليارات', 'مليار']];
+    function words(n) {
+      n = Math.floor(n); if (!n) return 'صفر'; var parts = [], i = 0;
+      while (n > 0 && i < SC.length) { var g = n % 1000; n = Math.floor(n / 1000);
+        if (g) { var s = SC[i], t; if (!i) t = w999(g); else if (g === 1) t = s[0]; else if (g === 2) t = s[1]; else if (g <= 10) t = w999(g) + ' ' + s[2]; else t = w999(g) + ' ' + s[3]; parts.unshift(t); }
+        i++; }
+      return parts.join(' و');
+    }
+    function inWords(v) { var n = num(v); return isFinite(n) && n > 0 ? words(n) + ' دينار عراقي لا غير' : ''; }
+    function suppliers() { var s = G('state'); var l = (s && s.suppliers) || []; return l.map(function (x) { return x.name; }).filter(Boolean).sort(function (a, b) { return a.localeCompare(b, 'ar'); }); }
+
+    function patchForm() {
+      var F = G('FX_FORMS'); if (!F) return false;
+      var f = F.find(function (x) { return x.id === 'quotes'; }); if (!f) return true; if (f.__ne) return true; f.__ne = 1;
+      f.fields.forEach(function (fd) { if (fd.k === 'offers') fd.cols = COLS.slice(); });
+      if (f.appr.indexOf(TOP) < 0) f.appr = f.appr.concat([TOP]);
+      f.desc = 'مقارنة ثلاثة عروض على الأقل واختيار العرض الأنسب — يُرسل إلى الإدارة العليا للاعتماد.';
+      return true;
+    }
+    // الطلبات القديمة (٤ أعمدة) تُعرض بالترتيب الجديد
+    function fixOld() {
+      var s = G('state'); if (!s || !s.hrrequests) return;
+      s.hrrequests.forEach(function (r) {
+        if (r.code !== 'PU-F02' || !r.data || !Array.isArray(r.data.offers) || r.__neCols) return; r.__neCols = 1;
+        r.data.offers = r.data.offers.map(function (x) { return (Array.isArray(x) && x.length <= 4) ? [x[0] || '', '', '', fmt(x[1]) || x[1] || '', inWords(x[1]), x[2] || '', x[3] || ''] : x; });
+      });
+    }
+    // الإحالة إلى الإدارة العليا عند التقديم
+    function wrapDb() {
+      var s = G('state'), db = s && s.db; if (!db || db.__nePU) return; db.__nePU = 1;
+      var orig = db.collection;
+      db.collection = function (n) {
+        var c = orig.apply(db, arguments);
+        if (n === 'hrrequests' && c && typeof c.add === 'function' && !c.__nePU) {
+          var a = c.add; c.__nePU = 1;
+          c.add = function (doc) {
+            if (doc && doc.code === 'PU-F02' && !doc.stages) { doc.stages = ['final']; doc.stage = 'final'; doc.stageLabel = TOP; doc.routed = 'أُحيل إلى ' + TOP + ' للاعتماد'; }
+            return a.apply(c, arguments);
+          };
+        }
+        return c;
+      };
+    }
+    function money(inp) {
+      if (inp.__ne) return; inp.__ne = 1; inp.setAttribute('inputmode', 'decimal'); inp.style.direction = 'ltr'; inp.style.textAlign = 'right';
+      if (inp.value) inp.value = fmt(inp.value);
+      inp.addEventListener('input', function () { var end = inp.value.length - inp.selectionEnd; inp.value = fmt(inp.value); try { var p = Math.max(0, inp.value.length - end); inp.setSelectionRange(p, p); } catch (e) {} inp.dispatchEvent(new Event('ne-calc', { bubbles: true })); });
+    }
+    function enhanceRow(tr) {
+      if (tr.__ne) return; var ins = tr.querySelectorAll('input'); if (ins.length < COLS.length) return; tr.__ne = 1;
+      var sup = ins[0], unit = ins[2], tot = ins[3], wr = ins[4];
+      var list = suppliers(), cur = sup.value;
+      var sel = document.createElement('select'); sel.style.width = '100%'; sel.className = 'ne-sup';
+      sel.innerHTML = '<option value="">— اختر المورد —</option>' + list.map(function (n) { return '<option>' + n.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '</option>'; }).join('') +
+        (cur && list.indexOf(cur) < 0 ? '<option value="__x" data-old="1">' + cur.replace(/</g, '&lt;') + ' (غير مدرج)</option>' : '');
+      sel.value = cur ? (list.indexOf(cur) < 0 ? '__x' : cur) : '';
+      sup.type = 'hidden'; sup.parentNode.insertBefore(sel, sup);
+      sel.addEventListener('change', function () { sup.value = sel.value === '__x' ? cur : sel.value; });
+      if (!list.length) sel.title = 'لا يوجد موردون مدرجون — أضفهم من المشتريات › الموردون';
+      money(unit); money(tot);
+      wr.readOnly = true; wr.tabIndex = -1; wr.style.background = '#f4f6f5'; wr.placeholder = 'يُكتب تلقائياً';
+      var upd = function () { wr.value = inWords(tot.value); }; upd();
+      tot.addEventListener('input', upd);
+    }
+    function enhance() {
+      var t = document.getElementById('fx_offers'); if (!t) return;
+      var th = t.querySelectorAll('thead th'); if (th.length !== COLS.length) return;
+      [].forEach.call(t.querySelectorAll('tbody tr'), enhanceRow);
+      if (!t.__neHint) { t.__neHint = 1; var p = document.createElement('div'); p.className = 'small'; p.style.cssText = 'margin-top:4px;color:#5b6b66';
+        p.textContent = suppliers().length ? 'المورد يُختار من سجل الموردين المدرجين (المشتريات › الموردون). السعر كتابةً يُملأ تلقائياً من السعر الإجمالي.' : 'لا يوجد موردون مدرجون بعد — أضفهم أولاً من المشتريات › الموردون.';
+        t.parentNode.insertBefore(p, t.nextSibling); }
+    }
+    // التحقق عند التقديم: كل سطر فيه بيانات يجب أن يحمل مورداً مدرجاً
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-act="fxSend"]'); if (!b) return;
+      var t = document.getElementById('fx_offers'); if (!t) return;
+      var list = suppliers(), bad = 0, rows = 0;
+      [].forEach.call(t.querySelectorAll('tbody tr'), function (tr) { var v = [].map.call(tr.querySelectorAll('input'), function (i) { return i.value.trim(); }); if (!v.some(Boolean)) return; rows++; if (list.indexOf(v[0]) < 0) bad++; });
+      if (bad) { e.stopImmediatePropagation(); e.preventDefault(); tst('اختر المورد من قائمة الموردين المدرجين في كل سطر من العروض', 'err'); }
+      else if (!rows) { e.stopImmediatePropagation(); e.preventDefault(); tst('أدخل عرضاً واحداً على الأقل', 'err'); }
+    }, true);
+    var tries = 0;
+    (function boot() { if (!patchForm() && tries++ < 300) return setTimeout(boot, 100);
+      setInterval(function () { try { wrapDb(); fixOld(); } catch (e) {} }, 1500); try { wrapDb(); fixOld(); } catch (e) {}
+      new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
+    })();
+  }
+  var SRC = '(' + hrExt.toString() + ')();';
+  function inject() {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__nePUF02 || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }
+  setInterval(inject, 800);
+  if (/\/hr\//.test(location.pathname)) { try { (0, eval)(SRC); } catch (e) {} }
+})();
