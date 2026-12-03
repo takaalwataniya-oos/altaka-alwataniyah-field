@@ -1048,8 +1048,27 @@
     function inWords(v) { var n = num(v); return isFinite(n) && n > 0 ? words(n) + ' دينار عراقي لا غير' : ''; }
     function suppliers() { var s = G('state'); var l = (s && s.suppliers) || []; return l.map(function (x) { return x.name; }).filter(Boolean).sort(function (a, b) { return a.localeCompare(b, 'ar'); }); }
 
+    // HR-F06 مذكرة داخلية — استفسار (2026-12-03): من الموارد البشرية إلى الموظف أو من الموظف إلى الموارد البشرية
+    var DIR_HR = 'من الموارد البشرية إلى الموظف', DIR_EMP = 'من الموظف إلى الموارد البشرية';
+    function addInquiry(F) {
+      if (F.some(function (x) { return x.id === 'inquiry'; })) return;
+      F.push({ id: 'inquiry', dept: 'HR', code: 'HR-F06', cat: 'personnel', title: 'مذكرة داخلية — استفسار', req: true, self: true,
+        desc: 'استفسار من الموارد البشرية إلى موظف، أو من الموظف إلى الموارد البشرية. يكتب الطرف الآخر الرد من زر «تعديل» في الطلب، ثم تغلقه الموارد البشرية بالاعتماد.',
+        fields: [{ k: 'dir', t: 'select', l: 'اتجاه المذكرة', o: [DIR_HR, DIR_EMP], req: 1 }, { k: 'emp', t: 'emp', l: 'الموظف' },
+          { k: 'subject', l: 'موضوع الاستفسار', req: 1, w: 2 }, { k: 'question', t: 'textarea', l: 'نص الاستفسار', req: 1 }, { k: 'reply', t: 'textarea', l: 'الرد' }],
+        appr: ['مقدّم الاستفسار', 'المُجيب', 'قسم الموارد البشرية'] });
+    }
+    // غير منتسبي الموارد البشرية: الاتجاه دائماً من الموظف إلى الموارد البشرية، والرد يكتبه الطرف المستلم فقط
+    function inquiryForm() {
+      var dir = document.getElementById('fx_dir'), rep = document.getElementById('fx_reply'); if (!dir || dir.__ne) return; dir.__ne = 1;
+      var info = window.neFormsInfo, hr = !!(info && info.isMember && info.isMember('HR'));
+      if (!hr) { if (!dir.value) dir.value = DIR_EMP; [].forEach.call(dir.options, function (o) { if (o.value && o.value !== dir.value) o.disabled = true; }); }
+      else if (!dir.value) dir.value = DIR_HR;
+      if (rep && !rep.value) rep.placeholder = 'يكتبه الطرف المستلم عند الرد (زر «تعديل» في الطلب)';
+    }
     function patchForm() {
       var F = G('FX_FORMS'); if (!F) return false;
+      try { addInquiry(F); } catch (e) {}
       var f = F.find(function (x) { return x.id === 'quotes'; }); if (!f) return true; if (f.__ne) return true; f.__ne = 1;
       f.fields.forEach(function (fd) { if (fd.k === 'offers') fd.cols = COLS.slice(); });
       f.req = true; // تُقدَّم كطلب للاعتماد
@@ -1103,6 +1122,7 @@
       tot.addEventListener('input', upd);
     }
     function enhance() {
+      try { inquiryForm(); } catch (e) {}
       var t = document.getElementById('fx_offers'); if (!t) return;
       var th = t.querySelectorAll('thead th'); if (th.length !== COLS.length) return;
       if (!t.__neWrap) { t.__neWrap = 1; var wrap = document.createElement('div'); wrap.style.cssText = 'overflow-x:auto;max-width:100%'; t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
