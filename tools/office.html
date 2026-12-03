@@ -73,6 +73,10 @@ table.sg tr:nth-child(even) td{background:#fafcfb}
 table.sg td.n{padding:8px 6px;color:var(--ne-ink-500);text-align:center;font-variant-numeric:tabular-nums;min-width:44px;position:sticky;right:0;z-index:1;background:#f4f8f6;cursor:default}
 table.sg td input,table.sg td select,table.sg td textarea{width:100%;border:0;background:transparent;padding:8px;font:inherit;color:inherit;outline:none;resize:none;display:block;min-height:36px;line-height:1.55}
 table.sg td textarea{overflow:hidden}
+table.sg td .mc-b{width:100%;min-height:36px;border:0;background:transparent;padding:6px 8px;font:inherit;text-align:right;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+table.sg td .mc-b:focus{background:#eefaf2;box-shadow:inset 0 0 0 2px var(--ne-accent);outline:none}
+.mc-c{background:#e3f1ea;color:#194239;border-radius:10px;padding:1px 8px;font-size:.9em;white-space:nowrap}
+.mc-l{display:flex;flex-direction:column;gap:6px}.mc-o{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid #e6eee9;border-radius:8px;cursor:pointer}.mc-o input{width:18px;height:18px}
 table.sg td :focus{background:#eefaf2;box-shadow:inset 0 0 0 2px var(--ne-accent)}
 table.sg td .ltr{direction:ltr;text-align:right}
 table.sg tr.saving td.n{color:var(--ne-amber)}table.sg tr.saved td.n{color:var(--ne-accent-700)}table.sg tr.err td.n{color:var(--ne-red)}
@@ -421,7 +425,7 @@ async function viewReport(id,kind){
     '<h3>ملخص الفترة</h3><textarea class="ne-input" id="rSum"'+dis+'>'+esc(r.summary||'')+'</textarea>')+
    '<h3>المعوقات والدعم المطلوب</h3><textarea class="ne-input" id="rObs"'+dis+'>'+esc(r.obstacles||'')+'</textarea>'+
    '<h3>خطة العمل '+(daily?'للغد':'للفترة القادمة')+'</h3><div id="rPlan">'+plan.map(function(x,i){return '<div class="u mb"><b>'+(i+1)+'</b><input class="ne-input" value="'+esc(x)+'"'+dis+'></div>'}).join('')+'</div>'+
-   (r.id?'<h3>المرفقات</h3><div class="files">'+(r.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/reports/'+r.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق (صور، PDF، Excel)<input type="file" id="rUp" multiple hidden></label>':'')+((r.files||[]).length||ed?'':'<span class="muted ne-small">لا مرفقات</span>')+'</div>':(ed?'<p class="ne-small muted mt">يمكن إرفاق الملفات بعد إرسال التقرير.</p>':''))+
+   (r.id?'<h3>المرفقات</h3><div class="files">'+(r.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/reports/'+r.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+(ed?'<label class="ne-btn sm">+ إرفاق (صور، PDF، Excel)<input type="file" id="rUp" multiple hidden></label>':'')+((r.files||[]).length||ed?'':'<span class="muted ne-small">لا مرفقات</span>')+'</div>':(ed?'<h3>المرفقات</h3><div class="files" id="rPend"></div><label class="ne-btn sm">+ إرفاق (صور، PDF، Word، Excel)<input type="file" id="rUpNew" multiple hidden></label><p class="ne-small muted mt">تُرفع الملفات مع إرسال التقرير.</p>':''))+
    (ed?'<div class="row mt"><button class="ne-btn pri" id="rSave">'+(r.id?'حفظ وإعادة الإرسال':'إرسال إلى مدير القسم')+'</button>'+(r.id?'<button class="ne-btn" id="rDel" style="color:var(--ne-red)">حذف</button>':'')+'</div>':'')+
    '</div></div>');
   if($('#rD')&&daily)$('#rD').onchange=function(){$('#rDay').value=dayOf(this.value)};
@@ -433,7 +437,11 @@ async function viewReport(id,kind){
     metrics:$('#rMet')?$$('#rMet tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(m){return m.name}):[],
     summary:$('#rSum')?$('#rSum').value:'',obstacles:$('#rObs').value,plan:$$('#rPlan input').map(function(i){return i.value.trim()}).filter(Boolean)}}
   $('#rPr').onclick=function(){var d=ed?Object.assign({},r,collect()):r;printHtml((S.kinds||{})[r.kind]+' — '+r.employeeName,repPrintBody(d),{footNo:'RPT-'+(r.kind==='daily'?'DLY':r.kind==='weekly'?'WKL':'MTH')+'-01',footLabel:'رمز النموذج'})};
-  if($('#rSave'))$('#rSave').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/reports',{json:collect()});toast('أُرسل التقرير إلى مدير القسم');location.hash='#report/'+j.report.id;if(id===j.report.id)viewReport(j.report.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  var pend=[];
+  if($('#rUpNew'))$('#rUpNew').onchange=function(){[].push.apply(pend,this.files);this.value='';$('#rPend').innerHTML=pend.map(function(f,i){return '<a data-pd="'+i+'" title="إزالة">📎 '+esc(f.name)+' ✕</a>'}).join('');$$('[data-pd]').forEach(function(a){a.onclick=function(){pend.splice(+a.dataset.pd,1);$('#rUpNew').onchange.call({files:[],value:''})}})};
+  if($('#rSave'))$('#rSave').onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/reports',{json:collect()});
+    if(pend.length){try{await upload('/reports/'+j.report.id+'/files',pend);pend=[]}catch(e){toast('أُرسل التقرير لكن تعذّر رفع المرفقات: '+e.message,true)}}
+    toast('أُرسل التقرير إلى مدير القسم');location.hash='#report/'+j.report.id;if(id===j.report.id)viewReport(j.report.id)}catch(e){toast(e.message,true);b.disabled=false}};
   if($('#rDel'))$('#rDel').onclick=async function(){if(!confirm('حذف التقرير؟'))return;try{await api('/reports/'+r.id+'/delete',{method:'POST'});location.hash='#reports'}catch(e){toast(e.message,true)}};
   if($('#rUp'))$('#rUp').onchange=async function(){try{await upload('/reports/'+r.id+'/files',this.files);toast('أُرفقت');viewReport(r.id)}catch(e){toast(e.message,true)}};
   $$('[data-v]').forEach(function(b){b.onclick=async function(){try{await api('/reports/'+r.id+'/review',{json:{decision:b.dataset.v,note:$('#vN').value}});toast(b.dataset.v==='approve'?'اعتُمد التقرير':'أُعيد التقرير');location.hash='#reports/team'}catch(e){toast(e.message,true)}}});
@@ -490,7 +498,7 @@ async function viewSerials(){
 
 
 /* ---------- الجداول (بدل ملفات Excel): للموظفين الإداريين والاستقبال ---------- */
-var CT={text:'نص',area:'نص طويل',phone:'هاتف',date:'تاريخ',time:'وقت',select:'قائمة اختيار',choice:'قائمة + كتابة حرة',rating:'تقييم 1–5',num:'رقم'};
+var CT={text:'نص',area:'نص طويل',phone:'هاتف',date:'تاريخ',time:'وقت',select:'قائمة اختيار',choice:'قائمة متعددة الاختيار + كتابة حرة',rating:'تقييم 1–5',num:'رقم'};
 async function viewSheets(){
   var j=await api('/sheets');
   render(head('grid','الجداول','جداول الاستقبال والشؤون الإدارية — تُعدَّل من داخل البرنامج بدل ملفات Excel',j.canCols?'<button class="ne-btn pri" id="shNew">+ جدول جديد</button>':'')+tabs('sheets')+
@@ -506,8 +514,19 @@ function cellHtml(c,v){
   if(c.type==='time')return '<input type="time"'+a+' value="'+esc(v)+'">';
   if(c.type==='num')return '<input inputmode="decimal" class="ltr"'+a+' value="'+esc(v)+'">';
   if(c.type==='select'||c.type==='rating'){var o=c.type==='rating'?['1','2','3','4','5']:(c.opts||[]);if(v&&o.indexOf(v)<0)o=o.concat([v]);return '<select'+a+'><option value=""></option>'+o.map(function(x){return '<option value="'+esc(x)+'"'+(x===v?' selected':'')+'>'+(c.type==='rating'?'★'.repeat(+x)+' '+x:esc(x))+'</option>'}).join('')+'</select>'}
-  if(c.type==='choice')return '<input list="dl_'+esc(c.k)+'"'+a+' value="'+esc(v)+'">';
+  if(c.type==='choice')return '<div class="mc"><input type="hidden"'+a+' value="'+esc(v)+'"><button type="button" class="mc-b" data-mc="'+esc(c.k)+'">'+mcChips(v)+'</button></div>';
   return '<input'+a+' value="'+esc(v)+'">';
+}
+// قائمة اختيار متعدد (2026-12-03): تُحفظ القيم مفصولة بـ «، »
+var MCSEP='، ';
+function mcVals(v){return String(v==null?'':v).split(/\s*،\s*/).map(function(x){return x.trim()}).filter(Boolean)}
+function mcChips(v){var a=mcVals(v);return a.length?a.map(function(x){return '<span class="mc-c">'+esc(x)+'</span>'}).join(''):'<span class="muted">اختر…</span>'}
+function mcPick(btn,col){
+  var inp=btn.parentNode.querySelector('input'),cur=mcVals(inp.value),opts=(col.opts||[]).slice();cur.forEach(function(x){if(opts.indexOf(x)<0)opts.push(x)});
+  var bg=dialog(col.t+' — اختر خياراً أو أكثر','<div class="mc-l">'+opts.map(function(o,i){return '<label class="mc-o"><input type="checkbox" value="'+esc(o)+'"'+(cur.indexOf(o)>=0?' checked':'')+'> '+esc(o)+'</label>'}).join('')+'</div><input class="ne-input mt" id="mcX" placeholder="خيار آخر (اكتب ثم اضغط حفظ)">','<button class="ne-btn sm acc" data-go>حفظ</button><button class="ne-btn sm" data-clr>مسح</button>');
+  function done(vals){inp.value=vals.join(MCSEP);btn.innerHTML=mcChips(inp.value);inp.dispatchEvent(new Event('change',{bubbles:true}));bg.remove()}
+  $('[data-go]',bg).onclick=function(){var v=$$('.mc-o input',bg).filter(function(x){return x.checked}).map(function(x){return x.value});var x=$('#mcX',bg).value.replace(/،/g,' ').trim();if(x&&v.indexOf(x)<0)v.push(x);done(v)};
+  $('[data-clr]',bg).onclick=function(){done([])};
 }
 function colW(c){return {area:260,phone:140,date:150,time:110,select:150,choice:200,rating:110,num:100}[c.type]||160}
 function fit(t){t.style.height='auto';t.style.height=Math.max(36,t.scrollHeight)+'px'}
@@ -518,13 +537,13 @@ async function viewSheet(key){
   var dateCol=cols.filter(function(c){return c.type==='date'})[0];
   render(head('grid',d.title,rows.length+' سطر · يُحفظ كل تعديل تلقائياً عند الانتقال من الخلية','<button class="ne-btn pri" id="shAdd">+ سطر جديد</button><button class="ne-btn" id="shPr">🖨 طباعة</button><button class="ne-btn" id="shX">⬇ Excel</button>'+(d.canCols?'<button class="ne-btn" id="shCols">⚙ الأعمدة</button>':'')+'<a class="ne-btn" href="#sheets">→ رجوع</a>')+
    '<div class="sg-bar"><input class="ne-input" id="shQ" placeholder="بحث في الجدول" value="'+esc(SH.q)+'" style="max-width:300px">'+
-   (fc?'<select class="ne-input" id="shF" style="max-width:240px"><option value="">'+esc(fc.t)+': الكل</option>'+(fc.opts||[]).concat(rows.map(function(r){return r.c[fc.k]}).filter(Boolean)).filter(function(x,i,a){return a.indexOf(x)===i}).map(function(o){return '<option'+(o===SH.f?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>':'')+
+   (fc?'<select class="ne-input" id="shF" style="max-width:240px"><option value="">'+esc(fc.t)+': الكل</option>'+(fc.opts||[]).concat([].concat.apply([],rows.map(function(r){return fc.type==='choice'?mcVals(r.c[fc.k]):[r.c[fc.k]]})).filter(Boolean)).filter(function(x,i,a){return a.indexOf(x)===i}).map(function(o){return '<option'+(o===SH.f?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>':'')+
    '<button class="ne-btn sm" id="shSort">'+(SH.desc?'الأحدث أولاً ↓':'الأقدم أولاً ↑')+'</button><span class="sp"></span><span class="ne-small muted" id="shN"></span></div>'+
    cols.filter(function(c){return c.type==='choice'}).map(function(c){return '<datalist id="dl_'+esc(c.k)+'">'+(c.opts||[]).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>'}).join('')+
    '<div class="sg-wrap"><table class="sg"><thead><tr><th>ت</th>'+cols.map(function(c){return '<th style="min-width:'+colW(c)+'px">'+esc(c.t)+'</th>'}).join('')+'<th></th></tr></thead><tbody id="shB"></tbody></table></div>');
   var tb=$('#shB');
   function rowHtml(r,i){return '<tr data-id="'+(r.id||'')+'"><td class="n" title="'+esc((r.by?'أضافه: '+r.by+' · '+when(r.at):'')+(r.ub?'\nآخر تعديل: '+r.ub+' · '+when(r.uat):''))+'">'+(i+1)+'</td>'+cols.map(function(c){return '<td>'+cellHtml(c,r.c[c.k])+'</td>'}).join('')+'<td class="x"><button type="button" title="حذف السطر" data-del>✕</button></td></tr>'}
-  function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f&&fc&&r.c[fc.k]!==SH.f)return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
+  function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f&&fc&&(fc.type==='choice'?mcVals(r.c[fc.k]).indexOf(SH.f)<0:r.c[fc.k]!==SH.f))return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
   function draw(){var l=visible();tb.innerHTML=l.map(rowHtml).join('');$$('textarea',tb).forEach(fit);$('#shN').textContent=l.length+' من '+rows.length}
   draw();
   // الحفظ: أثناء الكتابة (بعد توقف قصير)، وعند ترك الخلية، وقبل إغلاق النافذة أو الانتقال. حفظ كل سطر بالتتابع حتى لا يتكرر السطر الجديد
@@ -541,6 +560,7 @@ async function viewSheet(key){
   tb.addEventListener('input',function(ev){if(ev.target.tagName==='TEXTAREA')fit(ev.target);var tr=ev.target.closest('tr');if(!tr)return;tr.__dirty=true;tr.className='saving';clearTimeout(tr.__t);tr.__t=setTimeout(function(){saveRow(tr)},900)});
   window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
   window.addEventListener('hashchange',flush,{once:true});
+  tb.addEventListener('click',function(ev){var m=ev.target.closest('[data-mc]');if(!m)return;var col=cols.filter(function(c){return c.k===m.getAttribute('data-mc')})[0];if(col)mcPick(m,col)});
   tb.addEventListener('click',async function(ev){var b=ev.target.closest('[data-del]');if(!b)return;var tr=b.closest('tr'),id=tr.getAttribute('data-id');
     var nm=$('[data-k]',tr);if(!confirm('حذف السطر'+(nm&&nm.value?' «'+nm.value+'»':'')+'؟'))return;
     try{if(id)await api('/sheets/'+key+'/rows/'+id+'/delete',{method:'POST'});rows=rows.filter(function(r){return r.id!==id&&r!==tr.__r});tr.remove();$('#shN').textContent=rows.length+' سطر';toast('حُذف السطر')}catch(e){toast(e.message,true)}});
