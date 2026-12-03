@@ -57,7 +57,7 @@ module.exports = function office(ctx) {
     for (const [k, re] of DEPT_RE) if (k !== 'top' && re.test(j)) return k;
     return '';
   }
-  const ROLE_TOP = /general[-_ ]?manager|\bceo\b|director|deputy|المدير العام|المدير المفو|مدير الأقسام|مدير عام/i;
+  const ROLE_TOP = /general[-_ ]?manager|top[-_ ]?(management|manager)|authori[sz]ed[-_ ]?manager|مدير الإدارة العليا|\bceo\b|director|deputy|المدير العام|المدير المفو|مدير الأقسام|مدير عام/i;
   const ROLE_MGR = /manager|head|مدير|رئيس قسم/i;
   function isTop(e) { return !!e && (isSysAdmin(e) || deptOf(e) === 'top' || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
   function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
@@ -897,6 +897,30 @@ module.exports = function office(ctx) {
     const e = auth(req, res, url); if (!e) return;
     const c = db().letterCopies.find(x => x.id === prm.id); if (!c || !canSeeCopy(e, c)) return send(res, 404, { error: 'not_found' });
     (c.reads = c.reads || {})[e.id] = nowIso(); save(); send(res, 200, { ok: true });
+  });
+
+
+  /* ---------------- حذف مستخدم (ERP لا يدعم الحذف: يُعطَّل حسابه فيه، ويُخفى من القوائم، ويُعطَّل في البوابة) ---------------- */
+  if (!Array.isArray(db().deletedUsers)) db().deletedUsers = [];
+  route('GET', '/api/mobile/office/users/deleted', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    send(res, 200, { items: db().deletedUsers.map(x => ({ erpUserId: x.erpUserId, userName: x.userName, name: x.name, at: x.at, byName: x.byName })) });
+  });
+  route('POST', '/api/mobile/office/users/delete', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!(isSysAdmin(e) || isTop(e))) return send(res, 403, { error: 'forbidden', message: 'حذف المستخدمين لمدير النظام والإدارة العليا فقط' });
+    const b = await readJson(req), id = clip(b.erpUserId, 80), un = clip(b.userName, 120).trim();
+    if (!id || !un) return send(res, 400, { error: 'bad' });
+    if (un === e.erpUser) return send(res, 400, { error: 'self', message: 'لا يمكنك حذف حسابك' });
+    const restore = !!b.restore;
+    db().deletedUsers = db().deletedUsers.filter(x => x.erpUserId !== id);
+    if (!restore) db().deletedUsers.push({ erpUserId: id, userName: un, name: clip(b.name, 160), at: nowIso(), by: e.id, byName: e.name });
+    db().employees.filter(x => x.erpUser && String(x.erpUser).toLowerCase() === un.toLowerCase()).forEach(x => {
+      if (restore) { if (x.deletedAt) { x.active = true; delete x.deletedAt; } }
+      else { x.active = false; x.deletedAt = nowIso(); }
+    });
+    if (!restore && Array.isArray(db().sessions)) { const ids = new Set(db().employees.filter(x => x.deletedAt).map(x => x.id)); db().sessions = db().sessions.filter(s => !ids.has(s.employeeId)); }
+    save(); send(res, 200, { ok: true });
   });
 
   /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */

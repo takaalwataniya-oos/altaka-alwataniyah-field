@@ -239,6 +239,9 @@ function autoProfile(e) {
   if (sv && ex) return 'engineer';
   if (sv) return 'inspector';
   if (ex) return 'executor';
+  // نوع الموظف المحدد في ERP: «موظف ميداني» أو «موظف إداري» (يسبق الاستنتاج من القسم والعنوان الوظيفي)
+  if (/field-employee|موظف ميداني/.test(r)) return 'executor';
+  if (/office-employee|موظف إداري|موظف اداري/.test(r)) return 'office';
   if (/الإشراف/.test(x)) return 'supervisor';
   if (/التصميم|كشف|مسّاح|مساح/.test(x)) return 'inspector';
   if (/التنفيذ|العمليات|المقاولات|الطاقة المتجددة|فني|كهربائي|نصّاب|نصاب|عامل|سائق/.test(x)) return 'executor';
