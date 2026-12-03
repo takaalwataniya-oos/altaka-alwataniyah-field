@@ -1017,6 +1017,71 @@
     if (signedIn() && NE.getToken) { try { ccPicker(); } catch (e) {} try { esForm(); } catch (e) {} try { esPanel(); } catch (e) {} }
   };
   render();
+  /* ---------- 8) المستخدمون: حذف مستخدم (2026-12-03) ----------
+     ERP لا يملك واجهة حذف، فالحذف هنا: إنهاء الجلسات + تعطيل الحساب في ERP + إخفاؤه من كشف المستخدمين
+     + تعطيله في البوابة. السجلات القديمة (الكتب، الطلبات، الحضور) تبقى محفوظة، ويمكن الاستعادة. */
+  var DU = { list: null, at: 0, busy: false };
+  function delUsers() {
+    if (DU.list && Date.now() - DU.at < 60000) return Promise.resolve(DU.list);
+    if (DU.busy) return Promise.resolve(DU.list || []);
+    DU.busy = true;
+    return gw('GET', '/users/deleted').then(function (j) { DU.busy = false; DU.list = j.items || []; DU.at = Date.now(); return DU.list; }, function () { DU.busy = false; return DU.list || []; });
+  }
+  function canDelUsers() { var o = org(); return myPerms().indexOf('users.archive') >= 0 && !!o && o.isTop; }
+  function confirmType(title, text, word, okLabel) {
+    return new Promise(function (resolve) {
+      var bg = document.createElement('div'); bg.className = 'ne-esd-bg';
+      bg.innerHTML = '<div class="ne-esd"><header><b>' + hesc(title) + '</b><button type="button" data-x>✕</button></header><p>' + text + '</p>' +
+        (word ? '<p>للتأكيد اكتب اسم المستخدم: <b dir="ltr">' + hesc(word) + '</b></p><input class="ne-esd-q" dir="ltr">' : '') +
+        '<div class="ne-esd-a"><span style="flex:1"></span><button type="button" data-x>إلغاء</button><button type="button" class="pri" data-ok style="background:#b42318;border-color:#b42318">' + hesc(okLabel) + '</button></div></div>';
+      document.body.appendChild(bg);
+      var done = function (v) { bg.remove(); resolve(v); };
+      [].forEach.call(bg.querySelectorAll('[data-x]'), function (b) { b.onclick = function () { done(false); }; });
+      bg.querySelector('[data-ok]').onclick = function () { var q = bg.querySelector('input'); if (q && q.value.trim().toLowerCase() !== String(word).toLowerCase()) { toastNE('اسم المستخدم غير مطابق', true); return; } done(true); };
+    });
+  }
+  function usersPage() {
+    var h = location.hash || '';
+    if (/^#\/users\/?([?#]|$)/.test(h) || /^#\/users\/[^/?#]+/.test(h)) {
+      delUsers().then(function (L) {
+        var names = {}; L.forEach(function (x) { names[String(x.userName).toLowerCase()] = 1; });
+        [].forEach.call(document.querySelectorAll('#root main tbody tr'), function (tr) { var u = tr.querySelector('.ltr'); if (u && names[u.textContent.trim().toLowerCase()]) tr.style.display = 'none'; });
+      });
+    }
+    var m = /^#\/users\/([^/?#]+)/.exec(h);
+    if (!m || !canDelUsers()) return;
+    var id = decodeURIComponent(m[1]);
+    var tile = [].slice.call(document.querySelectorAll('button')).filter(function (b) { var t = (b.textContent || '').trim(); return t.length < 140 && /(تعطيل الحساب|تفعيل الحساب)/.test(t) && b.id !== 'ne-deluser'; })[0];
+    if (!tile || document.getElementById('ne-deluser')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-deluser';
+    b.className = 'flex items-center gap-4 text-start rounded-xl border p-4 transition hover:-translate-y-px hover:shadow-card border-red-200 hover:bg-red-50';
+    b.innerHTML = '<span class="grid place-items-center w-10 h-10 rounded-xl bg-red-100 text-red-700" style="font-size:18px">🗑</span><span><span class="block font-bold text-sm text-red-700">حذف المستخدم</span><span class="block text-xs text-ink-500 mt-0.5">يُعطَّل الحساب ويُزال من كشف المستخدمين وكل القوائم، وتبقى سجلاته القديمة</span></span>';
+    tile.insertAdjacentElement('afterend', b);
+    delUsers().then(function (L) {
+      var del = L.filter(function (x) { return x.erpUserId === id; })[0];
+      if (del) { b.querySelector('.text-red-700.font-bold').textContent = 'استعادة المستخدم'; b.querySelector('.text-ink-500').textContent = 'محذوف بواسطة ' + (del.byName || '') + ' — الاستعادة تعيد تفعيل الحساب'; b.dataset.restore = '1'; }
+    });
+    b.onclick = function () {
+      erpGet('/api/users/' + encodeURIComponent(id)).then(function (j) {
+        var u = (j && (j.user || j)) || {};
+        if (!u.userName) throw new Error('تعذّر قراءة بيانات المستخدم');
+        if (NE.me && NE.me.id === id) throw new Error('لا يمكنك حذف حسابك');
+        var restore = b.dataset.restore === '1';
+        return confirmType(restore ? 'استعادة المستخدم' : 'حذف المستخدم',
+          restore ? 'سيُعاد تفعيل حساب <b>' + hesc(u.fullNameAr) + '</b> ويظهر في كشف المستخدمين.' : 'سيُحذف <b>' + hesc(u.fullNameAr) + '</b>: تنتهي جلساته فوراً، ويُعطَّل دخوله، ويُزال من كشف المستخدمين وقوائم البوابة. الكتب والطلبات والسجلات المرتبطة به تبقى محفوظة.',
+          restore ? '' : u.userName, restore ? 'استعادة' : 'حذف نهائي').then(function (ok) {
+          if (!ok) return;
+          var steps = restore ? erpSend('POST', '/api/users/' + encodeURIComponent(id) + '/enable').catch(function () {})
+            : erpSend('POST', '/api/users/' + encodeURIComponent(id) + '/revoke-sessions').catch(function () {}).then(function () { return u.isActive === false ? null : erpSend('POST', '/api/users/' + encodeURIComponent(id) + '/disable'); });
+          return steps.then(function () { return gw('POST', '/users/delete', { erpUserId: id, userName: u.userName, name: u.fullNameAr, restore: restore }); })
+            .then(function () { DU.list = null; toastNE(restore ? 'استُعيد المستخدم' : 'حُذف المستخدم'); location.hash = '#/users'; setTimeout(function () { location.reload(); }, 400); });
+        });
+      }).catch(function (e) { toastNE(e.message, true); });
+    };
+  }
+  var renderPrev3 = render;
+  render = function () { renderPrev3(); if (signedIn() && NE.getToken) { try { usersPage(); } catch (e) {} } };
+  render();
 })();
 
 /* ===== PU-F02 «محضر مقارنة عروض أسعار» — تعديلات 2026-12-02 =====
