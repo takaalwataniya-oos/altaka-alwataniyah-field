@@ -350,7 +350,8 @@ function invoiceCore(b, user, opt) {
   if (exps.some(e => e.amount < 0)) throw new Bad('مبلغ المصروف لا يكون سالباً');
   const expTotal = r2(exps.reduce((s, e) => s + e.amount, 0)), distribute = b.distribute === false || b.distribute === 0 || b.distribute === '0' ? 0 : 1, expPay = b.exp_pay === 'supplier' ? 'supplier' : 'cash';
   /* طريقة الدفع */
-  let pay = PAY_T[b.pay_type] ? b.pay_type : (T.sale ? (getSet('def_pay_sale') || 'cash') : (getSet('def_pay_pur') || 'credit'));
+  // الواجهة الكلاسيكية (أُعيدت 2026-12-03) لا ترسل نوع الدفع: الفاتورة على الحساب والتسديد بسند منفصل كما كانت
+  let pay = PAY_T[b.pay_type] ? b.pay_type : 'credit';
   if (pay === 'quote') pay = 'credit';
   if (pay === 'installment' && type !== 'sale') pay = 'partial';
   const due = r2(total + (expPay === 'supplier' ? expTotal : 0));
