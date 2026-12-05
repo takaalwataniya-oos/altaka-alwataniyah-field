@@ -1223,3 +1223,42 @@
   }
   setInterval(inject, 800);
 })();
+
+/* ===== اختيار «اسم المسؤول» / «الفني المكلف» في استمارات العمليات (PRJ-C01, PRJ-C02) — 2026-12-05 =====
+   كان الحقل من نوع «موظف» فيُقفل على مقدّم الطلب نفسه للموظف الذي لا يملك صلاحية التعديل، ويُطبع باسم مقدّم الطلب.
+   أصبح الحقل نصاً (empPick) — وهنا تُضاف إليه قائمة اقتراحات بأسماء الموظفين ليختار منها أي موظف يقدّم الاستمارة */
+(function () {
+  function hrPick() {
+    if (window.__neEmpPick) return; window.__neEmpPick = 1;
+    var LABEL = /اسم المسؤول|الفني المكلف/;
+    function names() {
+      var s; try { s = typeof state !== 'undefined' ? state : null; } catch (e) { s = null; }
+      var l = (s && s.employees) || [];
+      return l.filter(function (e) { return e && e.name && e.status !== 'terminated'; })
+        .map(function (e) { return e.name; })
+        .filter(function (n, i, a) { return a.indexOf(n) === i; })
+        .sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+    }
+    function enhance() {
+      [].forEach.call(document.querySelectorAll('.fx-form .field'), function (f) {
+        var lb = f.querySelector('label'), inp = f.querySelector('input:not([type]), input[type="text"]');
+        if (!lb || !inp || inp.__nePick || !LABEL.test(lb.textContent)) return;
+        inp.__nePick = 1;
+        var dl = document.createElement('datalist'); dl.id = 'nePick' + Math.random().toString(36).slice(2, 7);
+        dl.innerHTML = names().map(function (n) { return '<option value="' + n.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '">'; }).join('');
+        inp.setAttribute('list', dl.id); inp.setAttribute('autocomplete', 'off'); inp.disabled = false; inp.readOnly = false;
+        if (!inp.placeholder) inp.placeholder = 'اكتب اسم الموظف أو اختره من القائمة…';
+        inp.after(dl);
+      });
+    }
+    enhance();
+    new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  var SRC = '(' + hrPick.toString() + ')();';
+  setInterval(function () {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neEmpPick || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }, 900);
+})();
