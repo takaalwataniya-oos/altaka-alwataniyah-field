@@ -201,8 +201,12 @@ function nextNo(prefix, date) {
 function audit(u, action, entity, id, details, ip) {
   run('INSERT INTO audit(at,user,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?)', nowIso(), u ? u.username : '', action, entity, String(id == null ? '' : id), details ? JSON.stringify(details).slice(0, 4000) : null, ip || null);
 }
+// فواتير البيع والشراء: التاريخ حر ويمكن اختيار تاريخ سابق (2026-12-05) — لا يُطبَّق عليها قفل الفترة
+let LOCK_OFF = 0;
+function noLock(fn) { LOCK_OFF++; try { return fn(); } finally { LOCK_OFF--; } }
 function checkDate(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) throw new Bad('التاريخ غير صحيح');
+  if (LOCK_OFF) return;
   const lock = getSet('lock_date');
   if (lock && d <= lock) throw new Bad('الفترة مقفلة حتى ' + lock + ' — لا يمكن التسجيل أو الإلغاء بتاريخ سابق');
 }
@@ -942,6 +946,18 @@ route('POST', '/api/items', 'store', async (req, u) => {
   const id = upsert('items', ITEM_COLS, b);
   audit(u, b.id ? 'update' : 'create', 'item', id, b); return { ok: true, id };
 });
+/* إضافة مادة جديدة من نافذة الفاتورة مباشرة (لمن يملك صلاحية المبيعات أو المشتريات) */
+route('POST', '/api/items/quick', 'auth', async (req, u) => {
+  const b = await readJson(req); need(u, invPerm(b.inv_type));
+  const name = String(b.name || '').trim(); if (!name) throw new Bad('اكتب اسم المادة');
+  const ex = one('SELECT id FROM items WHERE name=? AND active=1', name); if (ex) return { ok: true, id: ex.id, existed: true };
+  const num = k => b[k] === '' || b[k] == null ? null : Number(b[k]);
+  ['sale_price', 'price_wholesale', 'price_agent'].forEach(k => { if (num(k) != null && !(num(k) >= 0)) throw new Bad('الأسعار لا تكون سالبة'); });
+  if (b.barcode && one('SELECT 1 x FROM items WHERE barcode=? OR code=?', b.barcode, b.barcode)) throw new Bad('الباركود مستخدم لمادة أخرى');
+  const id = upsert('items', ITEM_COLS, { name, unit: String(b.unit || '').trim() || 'قطعة', stock: b.stock === false || b.stock === 0 ? 0 : 1, active: 1, category: String(b.category || '').trim() || null,
+    barcode: String(b.barcode || '').trim() || null, sale_price: num('sale_price'), price_wholesale: num('price_wholesale'), price_agent: num('price_agent'), sale_currency: 'IQD' });
+  audit(u, 'create', 'item', id, { name, from: 'invoice' }); return { ok: true, id };
+});
 /* إدارة أسعار المواد: تعديل جماعي للأسعار الثلاثة */
 route('POST', '/api/items/prices', 'store', async (req, u) => {
   const b = await readJson(req); const rows = Array.isArray(b.rows) ? b.rows : [];
@@ -1119,11 +1135,11 @@ route('POST', '/api/invoices', 'auth', async (req, u) => {
     const qid = saveQuote(Object.assign({}, b, { party_id: Number(b.party_id) === Number(getSet('def_customer')) ? null : b.party_id, customer_name: b.cust_name || null, customer_phone: b.cust_phone || null, terms: b.terms || getSet('quote_terms'), status: 'draft' }), u);
     return { ok: true, quote_id: qid };
   }
-  const id = createInvoice(b, u); audit(u, 'create', 'invoice', id, { type: b.type, pay: b.pay_type, lines: b.lines && b.lines.length }); return { ok: true, id };
+  const id = noLock(() => createInvoice(b, u)); audit(u, 'create', 'invoice', id, { type: b.type, pay: b.pay_type, lines: b.lines && b.lines.length }); return { ok: true, id };
 });
 route('POST', '/api/invoices/:id/edit', 'void', async (req, u, url, p) => {
   const b = await readJson(req); const old = one('SELECT type, no FROM invoices WHERE id=?', Number(p.id)); if (!old) throw new Bad('غير موجود', 404); need(u, invPerm(old.type));
-  const id = editInvoice(p.id, b, u); audit(u, 'edit', 'invoice', old.no, { old_id: Number(p.id), new_id: id }); return { ok: true, id };
+  const id = noLock(() => editInvoice(p.id, b, u)); audit(u, 'edit', 'invoice', old.no, { old_id: Number(p.id), new_id: id }); return { ok: true, id };
 });
 route('POST', '/api/invoices/:id/void', 'void', async (req, u, url, p) => { const b = await readJson(req); const x = one('SELECT type FROM invoices WHERE id=?', Number(p.id)); if (!x) throw new Bad('غير موجود', 404); need(u, invPerm(x.type)); const d = voidDoc('invoices', p.id, b.reason, u); audit(u, 'void', 'invoice', d.no, { reason: b.reason }); return { ok: true }; });
 route('GET', '/api/quotations', 'sales', (req, u, url) => listQ('quotations', Object.fromEntries(url.searchParams)));
