@@ -70,6 +70,8 @@ tr.g td{font-weight:600;background:#fbfcfb}
 .toolbar .sp{flex:1}
 .lines td{padding:4px}.lines input,.lines select{padding:5px 6px}
 .lines .del{color:var(--red);border:0;background:none;cursor:pointer;font-size:18px}
+.lines .itx{display:flex;gap:4px;align-items:center}.lines .itx .lin{flex:1;min-width:0}.lines .itx .newit{white-space:nowrap;padding:4px 8px}
+.lines .itx .lin.unk{border-color:#e0a800;background:#fffbea}
 .sum{margin-top:10px;display:grid;grid-template-columns:auto 160px;gap:4px 14px;justify-content:end;align-items:center}
 .sum b{direction:ltr;text-align:left}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#16241e;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
@@ -239,7 +241,7 @@ async function route(){if(!M)return;$('#side').classList.remove('open');closeDlg
   const parts=h.slice(2).split('/'),[a,b,c]=parts;const V=$('#view');V.innerHTML='<p class="mut">جارٍ التحميل…</p>';
   try{
     if(!a)return navOk('reports.sales')?pgDash():pgHomeLite();
-    const R={quotes:pgQuotes,quote:()=>pgQuote(b),sales:()=>pgInvoices('sale'),purchases:()=>pgInvoices('purchase'),invoice:()=>b==='new'?pgInvoiceForm(c):pgInvoiceView(b),
+    const R={quotes:pgQuotes,quote:()=>pgQuote(b),sales:()=>pgInvoices('sale'),purchases:()=>pgInvoices('purchase'),invoice:()=>b==='new'?pgInvoiceForm(c):b==='edit'?pgInvoiceEdit(c):pgInvoiceView(b),
       vouchers:()=>pgVouchers(b),voucher:()=>b==='new'?pgVoucherForm(c):pgVoucherView(b),journals:pgJournals,journal:()=>b==='new'?pgJournalForm():pgJournalView(b),
       parties:()=>pgParties(b),items:pgItems,stock:pgStock,stockdoc:()=>b==='new'?pgStockForm(c):pgStockView(b),warehouses:pgWarehouses,projects:pgProjects,
       accounts:pgAccounts,settings:pgSettings,search:()=>pgSearch(decodeURIComponent(b||'')),users:pgUsers,password:pgPassword,r:()=>pgReport(b,c)};
@@ -277,11 +279,24 @@ async function pgDash(){setTitle('لوحة القيادة');const d=await api('/
 const r2c=x=>Math.round(x*100)/100;
 const TIERS={r:'مفرد',w:'جملة',a:'وكيل'};
 function tierPrice(it,t){if(!it)return null;const v=t==='w'?it.price_wholesale:t==='a'?it.price_agent:it.sale_price;return v==null||v===''?null:Number(v)}
+/* نافذة إضافة مادة جديدة إلى المخزن من الفاتورة مباشرة */
+function newItemDlg(name,invType,done){
+  dlg(`<h3>إضافة مادة جديدة إلى المخزن</h3><div class="row"><div class="f"><label>اسم المادة *</label><input id="nI_n" value="${esc(name||'')}"></div><div class="f s"><label>الوحدة</label><input id="nI_u" value="قطعة"></div></div>
+   <div class="row" style="margin-top:8px"><div class="f s"><label>سعر البيع (مفرد)</label><input id="nI_p" inputmode="decimal" dir="ltr"></div><div class="f s"><label>سعر الجملة</label><input id="nI_w" inputmode="decimal" dir="ltr"></div><div class="f s"><label>سعر الوكيل</label><input id="nI_a" inputmode="decimal" dir="ltr"></div></div>
+   <div class="row" style="margin-top:8px"><div class="f"><label>الفئة</label><input id="nI_c"></div><div class="f s"><label>الباركود</label><input id="nI_b" dir="ltr"></div><label style="display:flex;gap:6px;align-items:center;margin-top:18px"><input type="checkbox" id="nI_s" checked style="width:auto"> مادة مخزنية</label></div>
+   <p class="mut" style="font-size:13px">تُحفظ المادة في قائمة المواد فوراً، وتُضاف كميتها للمخزن عند ترحيل فاتورة الشراء.</p>
+   <div class="row"><button class="btn pri" id="nI_ok">حفظ المادة</button><button class="btn" id="nI_x">إلغاء</button></div>`);
+  $('#nI_x').onclick=closeDlg;$('#nI_n').focus();
+  $('#nI_ok').onclick=async()=>{const b={name:$('#nI_n').value.trim(),unit:$('#nI_u').value.trim(),sale_price:$('#nI_p').value,price_wholesale:$('#nI_w').value,price_agent:$('#nI_a').value,category:$('#nI_c').value,barcode:$('#nI_b').value.trim(),stock:$('#nI_s').checked,inv_type:invType};
+    if(!b.name)return toast('اكتب اسم المادة');$('#nI_ok').disabled=true;
+    try{const r=await post('/api/items/quick',b);await loadMeta();const dl=$('#dlItems');if(dl)dl.innerHTML=M.items.filter(i=>i.active).map(i=>`<option value="${esc(i.name)}">${i.code?esc(i.code):''}</option>`).join('');
+      closeDlg();toast(r.existed?'المادة موجودة مسبقاً وتم اختيارها':'حُفظت المادة في المخزن');done&&done(M.items.find(i=>i.id==r.id))}catch(e){$('#nI_ok').disabled=false;toast(e.message)}}}
 function linesEditor(lines,opt){opt=opt||{};const L=(lines&&lines.length?lines:[{}]).map(l=>Object.assign({qty:1},l));
-  const html=`<div class="tw" style="max-height:none"><table class="lines" id="LT"><thead><tr><th style="width:26%">المادة</th><th>الوصف</th>${opt.account?'<th style="width:18%">الحساب (للخدمات)</th>':''}<th style="width:90px">الكمية</th><th style="width:96px">الوحدة</th><th style="width:150px">السعر</th><th style="width:130px" class="n">المجموع</th><th style="width:30px"></th></tr></thead><tbody></tbody></table></div>
+  const html=`${opt.typed?`<datalist id="dlItems">${M.items.filter(i=>i.active).map(i=>`<option value="${esc(i.name)}">${i.code?esc(i.code):''}</option>`).join('')}</datalist>`:''}<div class="tw" style="max-height:none"><table class="lines" id="LT"><thead><tr><th style="width:${opt.typed?30:26}%">المادة</th><th>الوصف</th>${opt.account?'<th style="width:18%">الحساب (للخدمات)</th>':''}<th style="width:90px">الكمية</th><th style="width:96px">الوحدة</th><th style="width:150px">${esc(opt.priceLabel||'السعر')}</th><th style="width:130px" class="n">المجموع</th><th style="width:30px"></th></tr></thead><tbody></tbody></table></div>
    <button class="btn sm" style="margin-top:6px" id="addL">+ سطر</button>`;
   function row(l){const tr=document.createElement('tr');
-    tr.innerHTML=`<td><select class="li">${itemOpts(l.item_id)}</select></td><td><input class="ld" value="${esc(l.description||'')}"></td>${opt.account?`<td><select class="la"><option value="">تلقائي</option>${accOpts(l.account_code,opt.account)}</select></td>`:''}
+    const itName=()=>{const it=M.items.find(i=>i.id==l.item_id);return it?it.name:(l.description||'')};
+    tr.innerHTML=`<td>${opt.typed?`<div class="itx"><input type="hidden" class="li" value="${l.item_id||''}"><input class="lin" list="dlItems" placeholder="اكتب اسم المادة" value="${esc(l.item_id||l.description?itName():'')}"><button type="button" class="btn sm newit" title="إضافة مادة جديدة إلى المخزن">+ مادة</button></div>`:`<select class="li">${itemOpts(l.item_id)}</select>`}</td><td><input class="ld" value="${esc(l.description||'')}"></td>${opt.account?`<td><select class="la"><option value="">تلقائي</option>${accOpts(l.account_code,opt.account)}</select></td>`:''}
      <td><input class="lq" inputmode="decimal" dir="ltr" value="${l.pack_unit?l.pack_count:(l.qty||'')}"></td><td><select class="lu"></select></td><td>${opt.price?`<select class="lr" title="نوع السعر">${Object.entries(TIERS).map(([k,v])=>`<option value="${k}" ${(l.tier||(opt.tier&&opt.tier())||'r')===k?'selected':''}>${v}</option>`).join('')}</select>`:''}<input class="lp" inputmode="decimal" dir="ltr" value="${l.pack_unit?l.pack_price:(l.unit_price!=null?l.unit_price:'')}"></td><td class="n lt"></td><td><button class="del" title="حذف">×</button></td>`;
     const units=(pick)=>{const it=M.items.find(i=>i.id==tr.querySelector('.li').value);const u=tr.querySelector('.lu');
       u.innerHTML=`<option value="">${esc((it&&it.unit)||'—')}</option>`+(it&&it.pack_unit&&it.pack_qty>1?`<option value="p">${esc(it.pack_unit)} (${num(it.pack_qty)})</option>`:'');u.value=pick&&u.querySelector('option[value="p"]')?'p':'';u.disabled=u.options.length<2};
@@ -294,10 +309,20 @@ function linesEditor(lines,opt){opt=opt||{};const L=(lines&&lines.length?lines:[
     if(opt.price)tr.querySelector('.lr').onchange=()=>{fill(true);opt.onChange&&opt.onChange()};
     tr.querySelector('.li').onchange=e=>{const it=M.items.find(i=>i.id==e.target.value);units(false);if(it){if(!tr.querySelector('.ld').value||tr.querySelector('.ld').dataset.auto)tr.querySelector('.ld').value=it.name,tr.querySelector('.ld').dataset.auto=1;fill(true)}opt.onChange&&opt.onChange()};
     tr.querySelector('.del').onclick=()=>{tr.remove();opt.onChange&&opt.onChange()};
+    // المادة تُكتب يدوياً: تُربط بالمادة المطابقة بالاسم أو الرمز أو الباركود، وإلا تبقى وصفاً حراً ويمكن إضافتها إلى المخزن بزر «+ مادة»
+    if(opt.typed){const li=tr.querySelector('.li'),lin=tr.querySelector('.lin'),ld=tr.querySelector('.ld');
+      const match=v=>{v=String(v||'').trim().toLowerCase();if(!v)return null;return M.items.find(i=>i.active&&String(i.name).trim().toLowerCase()===v)||M.items.find(i=>i.active&&((i.code&&String(i.code).toLowerCase()===v)||(i.barcode&&String(i.barcode).toLowerCase()===v)))};
+      const mark=()=>lin.classList.toggle('unk',!!lin.value.trim()&&!li.value);
+      tr.linkItem=(it,fromTyping)=>{const prev=li.value;li.value=it?it.id:'';if(it){lin.value=it.name}
+        if(it){if(prev!=li.value){units(false);if(!ld.value||ld.dataset.auto){ld.value=it.name;ld.dataset.auto=1}fill(true)}}
+        else{if(prev)units(false);if(!ld.value||ld.dataset.auto){ld.value=lin.value.trim();ld.dataset.auto=1}}
+        mark();opt.onChange&&opt.onChange()};
+      lin.addEventListener('change',()=>tr.linkItem(match(lin.value)));lin.addEventListener('input',()=>{const it=match(lin.value);if(it&&String(it.name).trim()===lin.value.trim())tr.linkItem(it);else if(li.value&&!it){li.value='';units(false);mark()}else mark()});
+      tr.querySelector('.newit').onclick=()=>newItemDlg(lin.value.trim(),opt.invType,it=>tr.linkItem(it));mark()}
     tr.querySelectorAll('input').forEach(i=>i.oninput=()=>opt.onChange&&opt.onChange());return tr}
   return {setTier(t){$$('#LT tbody tr').forEach(tr=>{const r=tr.querySelector('.lr');if(r){r.value=t;tr.fillPrice&&tr.fillPrice(true)}});opt.onChange&&opt.onChange()},html,mount(){const tb=$('#LT tbody');L.forEach(l=>tb.appendChild(row(l)));$('#addL').onclick=()=>{tb.appendChild(row({qty:1}));opt.onChange&&opt.onChange()};opt.onChange&&opt.onChange()},
     read(){return $$('#LT tbody tr').map(tr=>{const q=Number(tr.querySelector('.lq').value)||0,p=Number(tr.querySelector('.lp').value)||0,pk=tr.querySelector('.lu').value==='p';
-      return {tier:tr.querySelector('.lr')?tr.querySelector('.lr').value:undefined,item_id:tr.querySelector('.li').value||null,description:tr.querySelector('.ld').value,account_code:tr.querySelector('.la')?tr.querySelector('.la').value||null:null,qty:q,unit_price:p,pack_count:pk?q:null,pack_price:pk?p:null}})},
+      return {tier:tr.querySelector('.lr')?tr.querySelector('.lr').value:undefined,item_id:tr.querySelector('.li').value||null,description:tr.querySelector('.ld').value||(tr.querySelector('.lin')?tr.querySelector('.lin').value.trim():''),account_code:tr.querySelector('.la')?tr.querySelector('.la').value||null:null,qty:q,unit_price:p,pack_count:pk?q:null,pack_price:pk?p:null}})},
     totals(){let s=0;$$('#LT tbody tr').forEach(tr=>{const t=(Number(tr.querySelector('.lq').value)||0)*(Number(tr.querySelector('.lp').value)||0);s+=t;tr.querySelector('.lt').textContent=num(t)});return s}}}
 
 /* ================= عروض الأسعار ================= */
@@ -326,32 +351,51 @@ async function pgInvoices(t){setTitle(t==='sale'?'فواتير البيع':'فو
   ${rows.map(r=>`<tr class="click ${r.status==='void'?'void':''}" onclick="go('#/invoice/${r.id}')"><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.party)}</td><td>${esc(r.project||'')}</td><td class="n">${money(r.total,r.currency)}</td><td class="n">${iqd(r.total*r.rate)}</td><td>${st(r.status)}</td></tr>`).join('')||'<tr><td colspan=7 class="mut">لا توجد فواتير في هذه الفترة</td></tr>'}
   <tr class="tot"><td colspan=5>المجموع (${live.length} فاتورة)</td><td class="n">${iqd(live.reduce((s,r)=>s+r.total*r.rate,0))}</td><td></td></tr></table></div>`;
   $('#fGo').onclick=()=>{LS.set('f_inv',{from:$('#fF').value,to:$('#fT').value});route()}}
-function pgInvoiceForm(t){t=String(t||'').split('?')[0]==='purchase'?'purchase':'sale';const fq=t==='sale'?LS.get('fromQuote',null):null;LS.del('fromQuote');
-  const qp=new URLSearchParams(location.hash.split('?')[1]||'');const pre=qp.get('party')?M.parties.find(x=>x.id==qp.get('party')):null;
-  const d=fq||{date:today(),currency:pre?pre.currency||'IQD':'IQD',lines:[],party_id:pre?pre.id:null};setTitle(t==='sale'?'فاتورة بيع جديدة':'فاتورة شراء جديدة');
-  const E=linesEditor(d.lines,{price:t==='sale',tier:()=>$('#iTier')?$('#iTier').value:'r',account:a=>t==='sale'?a.type==='revenue':(a.type==='expense'||a.type==='asset'),onChange:()=>calc()});
-  $('#view').innerHTML=`<div class="card"><div class="row"><div class="f"><label>${t==='sale'?'الزبون':'المورد'} *</label><select id="iP">${partyOpts(d.party_id,t==='sale'?['customer','both']:['supplier','both'])}</select></div>
-   <div class="f s"><label>التاريخ</label><input id="iD" type="date" value="${d.date||today()}"></div><div class="f s"><label>الاستحقاق</label><input id="iDue" type="date"></div>
-   <div class="f s"><label>العملة</label><select id="iC">${curOpts(d.currency)}</select></div>${t==='sale'?`<div class="f s"><label>نوع السعر</label><select id="iTier">${Object.entries(TIERS).map(([k,v])=>`<option value="${k}">سعر ${v}</option>`).join('')}</select></div>`:''}<div class="f s" id="rateBox"><label>سعر الصرف</label><input id="iR" dir="ltr" value="${set('usd_rate')}"></div></div>
-   <div class="row" style="margin-top:8px"><div class="f"><label>المشروع</label><select id="iPr">${projOpts(d.project_id)}</select></div><div class="f"><label>المخزن</label><select id="iW">${whOpts()}</select></div>${t==='purchase'?'<div class="f s"><label>رقم فاتورة المورد</label><input id="iSR"></div>':''}</div></div>
+const EXP_LINE='مصاريف الفاتورة';
+async function pgInvoiceEdit(id){const d=await api('/api/invoices/'+id);if(d.status!=='posted')throw new Error('لا تُعدَّل إلا الفاتورة المرحّلة');pgInvoiceForm(d.type,d)}
+function pgInvoiceForm(t,ed){t=String(t||'').split('?')[0]==='purchase'?'purchase':'sale';const fq=!ed&&t==='sale'?LS.get('fromQuote',null):null;if(!ed)LS.del('fromQuote');
+  const qp=new URLSearchParams(location.hash.split('?')[1]||'');const pre=!ed&&qp.get('party')?M.parties.find(x=>x.id==qp.get('party')):null;
+  const d=ed?Object.assign({},ed):(fq||{date:today(),currency:pre?pre.currency||'IQD':'IQD',lines:[],party_id:pre?pre.id:null});
+  // المصاريف: في الشراء تُوزَّع على كلفة المواد، وفي البيع سطر «مصاريف الفاتورة» على الزبون
+  let exp0=0;if(ed){if(t==='purchase')exp0=(d.expenses_list||[]).reduce((s,e)=>s+(Number(e.amount)||0),0);else{const xl=d.lines.find(l=>!l.item_id&&l.description===EXP_LINE);if(xl){exp0=Number(xl.total)||Number(xl.unit_price)||0;d.lines=d.lines.filter(l=>l!==xl)}}}
+  const pay0=ed?(['cash','partial','credit'].includes(d.pay_type)?d.pay_type:'credit'):'credit';
+  setTitle(ed?(t==='sale'?'تعديل فاتورة البيع ':'تعديل فاتورة الشراء ')+d.no:(t==='sale'?'فاتورة بيع جديدة':'فاتورة شراء جديدة'));
+  const pty=p=>M.parties.find(x=>x.id==p);
+  const E=linesEditor(d.lines,{typed:true,invType:t,priceLabel:t==='purchase'?'سعر الكلفة':'السعر',price:t==='sale',tier:()=>$('#iTier')?$('#iTier').value:'r',account:a=>t==='sale'?a.type==='revenue':(a.type==='expense'||a.type==='asset'),onChange:()=>calc()});
+  $('#view').innerHTML=`<div class="card">${ed?`<p class="mut" style="margin-top:0">تعديل الفاتورة يُلغي قيدها وحركتها المخزنية وسنداتها التلقائية ويُعيد ترحيلها بالرقم نفسه.</p>`:''}<div class="row"><div class="f"><label>${t==='sale'?'الزبون':'المورد'} *</label><select id="iP">${partyOpts(d.party_id,t==='sale'?['customer','both']:['supplier','both'])}</select></div>
+   <div class="f s"><label>رقم الهاتف</label><input id="iPh" dir="ltr" inputmode="tel" value="${esc(d.cust_phone||(d.party_id&&pty(d.party_id)?pty(d.party_id).phone||'':''))}"></div>
+   <div class="f s"><label>التاريخ</label><input id="iD" type="date" value="${d.date||today()}"></div><div class="f s"><label>الاستحقاق</label><input id="iDue" type="date" value="${d.due_date||''}"></div>
+   <div class="f s"><label>العملة</label><select id="iC">${curOpts(d.currency)}</select></div>${t==='sale'?`<div class="f s"><label>نوع السعر</label><select id="iTier">${Object.entries(TIERS).map(([k,v])=>`<option value="${k}" ${d.price_tier===k?'selected':''}>سعر ${v}</option>`).join('')}</select></div>`:''}<div class="f s" id="rateBox"><label>سعر الصرف</label><input id="iR" dir="ltr" value="${ed&&d.currency==='USD'?d.rate:set('usd_rate')}"></div></div>
+   <div class="row" style="margin-top:8px"><div class="f"><label>المشروع</label><select id="iPr">${projOpts(d.project_id)}</select></div><div class="f"><label>المخزن</label><select id="iW">${whOpts(d.warehouse_id)}</select></div>${t==='purchase'?`<div class="f s"><label>رقم فاتورة المورد</label><input id="iSR" value="${esc(d.supplier_ref||'')}"></div>`:''}</div></div>
   <div class="card">${E.html}
-   <div class="sum"><span>المجموع</span><b id="iS"></b><span>الخصم</span><input id="iDs" dir="ltr" value="${d.discount||0}" style="width:160px"><span>ضريبة / رسوم</span><input id="iTx" dir="ltr" value="0" style="width:160px"><span>الإجمالي</span><b id="iT"></b><span class="mut" id="iTI"></span><span></span></div>
-   <div class="f" style="margin-top:8px"><label>ملاحظات</label><input id="iN"></div>
-   <p class="mut" style="font-size:13px">المواد المخزنية تُخرج/تُدخل للمخزن تلقائياً بالكلفة المتوسطة، والسطر بلا مادة يُعامل كخدمة${t==='sale'?' (إيراد خدمات)':' (مصروف خدمي أو الحساب المختار)'}. القيد المحاسبي يُنشأ تلقائياً.</p></div>
-  <div class="row"><button class="btn pri" id="iSave">حفظ وترحيل</button><a class="btn" href="#/${t==='sale'?'sales':'purchases'}">إلغاء</a></div>`;
-  function calc(){const s=E.totals(),tot=s-(Number($('#iDs').value)||0)+(Number($('#iTx').value)||0),c=$('#iC').value;$('#iS').textContent=num(s);$('#iT').textContent=money(tot,c);$('#iTI').textContent=c==='USD'?'≈ '+iqd(tot*(Number($('#iR').value)||0))+' د.ع':'';$('#rateBox').style.visibility=c==='USD'?'visible':'hidden'}
-  E.mount();if($('#iTier'))$('#iTier').onchange=()=>E.setTier($('#iTier').value);['#iDs','#iTx','#iR'].forEach(s=>$(s).oninput=calc);$('#iC').onchange=calc;
-  $('#iP').onchange=()=>{const p=M.parties.find(x=>x.id==$('#iP').value);if(p){$('#iC').value=p.currency||'IQD';calc()}};
-  $('#iSave').onclick=async()=>{const b={type:t,party_id:$('#iP').value,date:$('#iD').value,due_date:$('#iDue').value,currency:$('#iC').value,rate:$('#iR').value,project_id:$('#iPr').value||null,warehouse_id:$('#iW').value,supplier_ref:$('#iSR')?$('#iSR').value:null,discount:Number($('#iDs').value)||0,tax:Number($('#iTx').value)||0,notes:$('#iN').value,lines:E.read(),quote_id:d.quote_id||null};
-    $('#iSave').disabled=true;try{const r=await post('/api/invoices',b);toast('تم ترحيل الفاتورة');await loadMeta();go('#/invoice/'+r.id)}catch(e){$('#iSave').disabled=false;toast(e.message)}}}
+   <div class="sum"><span>المجموع</span><b id="iS"></b><span>الخصم</span><input id="iDs" dir="ltr" value="${d.discount||0}" style="width:160px"><span>ضريبة / رسوم</span><input id="iTx" dir="ltr" value="${d.tax||0}" style="width:160px"><span></span><span></span></div>
+   <div class="sum"><span>المصاريف</span><input id="iEx" dir="ltr" inputmode="decimal" value="${exp0||0}" style="width:160px"><span>طريقة التسديد</span><select id="iPay" style="width:160px"><option value="cash" ${pay0==='cash'?'selected':''}>نقد</option><option value="partial" ${pay0==='partial'?'selected':''}>واصل جزئي</option><option value="credit" ${pay0==='credit'?'selected':''}>آجل</option></select><span id="iPdL">المبلغ الواصل</span><input id="iPd" dir="ltr" inputmode="decimal" value="${pay0==='partial'?d.paid||'':''}" style="width:160px"></div>
+   <div class="sum"><span>الإجمالي</span><b><span id="iT"></span> <span class="mut" id="iTI" style="font-weight:400"></span></b><span id="iRmL">المتبقي</span><b id="iRm"></b></div>
+   <p class="mut" style="font-size:13px;margin:4px 0">${t==='purchase'?'المصاريف (نقل، تحميل، كمرك…) تُوزَّع على كلفة المواد وتُضاف إلى المبلغ المستحق للمورد.':'المصاريف تُضاف إلى الفاتورة كسطر «مصاريف الفاتورة» على الزبون.'} النقد والواصل الجزئي يُنشئان سند ${t==='sale'?'قبض':'صرف'} تلقائياً بالمبلغ المدفوع.</p>
+   <div class="f" style="margin-top:8px"><label>ملاحظات</label><input id="iN" value="${esc(d.notes||'')}"></div>
+   <p class="mut" style="font-size:13px">اكتب اسم المادة؛ إن لم تكن موجودة يظهر الحقل باللون الأصفر ويمكنك إضافتها للمخزن بزر «+ مادة». المواد المخزنية تُخرج/تُدخل للمخزن تلقائياً بالكلفة المتوسطة، والسطر بلا مادة يُعامل كخدمة${t==='sale'?' (إيراد خدمات)':' (مصروف خدمي أو الحساب المختار)'}. القيد المحاسبي يُنشأ تلقائياً.</p></div>
+  <div class="row"><button class="btn pri" id="iSave">${ed?'حفظ التعديل':'حفظ وترحيل'}</button><a class="btn" href="#/${ed?'invoice/'+d.id:(t==='sale'?'sales':'purchases')}">إلغاء</a></div>`;
+  const nv=s=>Number(String(s==null?'':s).replace(/,/g,''))||0;
+  function total(){return E.totals()-nv($('#iDs').value)+nv($('#iTx').value)+nv($('#iEx').value)}
+  function calc(){const s=E.totals(),tot=total(),c=$('#iC').value,pay=$('#iPay').value,pd=pay==='cash'?tot:pay==='partial'?nv($('#iPd').value):0;$('#iS').textContent=num(s);$('#iT').textContent=money(tot,c);$('#iTI').textContent=c==='USD'?'≈ '+iqd(tot*(Number($('#iR').value)||0))+' د.ع':'';$('#rateBox').style.visibility=c==='USD'?'visible':'hidden';
+    $('#iPdL').style.visibility=$('#iPd').style.visibility=pay==='partial'?'visible':'hidden';$('#iRm').textContent=money(Math.max(0,tot-pd),c)}
+  E.mount();if($('#iTier'))$('#iTier').onchange=()=>E.setTier($('#iTier').value);['#iDs','#iTx','#iR','#iEx','#iPd'].forEach(s=>$(s).oninput=calc);$('#iC').onchange=calc;$('#iPay').onchange=()=>{calc();if($('#iPay').value==='partial')$('#iPd').focus()};
+  $('#iP').onchange=()=>{const p=pty($('#iP').value);if(p){$('#iC').value=p.currency||'IQD';if(p.phone||!$('#iPh').dataset.typed)$('#iPh').value=p.phone||'';calc()}};$('#iPh').oninput=()=>{$('#iPh').dataset.typed=1};calc();
+  $('#iSave').onclick=async()=>{const ex=nv($('#iEx').value),pay=$('#iPay').value,lines=E.read().filter(l=>l.item_id||String(l.description||'').trim()||l.unit_price);
+    if(ex<0)return toast('المصاريف لا تكون سالبة');if(pay==='partial'&&!(nv($('#iPd').value)>0))return toast('اكتب المبلغ الواصل');
+    if(t==='sale'&&ex>0)lines.push({item_id:null,description:EXP_LINE,qty:1,unit_price:ex});
+    const b={type:t,party_id:$('#iP').value,cust_phone:$('#iPh').value.trim(),date:$('#iD').value,due_date:$('#iDue').value,currency:$('#iC').value,rate:$('#iR').value,project_id:$('#iPr').value||null,warehouse_id:$('#iW').value,supplier_ref:$('#iSR')?$('#iSR').value:null,discount:nv($('#iDs').value),tax:nv($('#iTx').value),notes:$('#iN').value,lines,quote_id:d.quote_id||null,
+      price_tier:$('#iTier')?$('#iTier').value:null,pay_type:pay,paid:pay==='partial'?nv($('#iPd').value):0};
+    if(t==='purchase'){b.expenses=ex>0?[{desc:'مصاريف',amount:ex}]:[];b.distribute=true;b.exp_pay='supplier'}
+    $('#iSave').disabled=true;try{const r=await post(ed?`/api/invoices/${d.id}/edit`:'/api/invoices',b);toast(ed?'حُفظ التعديل وأُعيد ترحيل الفاتورة':'تم ترحيل الفاتورة');await loadMeta();go('#/invoice/'+r.id)}catch(e){$('#iSave').disabled=false;toast(e.message)}}}
 async function pgInvoiceView(id){const d=await api('/api/invoices/'+id);setTitle((d.type==='sale'?'فاتورة بيع ':'فاتورة شراء ')+d.no);
   $('#view').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(d.no)}</b> ${st(d.status)}<div class="mut">${d.date}${d.due_date?' · الاستحقاق '+d.due_date:''}</div></div><div style="text-align:left"><div class="mut">الإجمالي</div><b style="font-size:20px">${money(d.total,d.currency)}</b>${d.currency==='USD'?`<div class="mut">سعر الصرف ${num(d.rate)} = ${iqd(d.total*d.rate)} د.ع</div>`:''}</div></div>
-   <p>${d.type==='sale'?'الزبون':'المورد'}: <b>${esc(d.party)}</b>${d.project?' · المشروع: '+esc(d.project):''} · المخزن: ${esc(d.warehouse||'')}${d.supplier_ref?' · فاتورة المورد: '+esc(d.supplier_ref):''}</p>
+   <p>${d.type==='sale'?'الزبون':'المورد'}: <b>${esc(d.party)}</b>${d.party_phone?' · الهاتف: <span dir="ltr">'+esc(d.party_phone)+'</span>':''}${d.pay_type?' · التسديد: '+({cash:'نقد',partial:'واصل جزئي',credit:'آجل',installment:'أقساط'}[d.pay_type]||''):''}${d.project?' · المشروع: '+esc(d.project):''} · المخزن: ${esc(d.warehouse||'')}${d.supplier_ref?' · فاتورة المورد: '+esc(d.supplier_ref):''}</p>
    <table><tr><th>#</th><th>البيان</th><th class="n">الكمية</th><th class="n">السعر</th><th class="n">المجموع</th><th>الحساب</th></tr>${d.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.description)}</td><td class="n">${l.pack_unit?`${num(l.pack_count)} ${esc(l.pack_unit)}<div class="mut" style="font-size:12px">= ${num(l.qty)} ${esc(unitOf(l)||'قطعة')}</div>`:num(l.qty)}</td><td class="n">${l.pack_unit?num(l.pack_price)+' / '+esc(l.pack_unit):num(l.unit_price)}</td><td class="n">${num(l.total)}</td><td class="mut">${esc(accName(l.account_code))}</td></tr>`).join('')}
-   <tr class="tot"><td colspan=4>المجموع</td><td class="n">${num(d.subtotal)}</td><td></td></tr>${d.discount?`<tr><td colspan=4>الخصم</td><td class="n">${num(d.discount)}</td><td></td></tr>`:''}${d.tax?`<tr><td colspan=4>ضريبة</td><td class="n">${num(d.tax)}</td><td></td></tr>`:''}<tr class="tot"><td colspan=4>الإجمالي</td><td class="n">${money(d.total,d.currency)}</td><td></td></tr></table>
+   <tr class="tot"><td colspan=4>المجموع</td><td class="n">${num(d.subtotal)}</td><td></td></tr>${d.discount?`<tr><td colspan=4>الخصم</td><td class="n">${num(d.discount)}</td><td></td></tr>`:''}${d.tax?`<tr><td colspan=4>ضريبة</td><td class="n">${num(d.tax)}</td><td></td></tr>`:''}${d.expenses?`<tr><td colspan=4>المصاريف (موزّعة على الكلفة)</td><td class="n">${num(d.expenses)}</td><td></td></tr>`:''}${d.expenses&&d.exp_pay==='supplier'?`<tr class="tot"><td colspan=4>المستحق للمورد مع المصاريف</td><td class="n">${money(d.total+d.expenses,d.currency)}</td><td></td></tr>`:''}<tr class="tot"><td colspan=4>الإجمالي</td><td class="n">${money(d.total,d.currency)}</td><td></td></tr></table>
    ${d.notes?`<p>ملاحظات: ${esc(d.notes)}</p>`:''}${d.status==='void'?`<p class="red">سبب الإلغاء: ${esc(d.void_reason||'')}</p>`:''}<p class="mut">المسدد بسندات مرتبطة: ${money(d.paid,d.currency)}</p></div>
   <div class="row"><button class="btn" onclick="printInvoice(${d.id})">طباعة / PDF</button>${d.status==='posted'&&P('gl')?`<a class="btn lime" href="#/voucher/new/${d.type==='sale'?'receipt':'payment'}?inv=${d.id}">${d.type==='sale'?'قبض':'تسديد'} المبلغ</a>`:''}
-   ${d.journal_id&&P('gl')?`<a class="btn" href="#/journal/${d.journal_id}">القيد المحاسبي</a>`:''}${d.status==='posted'&&P('void')?'<button class="btn red" id="vd">إلغاء الفاتورة</button>':''}<a class="btn" href="#/${d.type==='sale'?'sales':'purchases'}">رجوع</a></div>`;
+   ${d.journal_id&&P('gl')?`<a class="btn" href="#/journal/${d.journal_id}">القيد المحاسبي</a>`:''}${d.status==='posted'&&P('void')?`<a class="btn" href="#/invoice/edit/${d.id}">تعديل الفاتورة</a><button class="btn red" id="vd">إلغاء الفاتورة</button>`:''}<a class="btn" href="#/${d.type==='sale'?'sales':'purchases'}">رجوع</a></div>`;
   if($('#vd'))$('#vd').onclick=async()=>{const r=await ask('إلغاء الفاتورة '+d.no,'سبب الإلغاء (يُلغى القيد وتُعاد حركة المخزن)');if(!r)return;try{await post(`/api/invoices/${d.id}/void`,{reason:r});toast('أُلغيت الفاتورة');route()}catch(e){toast(e.message)}}}
 
 /* ================= السندات ================= */
