@@ -1103,7 +1103,11 @@ route('GET', '/api/invoices', 'auth', (req, u, url) => {
   if (q.party_id) { ex += ' AND d.party_id=?'; ps.push(Number(q.party_id)); }
   if (q.project_id) { ex += ' AND d.project_id=?'; ps.push(Number(q.project_id)); }
   if (q.q) { ex += ' AND (d.no LIKE ? OR d.receipt_no LIKE ? OR pa.name LIKE ? OR d.cust_name LIKE ?)'; const l = '%' + String(q.q).replace(/[%_]/g, '') + '%'; ps.push(l, l, l, l); }
-  return all(`${INV_SEL} WHERE d.date BETWEEN ? AND ? AND d.type IN (${types.map(() => '?').join(',')}) ${ex} ORDER BY d.date DESC, d.id DESC LIMIT 2000`, ...ps);
+  const rows = all(`${INV_SEL} WHERE d.date BETWEEN ? AND ? AND d.type IN (${types.map(() => '?').join(',')}) ${ex} ORDER BY d.date DESC, d.id DESC LIMIT 2000`, ...ps);
+  // الواصل من السندات المرتبطة بكل فاتورة، والمتبقي = الإجمالي (مع المصاريف المستحقة للمورد) − الواصل
+  const paid = {}; if (rows.length) for (const v of all(`SELECT invoice_id, SUM(amount*rate) s FROM vouchers WHERE status='posted' AND invoice_id IN (${rows.map(() => '?').join(',')}) GROUP BY invoice_id`, ...rows.map(r => r.id))) paid[v.invoice_id] = v.s;
+  rows.forEach(r => { const due = r2((r.total + (r.exp_pay === 'supplier' ? (r.expenses || 0) : 0)) * (r.rate || 1)); r.due_iqd = due; r.paid_iqd = r2(paid[r.id] || 0); r.remain_iqd = r.status === 'void' ? 0 : r2(Math.max(0, due - r.paid_iqd)); });
+  return rows;
 });
 /* التنقل بين الفواتير: الأولى، السابقة، التالية، الأخيرة */
 function navDoc(table, typeCol, type, id, dir) {
