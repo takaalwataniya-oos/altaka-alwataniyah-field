@@ -84,6 +84,7 @@ table.sg td.x{width:34px;text-align:center}table.sg td.x button{border:0;backgro
 .cl-row{display:grid;grid-template-columns:1fr 150px 1.3fr auto;gap:8px;align-items:center;margin-bottom:8px}
 @media(max-width:700px){.cl-row{grid-template-columns:1fr 1fr}.sg-wrap{max-height:none}}
 @media(max-width:700px){.ne-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ne-kpi{padding:8px 10px}.ne-kpi b{font-size:20px}.ne-kpi span{font-size:12.5px;line-height:1.35}.ne-ph p{display:none}.ne-ph h1{font-size:20px}.ne-wrap{padding:12px 10px 60px}.ne-table td,.ne-table th{padding:8px}.hide-sm{display:none}}
+.mf{position:relative;max-width:300px}.mf-b{text-align:right;cursor:pointer;min-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mf-p{position:absolute;top:calc(100% + 4px);right:0;z-index:50;background:#fff;border:1px solid #cfdcd6;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:260px;max-height:340px;overflow:auto;padding:6px}.mf-o{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}.mf-o:hover{background:#eef5f2}.mf-o input{width:17px;height:17px;accent-color:#194239}.mf-all{border-bottom:1px solid #e3ebe7;margin-bottom:4px;font-weight:700}
 </style></head>
 <body class="ne-ui">
 <div class="ne-wrap" id="app"><div class="ne-empty">جارٍ التحميل…</div></div>
@@ -534,19 +535,19 @@ function mcPick(btn,col){
 function colW(c){return {area:260,phone:140,date:150,time:110,select:150,choice:200,rating:110,num:100}[c.type]||160}
 function fit(t){t.style.height='auto';t.style.height=Math.max(36,t.scrollHeight)+'px'}
 async function viewSheet(key){
-  var d=await api('/sheets/'+key);if(SH.key!==key){SH={q:'',f:'',desc:false,key:key}}
+  var d=await api('/sheets/'+key);if(SH.key!==key){SH={q:'',f:[],desc:false,key:key}}if(!Array.isArray(SH.f))SH.f=SH.f?[SH.f]:[];
   var cols=d.cols,rows=d.rows.slice();
   var fc=cols.filter(function(c){return c.type==='select'||c.type==='choice'})[0];
   var dateCol=cols.filter(function(c){return c.type==='date'})[0];
   render(head('grid',d.title,rows.length+' سطر · يُحفظ كل تعديل تلقائياً عند الانتقال من الخلية','<button class="ne-btn pri" id="shAdd">+ سطر جديد</button><button class="ne-btn" id="shPr">🖨 طباعة</button><button class="ne-btn" id="shX">⬇ Excel</button>'+(d.canCols?'<button class="ne-btn" id="shCols">⚙ الأعمدة</button>':'')+'<a class="ne-btn" href="#sheets">→ رجوع</a>')+
    '<div class="sg-bar"><input class="ne-input" id="shQ" placeholder="بحث في الجدول" value="'+esc(SH.q)+'" style="max-width:300px">'+
-   (fc?'<select class="ne-input" id="shF" style="max-width:240px"><option value="">'+esc(fc.t)+': الكل</option>'+(fc.opts||[]).concat([].concat.apply([],rows.map(function(r){return fc.type==='choice'?mcVals(r.c[fc.k]):[r.c[fc.k]]})).filter(Boolean)).filter(function(x,i,a){return a.indexOf(x)===i}).map(function(o){return '<option'+(o===SH.f?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>':'')+
+   (fc?'<div class="mf" id="shF"><button type="button" class="ne-input mf-b" id="shFb"></button><div class="mf-p" id="shFp" hidden><label class="mf-o mf-all"><input type="checkbox" value=""> '+esc(fc.t)+': الكل</label>'+(fc.opts||[]).concat([].concat.apply([],rows.map(function(r){return fc.type==='choice'?mcVals(r.c[fc.k]):[r.c[fc.k]]})).filter(Boolean)).filter(function(x,i,a){return a.indexOf(x)===i}).map(function(o){return '<label class="mf-o"><input type="checkbox" value="'+esc(o)+'"'+(SH.f.indexOf(o)>=0?' checked':'')+'> '+esc(o)+'</label>'}).join('')+'</div></div>':'')+
    '<button class="ne-btn sm" id="shSort">'+(SH.desc?'الأحدث أولاً ↓':'الأقدم أولاً ↑')+'</button><span class="sp"></span><span class="ne-small muted" id="shN"></span></div>'+
    cols.filter(function(c){return c.type==='choice'}).map(function(c){return '<datalist id="dl_'+esc(c.k)+'">'+(c.opts||[]).map(function(o){return '<option value="'+esc(o)+'">'}).join('')+'</datalist>'}).join('')+
    '<div class="sg-wrap"><table class="sg"><thead><tr><th>ت</th>'+cols.map(function(c){return '<th style="min-width:'+colW(c)+'px">'+esc(c.t)+'</th>'}).join('')+'<th></th></tr></thead><tbody id="shB"></tbody></table></div>');
   var tb=$('#shB');
   function rowHtml(r,i){return '<tr data-id="'+(r.id||'')+'"><td class="n" title="'+esc((r.by?'أضافه: '+r.by+' · '+when(r.at):'')+(r.ub?'\nآخر تعديل: '+r.ub+' · '+when(r.uat):''))+'">'+(i+1)+'</td>'+cols.map(function(c){return '<td>'+cellHtml(c,r.c[c.k])+'</td>'}).join('')+'<td class="x"><button type="button" title="حذف السطر" data-del>✕</button></td></tr>'}
-  function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f&&fc&&(fc.type==='choice'?mcVals(r.c[fc.k]).indexOf(SH.f)<0:r.c[fc.k]!==SH.f))return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
+  function visible(){var q=SH.q,list=rows.filter(function(r){if(SH.f.length&&fc&&!(fc.type==='choice'?mcVals(r.c[fc.k]).some(function(v){return SH.f.indexOf(v)>=0}):SH.f.indexOf(r.c[fc.k])>=0))return false;if(!q)return true;return cols.some(function(c){return String(r.c[c.k]||'').indexOf(q)>=0})});return SH.desc?list.slice().reverse():list}
   function draw(){var l=visible();tb.innerHTML=l.map(rowHtml).join('');$$('textarea',tb).forEach(fit);$('#shN').textContent=l.length+' من '+rows.length}
   draw();
   // الحفظ: أثناء الكتابة (بعد توقف قصير)، وعند ترك الخلية، وقبل إغلاق النافذة أو الانتقال. حفظ كل سطر بالتتابع حتى لا يتكرر السطر الجديد
@@ -569,13 +570,22 @@ async function viewSheet(key){
     try{if(id)await api('/sheets/'+key+'/rows/'+id+'/delete',{method:'POST'});rows=rows.filter(function(r){return r.id!==id&&r!==tr.__r});tr.remove();$('#shN').textContent=rows.length+' سطر';toast('حُذف السطر')}catch(e){toast(e.message,true)}});
   $('#shAdd').onclick=function(){
     var r={id:'',c:{}};cols.forEach(function(c){if(c.type==='date')r.c[c.k]=today()});var t1=cols.filter(function(c){return c.type==='time'})[0];if(t1)r.c[t1.k]=nowHm();
-    SH.q='';SH.f='';if($('#shQ'))$('#shQ').value='';
+    SH.q='';SH.f=[];if($('#shQ'))$('#shQ').value='';if(window.__mfSync)window.__mfSync();
     var html=rowHtml(r,rows.length),tmp=document.createElement('tbody');tmp.innerHTML=html;var tr=tmp.firstElementChild;tr.__r=r;
     if(SH.desc)tb.insertBefore(tr,tb.firstChild);else tb.appendChild(tr);
     var first=$('[data-k]',tr);tr.scrollIntoView({block:'center'});first.focus();
   };
   $('#shQ').oninput=function(){SH.q=this.value.trim();draw()};
-  if($('#shF'))$('#shF').onchange=function(){SH.f=this.value;draw()};
+  // تصفية بأكثر من خيار (2026-12-05): تُعرض الأسطر التي تطابق أي خيار من الخيارات المحددة
+  if($('#shF')){
+    var mfB=$('#shFb'),mfP=$('#shFp');
+    var mfSync=function(){$$('.mf-o input',mfP).forEach(function(i){i.checked=i.value?SH.f.indexOf(i.value)>=0:!SH.f.length});mfB.textContent=fc.t+': '+(!SH.f.length?'الكل':SH.f.length===1?SH.f[0]:SH.f.length+' خيارات')+' ▾';mfB.title=SH.f.join('، ')};
+    window.__mfSync=mfSync;mfSync();
+    mfB.onclick=function(ev){ev.stopPropagation();mfP.hidden=!mfP.hidden};
+    mfP.addEventListener('click',function(ev){ev.stopPropagation()});
+    mfP.addEventListener('change',function(ev){var v=ev.target.value;if(!v)SH.f=[];else SH.f=$$('.mf-o input',mfP).filter(function(i){return i.value&&i.checked}).map(function(i){return i.value});mfSync();draw()});
+    document.addEventListener('click',function(){if(mfP)mfP.hidden=true});
+  }
   $('#shSort').onclick=function(){SH.desc=!SH.desc;this.textContent=SH.desc?'الأحدث أولاً ↓':'الأقدم أولاً ↑';draw()};
   function fmt(c,v){v=v==null?'':String(v);if(c.type==='date'&&v)return dmy(v);if(c.type==='rating'&&v)return '★'.repeat(+v);return v}
   $('#shPr').onclick=function(){var l=visible();printHtml(d.title,'<div class="ttl">'+esc(d.title)+'</div><table class="ft"><tr><th style="width:28px">ت</th>'+cols.map(function(c){return '<th>'+esc(c.t)+'</th>'}).join('')+'</tr>'+l.map(function(r,i){return '<tr><td>'+(i+1)+'</td>'+cols.map(function(c){return '<td>'+esc(fmt(c,r.c[c.k])).replace(/\n/g,'<br>')+'</td>'}).join('')+'</tr>'}).join('')+'</table>',{landscape:cols.length>5})};
