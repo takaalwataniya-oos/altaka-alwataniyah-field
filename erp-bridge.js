@@ -1101,9 +1101,9 @@
     var old = document.getElementById('ne-xunits');
     if (!m || !canEditUnits()) { if (old) old.remove(); return; }
     var id = decodeURIComponent(m[1]);
-    var lab = [].slice.call(document.querySelectorAll('label')).filter(function (l) { return (l.textContent || '').trim() === 'الوحدة التنظيمية'; })[0];
+    var lab = [].slice.call(document.querySelectorAll('label')).filter(function (l) { var t = (l.textContent || '').trim(); return t.indexOf('الوحدة التنظيمية') === 0 && (l.querySelector('select') || t === 'الوحدة التنظيمية'); })[0];
     if (!lab) return;
-    var field = lab.parentNode; if (!field) return;
+    var field = lab.querySelector('select') ? lab : lab.parentNode; if (!field) return;
     if (old && old.dataset.id === id && old.previousElementSibling === field) return;
     if (old) old.remove();
     var card = document.createElement('div'); card.id = 'ne-xunits'; card.dataset.id = id;
