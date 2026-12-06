@@ -1262,3 +1262,174 @@
     });
   }, 900);
 })();
+
+/* ===== حقل «مرفقات (صور وفيديو)» في منشئ استمارات ERP — 2026-12-06 =====
+   · منشئ الاستمارات: نوع حقل جديد «مرفقات (صور وفيديو)» (t:'files')
+   · تعبئة الاستمارة: زر إرفاق صور/فيديو (من الكاميرا أو الملفات) — تُرفع إلى البوابة (/api/mobile/office/formfiles، حتى 300MB)
+   · القيمة المحفوظة في الطلب: «⟦مرفقات⟧ الاسم¦الرقم¦النوع ؛ …» وتُعرض صوراً ومقاطع في نافذة الطلب وفي الطباعة */
+(function () {
+  function hrFiles() {
+    if (window.__neFiles) return; window.__neFiles = 1;
+    var TAG = '⟦مرفقات⟧', SEP = ' ؛ ', TOPW = window.top;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function tok() { try { return TOPW.__NE && TOPW.__NE.field && TOPW.__NE.field.token; } catch (e) { return null; } }
+    function ensure() { if (tok()) return Promise.resolve(tok()); try { return TOPW.__neFieldSession().then(function () { return tok(); }); } catch (e) { return Promise.reject(new Error('أعد فتح الصفحة من منظومة ERP')); } }
+    function clean(n) { return String(n || 'ملف').replace(/[¦؛⟦⟧]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function kind(t, n) { if (/^image\//.test(t || '') || /\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(n)) return 'img'; if (/^video\//.test(t || '') || /\.(mp4|mov|webm|3gp|mkv|avi|m4v)$/i.test(n)) return 'vid'; return 'file'; }
+    function parse(v) { v = String(v || '').trim(); if (v.indexOf(TAG) !== 0) return null; return v.slice(TAG.length).split('؛').map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) { var p = s.split('¦'); return { name: (p[0] || '').trim(), id: (p[1] || '').trim(), k: (p[2] || 'file').trim() }; }).filter(function (x) { return x.id; }); }
+    function fmt(list) { return list.length ? TAG + ' ' + list.map(function (x) { return clean(x.name) + '¦' + x.id + '¦' + x.k; }).join(SEP) : ''; }
+    function url(id) { return location.origin + '/api/mobile/office/formfiles/' + encodeURIComponent(id) + '?t=' + encodeURIComponent(tok() || ''); }
+    function css() {
+      if (document.getElementById('neFilesCss')) return;
+      var st = document.createElement('style'); st.id = 'neFilesCss';
+      st.textContent = '.nef-g{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.nef-i{position:relative;width:120px;border:1px solid #dfe8e3;border-radius:10px;overflow:hidden;background:#f7faf9}' +
+        '.nef-i img,.nef-i video{display:block;width:120px;height:90px;object-fit:cover;background:#000}.nef-i .nef-n{font-size:11px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:right}' +
+        '.nef-i .nef-f{display:flex;align-items:center;justify-content:center;height:90px;font-size:30px}.nef-i button{position:absolute;top:3px;left:3px;border:0;border-radius:99px;width:22px;height:22px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;line-height:22px;padding:0}' +
+        '.nef-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nef-bar .btn{cursor:pointer}.nef-s{font-size:12px;color:#5b6b66}';
+      document.head.appendChild(st);
+    }
+    function gallery(list, editable) {
+      return '<div class="nef-g">' + list.map(function (x, i) {
+        var u = url(x.id), m = x.k === 'img' ? '<a href="' + u + '" target="_blank"><img src="' + u + '" alt=""></a>' : x.k === 'vid' ? '<video src="' + u + '" controls preload="metadata" playsinline></video>' : '<a class="nef-f" href="' + u + '" target="_blank">📄</a>';
+        return '<div class="nef-i">' + m + '<div class="nef-n" title="' + esc(x.name) + '">' + esc(x.name) + '</div>' + (editable ? '<button type="button" data-nef-rm="' + i + '" title="إزالة">✕</button>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+    function fileKeys() {
+      var s = {}; try { (window.neFx && window.neFx.customForms() || []).forEach(function (f) { (f.fields || []).forEach(function (fd) { if (fd.t === 'files') s['fx_' + fd.k] = 1; }); }); } catch (e) {}
+      return s;
+    }
+    function upload(files, bar) {
+      return ensure().then(function (t) {
+        return new Promise(function (res, rej) {
+          var fd = new FormData(); [].forEach.call(files, function (f) { fd.append('file', f, f.name); });
+          var x = new XMLHttpRequest(); x.open('POST', '/api/mobile/office/formfiles'); x.setRequestHeader('Authorization', 'Bearer ' + t);
+          x.upload.onprogress = function (e) { if (e.lengthComputable && bar) bar.textContent = 'جارٍ الرفع… ' + Math.round(e.loaded * 100 / e.total) + '%'; };
+          x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) {} if (x.status === 200 && j && j.files) res(j.files); else rej(new Error((j && j.message) || 'تعذّر رفع الملفات (' + x.status + ')')); };
+          x.onerror = function () { rej(new Error('تعذّر الاتصال بالخادم')); };
+          x.send(fd);
+        });
+      });
+    }
+    function tst(m, k) { try { if (typeof toast === 'function') return toast(m, k); } catch (e) {} alert(m); }
+    // ١) تعبئة الاستمارة
+    function enhanceInputs() {
+      var keys = null;
+      [].forEach.call(document.querySelectorAll('.fx-form .field input[id^="fx_"]'), function (inp) {
+        if (inp.__nef) return; if (!keys) keys = fileKeys(); if (!keys[inp.id]) return; inp.__nef = 1;
+        var field = inp.closest('.field'); if (field) field.style.gridColumn = '1/-1';
+        inp.style.display = 'none';
+        var w = document.createElement('div');
+        w.innerHTML = '<div class="nef-bar"><label class="btn btn-sm">📷 صورة<input type="file" accept="image/*" multiple hidden></label><label class="btn btn-sm">🎬 فيديو<input type="file" accept="video/*" multiple hidden></label><label class="btn btn-sm btn-ghost">📎 ملفات<input type="file" multiple hidden></label><span class="nef-s"></span></div><div class="nef-list"></div>';
+        inp.after(w);
+        var st = w.querySelector('.nef-s'), box = w.querySelector('.nef-list');
+        function list() { return parse(inp.value) || []; }
+        function draw() { var l = list(); box.innerHTML = l.length ? gallery(l, true) : ''; st.textContent = l.length ? l.length + ' مرفق' : 'لا مرفقات — يمكن التقاط صورة أو فيديو بالكاميرا من الهاتف'; }
+        function set(l) { inp.value = fmt(l); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); draw(); }
+        w.addEventListener('change', function (ev) {
+          var fi = ev.target; if (fi.type !== 'file' || !fi.files || !fi.files.length) return;
+          var picked = fi.files; st.textContent = 'جارٍ الرفع…';
+          upload(picked, st).then(function (got) {
+            set(list().concat(got.map(function (g) { return { name: g.name, id: g.id, k: kind(g.type, g.name) }; })));
+          }, function (e) { tst(e.message, 'err'); draw(); }).then(function () { fi.value = ''; });
+        });
+        w.addEventListener('click', function (ev) { var b = ev.target.closest('[data-nef-rm]'); if (!b) return; var l = list(); l.splice(+b.getAttribute('data-nef-rm'), 1); set(l); });
+        ensure().then(draw, draw); draw();
+      });
+    }
+    // ٢) عرض الطلب: كل خلية قيمتها مرفقات تُعرض صوراً ومقاطع
+    function enhanceViews() {
+      [].forEach.call(document.querySelectorAll('td, .fm-v'), function (el) {
+        if (el.__nef || el.children.length > 1) return; var l = parse(el.textContent); if (!l) return; el.__nef = 1;
+        ensure().then(function () { el.innerHTML = l.length ? gallery(l, false) : '—'; }, function () {});
+      });
+    }
+    // ٣) الطباعة: الصور مصغّرة، والمقاطع بأسمائها
+    try {
+      if (typeof openPrintWindow === 'function' && !openPrintWindow.__nef) {
+        var prevP = openPrintWindow;
+        openPrintWindow = function (html) {
+          try {
+            html = String(html).replace(/⟦مرفقات⟧([^<]*)/g, function (m, rest) {
+              var l = parse(TAG + rest.replace(/&amp;/g, '&')) || [];
+              if (!l.length) return '';
+              return '<div style="display:flex;flex-wrap:wrap;gap:6px">' + l.map(function (x) {
+                return x.k === 'img' ? '<img src="' + url(x.id) + '" style="height:38mm;max-width:60mm;object-fit:cover;border:1px solid #ccc;border-radius:2mm">' : '<span style="border:1px solid #ccc;border-radius:2mm;padding:1mm 3mm">' + (x.k === 'vid' ? '🎬 ' : '📄 ') + esc(x.name) + '</span>';
+              }).join('') + '</div>';
+            });
+          } catch (e) {}
+          return prevP.apply(this, [html].concat([].slice.call(arguments, 1)));
+        };
+        openPrintWindow.__nef = 1;
+      }
+    } catch (e) {}
+    // ٤) منشئ الاستمارات: نوع الحقل «مرفقات (صور وفيديو)» — مع الحفاظ على النوع عند تعديل استمارة محفوظة
+    var editing = null;
+    document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-act="neFdEdit"]'); if (!b) return; try { var f = window.neFx.formById(b.getAttribute('data-id')); editing = f && f.raw ? f.raw.fields || [] : null; } catch (e) { editing = null; } }, true);
+    function enhanceBuilder() {
+      var sels = document.querySelectorAll('select.fd-t'); if (!sels.length) { editing = null; return; }
+      [].forEach.call(sels, function (s, i) {
+        if (s.__nef) return; s.__nef = 1;
+        if (![].some.call(s.options, function (o) { return o.value === 'files'; })) { var o = document.createElement('option'); o.value = 'files'; o.textContent = 'مرفقات (صور وفيديو)'; s.appendChild(o); }
+        if (editing && editing[i] && editing[i].t === 'files') { s.value = 'files'; var row = s.parentNode, op = row && row.querySelector('.fd-o'); if (op) op.style.visibility = 'hidden'; }
+      });
+    }
+    css();
+    function all() { try { enhanceBuilder(); } catch (e) {} try { enhanceInputs(); } catch (e) {} try { enhanceViews(); } catch (e) {} }
+    all();
+    var pend = 0; new MutationObserver(function () { if (pend) return; pend = 1; requestAnimationFrame(function () { pend = 0; all(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  var SRC = '(' + hrFiles.toString() + ')();';
+  setInterval(function () {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neFiles || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }, 1000);
+})();
+
+/* ===== زر «رجوع» في شريط ERP العلوي — 2026-12-06 =====
+   كان يستدعي history.back() فقط: لا يغلق نافذة «المكتب/العمل الميداني» المفتوحة فوق الصفحة ولا النوافذ المنبثقة،
+   ويعلق بين صفحتين حين تُحوّل ERP مساراً إلى آخر (مثل #/ ← #/dashboard)، ولا يفعل شيئاً عند فتح الصفحة مباشرة.
+   الآن: يغلق النافذة المفتوحة أولاً، ثم يرجع إلى آخر صفحة مختلفة زارها المستخدم (سجل خاص)، وإلا فإلى الرئيسية. */
+(function () {
+  var KEY = 'ne.backStack', stack = [], going = false;
+  try { stack = JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch (e) { stack = []; }
+  function norm(h) { h = String(h || '#/').split('?')[0]; if (h === '' || h === '#' || h === '#/dashboard') h = '#/'; return h; }
+  function saveS() { try { sessionStorage.setItem(KEY, JSON.stringify(stack.slice(-60))); } catch (e) {} }
+  function track() {
+    var h = norm(location.hash);
+    if (going) { going = false; while (stack.length && stack[stack.length - 1] !== h) stack.pop(); if (!stack.length) stack.push(h); saveS(); return; }
+    if (stack[stack.length - 1] !== h) { stack.push(h); saveS(); }
+  }
+  track();
+  window.addEventListener('hashchange', track);
+  function hrWin() { try { var f = document.querySelector('iframe[src*="/hr/"]'); return f && f.offsetParent !== null ? f.contentWindow : null; } catch (e) { return null; } }
+  function closeOverlays() {
+    // ١) نافذة «المكتب / العمل الميداني» المنزلقة
+    var p = document.getElementById('ne-field');
+    if (p && !p.classList.contains('ne-hide')) { var b = document.getElementById('ne-fback'); if (b) { b.click(); return true; } }
+    // ٢) معاينة الطباعة ونوافذ الجسر
+    var pv = document.querySelector('.ne-pvbar button[data-a="close"]'); if (pv && pv.offsetParent !== null) { pv.click(); return true; }
+    // ٣) نافذة منبثقة داخل الموارد البشرية / الاستمارات
+    var w = hrWin();
+    if (w) { try { if (w.document.getElementById('modalBackdrop')) { if (typeof w.neModalBack === 'function') w.neModalBack(); else w.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; } } catch (e) {} }
+    // ٤) نافذة منبثقة في ERP
+    var o = [].filter.call(document.querySelectorAll('.fixed.inset-0'), function (x) { return x.offsetParent !== null || getComputedStyle(x).display !== 'none'; })[0];
+    if (o) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
+    return false;
+  }
+  function goBack() {
+    if (closeOverlays()) return;
+    var cur = norm(location.hash);
+    while (stack.length && stack[stack.length - 1] === cur) stack.pop();
+    var target = stack.length ? stack[stack.length - 1] : '#/';
+    saveS();
+    if (target === cur) return;
+    going = true; location.hash = target;
+  }
+  window.neBack = goBack;
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.ne-back-btn'); if (!b) return;
+    ev.preventDefault(); ev.stopImmediatePropagation(); goBack();
+  }, true);
+})();
