@@ -228,7 +228,7 @@
       return erpCan(x.any);
     });
   }
-  function myDepts() { var o = org(); if (!o) return []; return o.isTop ? DEPTS : DEPTS.filter(function (d) { return d.k === o.dept; }); }
+  function myDepts() { var o = org(); if (!o) return []; var my = o.depts && o.depts.length ? o.depts : [o.dept]; return o.isTop ? DEPTS : DEPTS.filter(function (d) { return my.indexOf(d.k) >= 0; }); }
   function go(x, d) {
     var g = x.go.replace('{k}', d ? d.k : ''), t = g.slice(0, 1), v = g.slice(2);
     if (t === 'r') { closeField(); location.hash = '#' + v; }
@@ -1080,8 +1080,73 @@
     };
   }
   var renderPrev3 = render;
-  render = function () { renderPrev3(); if (signedIn() && NE.getToken) { try { usersPage(); } catch (e) {} } };
+  render = function () { renderPrev3(); if (signedIn() && NE.getToken) { try { usersPage(); } catch (e) {} try { unitsCard(); } catch (e) {} } };
   render();
+
+  /* ---------- 9) المستخدمون: الانتماء لأكثر من وحدة تنظيمية (2026-12-06) ----------
+     ERP يقبل «وحدة تنظيمية» واحدة للمستخدم. هنا تُضاف وحدات إضافية (مثلاً مدير المالية ومدير العمليات مستخدم واحد):
+     · تُحفظ في البوابة، فتظهر للمستخدم الإدارات كلها في الشاشة الرئيسية ونوافذ «المكتب» (التقارير، البروتوكول، المحاضر…)
+     · «مدير هذه الوحدة» يجعله مدير الوحدة في الهيكل التنظيمي لـ ERP (اعتماد طلبات الوحدة واستماراتها) */
+  var XU = { id: null, user: null, list: null, busy: false };
+  function canEditUnits() { var o = org(); return !!o && o.isTop && myPerms().indexOf('users.edit') >= 0; }
+  function treeUnits() {
+    return erpGet('/api/org/tree').then(function (j) { return (Array.isArray(j) ? j : (j && (j.units || j.items || j.data)) || []).filter(function (u) { return u && !u.isArchived && u.nameAr; }); });
+  }
+  function setUnitManager(u, userId) {
+    var data = { parentId: u.parentId || null, type: u.type, code: u.code || '', nameAr: u.nameAr || '', nameEn: u.nameEn || '', description: u.description || '', managerUserId: userId, sortOrder: u.sortOrder || 0 };
+    return erpSend('PUT', '/api/org/units/' + encodeURIComponent(u.id), { data: data, version: u.version });
+  }
+  function unitsCard() {
+    var m = /^#\/users\/([^/?#]+)/.exec(location.hash || '');
+    var old = document.getElementById('ne-xunits');
+    if (!m || !canEditUnits()) { if (old) old.remove(); return; }
+    var id = decodeURIComponent(m[1]);
+    var lab = [].slice.call(document.querySelectorAll('label')).filter(function (l) { return (l.textContent || '').trim() === 'الوحدة التنظيمية'; })[0];
+    if (!lab) return;
+    var field = lab.parentNode; if (!field) return;
+    if (old && old.dataset.id === id && old.previousElementSibling === field) return;
+    if (old) old.remove();
+    var card = document.createElement('div'); card.id = 'ne-xunits'; card.dataset.id = id;
+    card.style.cssText = 'border:1px solid #d6e4de;border-radius:12px;padding:12px;margin:10px 0;background:#f7fbf9';
+    card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#194239">وحدات تنظيمية إضافية</b><span style="font-size:12px;color:#5b6b66">ينتمي المستخدم إليها إضافةً إلى وحدته الأساسية</span></div><div class="nx-l" style="font-size:13px;color:#5b6b66">جارٍ التحميل…</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><select class="input nx-s" style="flex:1;min-width:180px"></select><label style="display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap"><input type="checkbox" class="nx-m"> مدير هذه الوحدة</label><button type="button" class="nx-a" style="border:1px solid #194239;color:#194239;border-radius:10px;padding:6px 12px;font-weight:700;background:#fff">＋ إضافة</button></div>';
+    field.insertAdjacentElement('afterend', card);
+    var L = card.querySelector('.nx-l'), S = card.querySelector('.nx-s');
+    var units = [], user = null, cur = [];
+    function draw() {
+      L.innerHTML = cur.length ? cur.map(function (u, i) { return '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid #e3ebe7;margin-bottom:5px"><b style="flex:1">' + hesc(u.nameAr) + '</b>' + (u.manager ? '<span style="font-size:12px;background:#194239;color:#fff;border-radius:99px;padding:1px 9px">مدير الوحدة</span>' : '<span style="font-size:12px;color:#5b6b66">عضو</span>') + '<button type="button" data-rm="' + i + '" title="إزالة" style="border:0;background:none;color:#b42318;font-size:16px;cursor:pointer">✕</button></div>'; }).join('') : '<span>لا توجد — المستخدم ينتمي إلى وحدته الأساسية فقط</span>';
+      var used = {}; cur.forEach(function (u) { used[u.unitId] = 1; }); if (user && user.orgUnit) used[user.orgUnit.id] = 1;
+      S.innerHTML = '<option value="">— اختر وحدة —</option>' + units.filter(function (u) { return !used[u.id]; }).map(function (u) { return '<option value="' + u.id + '">' + hesc(u.nameAr) + '</option>'; }).join('');
+    }
+    function save(next, mgrChange) {
+      card.style.opacity = '.6';
+      var p = mgrChange ? setUnitManager(mgrChange.unit, mgrChange.userId) : Promise.resolve();
+      return p.then(function () { return gw('POST', '/users/units', { userName: user.userName, units: next }); })
+        .then(function (j) { cur = j.units || next; draw(); toastNE('حُفظت وحدات المستخدم'); XU.list = null; }, function (e) { toastNE(e.message, true); })
+        .then(function () { card.style.opacity = ''; });
+    }
+    card.addEventListener('click', function (ev) {
+      var rm = ev.target.closest('[data-rm]');
+      if (rm) {
+        var i = +rm.getAttribute('data-rm'), x = cur[i], u = units.filter(function (z) { return z.id === x.unitId; })[0];
+        var next = cur.filter(function (_, j) { return j !== i; });
+        save(next, x.manager && u && u.managerUserId === id ? { unit: u, userId: null } : null).then(function () { if (x.manager && u) u.managerUserId = null; });
+        return;
+      }
+      if (ev.target.closest('.nx-a')) {
+        var uid2 = S.value; if (!uid2) { toastNE('اختر الوحدة', true); return; }
+        var u2 = units.filter(function (z) { return z.id === uid2; })[0], mg = card.querySelector('.nx-m').checked;
+        if (mg && u2.managerUserId && u2.managerUserId !== id && !confirm('للوحدة «' + u2.nameAr + '» مدير آخر في الهيكل التنظيمي. هل تريد جعل هذا المستخدم مديرها بدلاً منه؟')) return;
+        var nx = cur.concat([{ unitId: u2.id, code: u2.code || '', nameAr: u2.nameAr, manager: mg }]);
+        save(nx, mg ? { unit: u2, userId: id } : null).then(function () { if (mg) u2.managerUserId = id; card.querySelector('.nx-m').checked = false; });
+      }
+    });
+    Promise.all([treeUnits(), erpGet('/api/users/' + encodeURIComponent(id))]).then(function (r) {
+      units = r[0]; user = (r[1] && (r[1].user || r[1])) || {};
+      if (!user.userName) throw new Error('تعذّر قراءة المستخدم');
+      return gw('GET', '/users/units?user=' + encodeURIComponent(user.userName)).then(function (j) { cur = j.units || []; draw(); });
+    }).catch(function (e) { L.textContent = e.message; });
+  }
 })();
 
 /* ===== PU-F02 «محضر مقارنة عروض أسعار» — تعديلات 2026-12-02 =====
