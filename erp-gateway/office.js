@@ -927,6 +927,36 @@ module.exports = function office(ctx) {
     save(); send(res, 200, { ok: true, units: list });
   });
 
+  /* ---------------- مسودات استمارات ERP (2026-12-06): حفظ الاستمارة قبل إرسالها للاعتماد ---------------- */
+  if (!Array.isArray(db().formDrafts)) db().formDrafts = [];
+  const draftView = x => ({ id: x.id, formId: x.formId, code: x.code, title: x.title, data: x.data, createdAt: x.createdAt, updatedAt: x.updatedAt });
+  route('GET', '/api/mobile/office/formdrafts', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    send(res, 200, { drafts: db().formDrafts.filter(x => x.employeeId === e.id).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map(draftView) });
+  });
+  route('POST', '/api/mobile/office/formdrafts', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req);
+    const data = b.data && typeof b.data === 'object' ? b.data : {};
+    if (JSON.stringify(data).length > 400000) return send(res, 413, { error: 'too_large', message: 'المسودة كبيرة جداً' });
+    const formId = clip(b.formId, 80); if (!formId) return send(res, 400, { error: 'bad' });
+    let x = b.id ? db().formDrafts.find(y => y.id === b.id && y.employeeId === e.id) : null;
+    if (!x) {
+      if (db().formDrafts.filter(y => y.employeeId === e.id).length >= 100) return send(res, 400, { error: 'limit', message: 'لديك 100 مسودة — احذف بعضها أولاً' });
+      x = { id: uid('DR'), employeeId: e.id, employeeName: e.name, createdAt: nowIso() };
+      db().formDrafts.push(x);
+    }
+    Object.assign(x, { formId, code: clip(b.code, 40), title: clip(b.title, 200), data, updatedAt: nowIso() });
+    save(); send(res, 200, { ok: true, draft: draftView(x) });
+  });
+  route('POST', '/api/mobile/office/formdrafts/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const n = db().formDrafts.length;
+    db().formDrafts = db().formDrafts.filter(y => !(y.id === prm.id && y.employeeId === e.id));
+    if (db().formDrafts.length !== n) save();
+    send(res, 200, { ok: true });
+  });
+
   /* ---------------- مرفقات استمارات ERP (صور وفيديو) — 2026-12-06 ----------------
      حقل «مرفقات» في منشئ الاستمارات: تُرفع الملفات هنا (حد البوابة 300MB للطلب) ويُحفظ في الطلب رقم كل ملف */
   if (!Array.isArray(db().formFiles)) db().formFiles = [];
