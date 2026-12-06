@@ -900,6 +900,28 @@ module.exports = function office(ctx) {
   });
 
 
+  /* ---------------- مرفقات استمارات ERP (صور وفيديو) — 2026-12-06 ----------------
+     حقل «مرفقات» في منشئ الاستمارات: تُرفع الملفات هنا (حد البوابة 300MB للطلب) ويُحفظ في الطلب رقم كل ملف */
+  if (!Array.isArray(db().formFiles)) db().formFiles = [];
+  route('POST', '/api/mobile/office/formfiles', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large', message: 'حجم الملفات كبير جداً (الحد 300MB في المرة الواحدة)' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    if (!mp.files.length) return send(res, 400, { error: 'no_file', message: 'اختر ملفاً' });
+    const out = mp.files.slice(0, 20).map(f => {
+      const s = storeFile(f, 'forms');
+      const x = { id: uid('FF'), path: s.path, name: clip(f.filename, 160), type: s.type, size: s.size, form: clip(mp.fields.form, 80), by: e.id, byName: e.name, at: nowIso() };
+      db().formFiles.push(x);
+      return { id: x.id, name: x.name, type: x.type, size: x.size };
+    });
+    save(); send(res, 200, { ok: true, files: out });
+  });
+  route('GET', '/api/mobile/office/formfiles/:id', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const f = db().formFiles.find(x => x.id === prm.id); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+
   /* ---------------- حذف مستخدم (ERP لا يدعم الحذف: يُعطَّل حسابه فيه، ويُخفى من القوائم، ويُعطَّل في البوابة) ---------------- */
   if (!Array.isArray(db().deletedUsers)) db().deletedUsers = [];
   route('GET', '/api/mobile/office/users/deleted', (req, res, url) => {
