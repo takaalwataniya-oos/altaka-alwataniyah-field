@@ -1536,11 +1536,29 @@
       });
       return d;
     }
+    // تعبئة النافذة بقيم المسودة (إجراء ERP لا يمرّر القيم المسبقة)
+    function fill(def, data) {
+      if (!def) return;
+      (def.fields || []).forEach(function (fd) {
+        var el = document.getElementById('fx_' + fd.k), v = data[fd.k]; if (!el || v == null || fd.t === 'calc') return;
+        if (fd.t === 'checks') { [].forEach.call(el.querySelectorAll('input[type=checkbox]'), function (i) { i.checked = (v || []).indexOf(i.value) >= 0; }); return; }
+        if (fd.t === 'rating') { (fd.items || []).forEach(function (it, i) { var r = el.querySelector('input[name="fx_' + fd.k + '_' + i + '"][value="' + String(v[it] || '').replace(/"/g, '') + '"]'); if (r) r.checked = true; }); return; }
+        if (fd.t === 'list') {
+          var rows = Array.isArray(v) ? v : [], add = document.querySelector('[data-act="fxAddRow"][data-t="fx_' + fd.k + '"]');
+          for (var n = 0; n < 50 && el.querySelectorAll('tbody tr').length < rows.length + 1 && add; n++) add.click();
+          var trs = el.querySelectorAll('tbody tr');
+          rows.forEach(function (r, i) { var ins = trs[i] ? trs[i].querySelectorAll('input') : []; [].forEach.call(ins, function (inp, j) { inp.value = r[j] || ''; }); });
+          return;
+        }
+        el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
     function openForm(formId, data, draftId) {
       var el = document.createElement('div'); el.setAttribute('data-id', formId);
       CUR = { formId: formId, draftId: draftId || null, edit: false };
-      try { window.__actions.fxOpen(el, data ? { data: JSON.parse(JSON.stringify(data)) } : undefined); } catch (e) { tst('تعذّر فتح الاستمارة', 'err'); }
+      try { window.__actions.fxOpen(el); } catch (e) { tst('تعذّر فتح الاستمارة', 'err'); return; }
       CUR = { formId: formId, draftId: draftId || null, edit: false };
+      if (data) { try { fill(formDef(formId), data); } catch (e) {} }
     }
     // تتبّع الاستمارة المفتوحة
     document.addEventListener('click', function (ev) {
