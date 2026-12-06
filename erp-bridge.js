@@ -1088,6 +1088,8 @@
      · تُحفظ في البوابة، فتظهر للمستخدم الإدارات كلها في الشاشة الرئيسية ونوافذ «المكتب» (التقارير، البروتوكول، المحاضر…)
      · «مدير هذه الوحدة» يجعله مدير الوحدة في الهيكل التنظيمي لـ ERP (اعتماد طلبات الوحدة واستماراتها) */
   var XU = { id: null, user: null, list: null, busy: false };
+  // درج المستخدم قد يُرسم خارج #root، فيُراقَب الجسم كله في صفحة المستخدم
+  var xuPend = 0; new MutationObserver(function () { if (xuPend || !/^#\/users\//.test(location.hash || '')) return; xuPend = 1; setTimeout(function () { xuPend = 0; try { if (signedIn() && NE.getToken) unitsCard(); } catch (e) {} }, 300); }).observe(document.body, { childList: true, subtree: true });
   function canEditUnits() { var o = org(); return !!o && o.isTop && myPerms().indexOf('users.edit') >= 0; }
   function treeUnits() {
     return erpGet('/api/org/tree').then(function (j) { return (Array.isArray(j) ? j : (j && (j.units || j.items || j.data)) || []).filter(function (u) { return u && !u.isArchived && u.nameAr; }); });
@@ -1119,6 +1121,8 @@
       S.innerHTML = '<option value="">— اختر وحدة —</option>' + units.filter(function (u) { return !used[u.id]; }).map(function (u) { return '<option value="' + u.id + '">' + hesc(u.nameAr) + '</option>'; }).join('');
     }
     function save(next, mgrChange) {
+      // أي تغيير على «مدير الوحدة» في هيكل ERP يحتاج تأكيداً صريحاً
+      if (mgrChange && !confirm(mgrChange.userId ? 'سيُعيَّن «' + (user.fullNameAr || user.userName) + '» مديراً لوحدة «' + mgrChange.unit.nameAr + '» في الهيكل التنظيمي لـ ERP. متابعة؟' : 'سيُزال «' + (user.fullNameAr || user.userName) + '» من إدارة وحدة «' + mgrChange.unit.nameAr + '» في الهيكل التنظيمي لـ ERP. متابعة؟')) return Promise.resolve();
       card.style.opacity = '.6';
       var p = mgrChange ? setUnitManager(mgrChange.unit, mgrChange.userId) : Promise.resolve();
       return p.then(function () { return gw('POST', '/users/units', { userName: user.userName, units: next }); })
@@ -1497,4 +1501,126 @@
     var b = ev.target.closest && ev.target.closest('.ne-back-btn'); if (!b) return;
     ev.preventDefault(); ev.stopImmediatePropagation(); goBack();
   }, true);
+})();
+
+/* ===== الاستمارات والطلبات: «حفظ كمسودة» قبل الإرسال للاعتماد — 2026-12-06 =====
+   · في نافذة تعبئة أي استمارة (كل الأقسام): زر «💾 حفظ كمسودة» بجانب «إرسال»
+   · «📝 مسوداتي» في صفحة الاستمارات: فتح المسودة لإكمالها ثم إرسالها، أو حذفها
+   · تُحفظ المسودات في البوابة لكل مستخدم (تظهر له من أي جهاز)، وتُحذف تلقائياً بعد إرسال الطلب */
+(function () {
+  function hrDrafts() {
+    if (window.__neDrafts) return; window.__neDrafts = 1;
+    var TOPW = window.top, CUR = null, LIST = [], busy = false;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function tst(m, k) { try { if (typeof toast === 'function') return toast(m, k); } catch (e) {} alert(m); }
+    function tok() { try { return TOPW.__NE && TOPW.__NE.field && TOPW.__NE.field.token; } catch (e) { return null; } }
+    function ensure() { if (tok()) return Promise.resolve(tok()); try { return TOPW.__neFieldSession().then(function () { return tok(); }); } catch (e) { return Promise.reject(new Error('أعد فتح الصفحة من منظومة ERP')); } }
+    function api(method, path, body) {
+      return ensure().then(function (t) {
+        return fetch('/api/mobile/office/formdrafts' + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: body ? JSON.stringify(body) : undefined })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'تعذّر الحفظ'); return j; }); });
+      });
+    }
+    function load() { return api('GET', '').then(function (j) { LIST = j.drafts || []; drawFab(); return LIST; }, function () { return LIST; }); }
+    function formDef(id) { try { return window.neFx.formById(id); } catch (e) { return null; } }
+    function fmtD(t) { try { var d = new Date(t); return d.toLocaleDateString('en-GB') + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+    // نسخة من collect() في ERP: قراءة قيم الحقول من النافذة
+    function collect(def) {
+      var d = {};
+      (def.fields || []).forEach(function (fd) {
+        var el = document.getElementById('fx_' + fd.k); if (!el || fd.t === 'calc') return;
+        if (fd.t === 'checks') d[fd.k] = [].map.call(el.querySelectorAll('input:checked'), function (i) { return i.value; });
+        else if (fd.t === 'rating') { var m = {}; (fd.items || []).forEach(function (it, i) { var r = el.querySelector('input[name="fx_' + fd.k + '_' + i + '"]:checked'); if (r) m[it] = r.value; }); d[fd.k] = m; }
+        else if (fd.t === 'list') d[fd.k] = [].map.call(el.querySelectorAll('tbody tr'), function (tr) { return [].map.call(tr.querySelectorAll('input'), function (i) { return i.value.trim(); }); }).filter(function (r) { return r.some(Boolean); });
+        else d[fd.k] = el.value;
+      });
+      return d;
+    }
+    function openForm(formId, data, draftId) {
+      var el = document.createElement('div'); el.setAttribute('data-id', formId);
+      CUR = { formId: formId, draftId: draftId || null, edit: false };
+      try { window.__actions.fxOpen(el, data ? { data: JSON.parse(JSON.stringify(data)) } : undefined); } catch (e) { tst('تعذّر فتح الاستمارة', 'err'); }
+      CUR = { formId: formId, draftId: draftId || null, edit: false };
+    }
+    // تتبّع الاستمارة المفتوحة
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest && ev.target.closest('[data-act]'); if (!t) return;
+      var a = t.getAttribute('data-act');
+      if (a === 'fxOpen') CUR = { formId: t.getAttribute('data-id'), draftId: null, edit: false };
+      else if (a === 'rqEdit' || a === 'rqView') CUR = { edit: true };
+      else if (a === 'fxSend' && CUR && CUR.draftId) {
+        var did = CUR.draftId;
+        setTimeout(function () { if (!document.querySelector('#modalBackdrop [data-act="fxSend"]')) api('POST', '/' + encodeURIComponent(did) + '/delete').then(load); }, 3000);
+      }
+    }, true);
+    function saveDraft(btn) {
+      if (!CUR || !CUR.formId || busy) return;
+      var def = formDef(CUR.formId); if (!def) { tst('تعذّر قراءة الاستمارة', 'err'); return; }
+      busy = true; btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+      api('POST', '', { id: CUR.draftId || undefined, formId: def.id, code: def.code, title: def.title, data: collect(def) }).then(function (j) {
+        CUR.draftId = j.draft.id; tst('حُفظت المسودة — تجدها في «مسوداتي»', 'ok');
+        try { window.__actions.closeModal(); } catch (e) {}
+        load();
+      }, function (e) { tst(e.message, 'err'); }).then(function () { busy = false; btn.disabled = false; btn.textContent = '💾 حفظ كمسودة'; });
+    }
+    function enhanceModal() {
+      var send = document.querySelector('#modalBackdrop [data-act="fxSend"]');
+      if (!send || !CUR || CUR.edit || !CUR.formId) return;
+      if (!document.getElementById('neDraftBtn')) {
+        var b = document.createElement('button'); b.type = 'button'; b.id = 'neDraftBtn'; b.className = 'btn';
+        b.textContent = '💾 حفظ كمسودة'; b.title = 'احفظ ما كتبته الآن وأكمله لاحقاً قبل الإرسال للاعتماد';
+        b.onclick = function () { saveDraft(b); };
+        send.parentNode.insertBefore(b, send);
+      }
+      var form = document.querySelector('#modalBackdrop .fx-form');
+      if (form && !document.getElementById('neDraftNote')) {
+        var mine = LIST.filter(function (x) { return x.formId === CUR.formId && x.id !== CUR.draftId; });
+        var n = document.createElement('div'); n.id = 'neDraftNote';
+        n.style.cssText = 'margin-bottom:10px;padding:8px 12px;border-radius:10px;font-size:13px;' + (CUR.draftId ? 'background:#fff7e6;border:1px solid #f3d9a4' : 'background:#eef5f2;border:1px solid #d6e4de');
+        if (CUR.draftId) n.innerHTML = '📝 هذه <b>مسودة</b> — أكملها ثم اضغط «إرسال» للاعتماد، أو «حفظ كمسودة» لحفظ التعديلات.';
+        else if (mine.length) n.innerHTML = '📝 لديك ' + mine.length + ' مسودة محفوظة من هذه الاستمارة (آخرها ' + esc(fmtD(mine[0].updatedAt)) + ') — <a href="#" data-nd-open="' + mine[0].id + '" style="font-weight:700;color:#194239">فتح المسودة</a>';
+        else n.style.display = 'none';
+        form.insertBefore(n, form.firstChild);
+      }
+    }
+    // قائمة «مسوداتي»
+    function drawFab() {
+      var onForms = /sec=forms/.test(location.search) || !!document.querySelector('[data-act="fxOpen"]');
+      var f = document.getElementById('neDraftFab');
+      if (!LIST.length || !onForms) { if (f) f.remove(); return; }
+      if (!f) { f = document.createElement('button'); f.type = 'button'; f.id = 'neDraftFab'; f.style.cssText = 'position:fixed;bottom:18px;left:18px;z-index:900;background:#194239;color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer;font-family:inherit'; f.onclick = openList; document.body.appendChild(f); }
+      f.textContent = '📝 مسوداتي (' + LIST.length + ')';
+    }
+    function openList() {
+      var bg = document.createElement('div'); bg.id = 'neDraftList';
+      bg.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(10,30,25,.35);display:flex;align-items:center;justify-content:center;padding:16px';
+      function draw() {
+        bg.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:620px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.25)"><div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #e3ebe7"><b style="flex:1;font-size:17px;color:#194239">📝 مسوداتي</b><button type="button" data-x style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>' +
+          (LIST.length ? LIST.map(function (x) { var def = formDef(x.formId); return '<div style="display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #f0f4f2"><div style="flex:1"><div style="font-weight:700">' + esc(x.title || (def && def.title) || 'استمارة') + '</div><div style="font-size:12px;color:#5b6b66">' + esc(x.code || '') + ' · آخر حفظ ' + esc(fmtD(x.updatedAt)) + (def ? '' : ' · <span style="color:#b42318">الاستمارة غير متاحة</span>') + '</div></div>' + (def ? '<button type="button" class="btn btn-sm btn-accent" data-open="' + x.id + '">فتح وإكمال</button>' : '') + '<button type="button" class="btn btn-sm btn-ghost" data-del="' + x.id + '" style="color:#b42318">حذف</button></div>'; }).join('') : '<p style="padding:18px;color:#5b6b66">لا توجد مسودات.</p>') + '</div>';
+      }
+      draw(); document.body.appendChild(bg);
+      bg.addEventListener('click', function (ev) {
+        if (ev.target === bg || ev.target.closest('[data-x]')) { bg.remove(); return; }
+        var o = ev.target.closest('[data-open]'), d = ev.target.closest('[data-del]');
+        if (o) { var x = LIST.filter(function (y) { return y.id === o.getAttribute('data-open'); })[0]; bg.remove(); if (x) openForm(x.formId, x.data, x.id); }
+        if (d && confirm('حذف المسودة نهائياً؟')) api('POST', '/' + encodeURIComponent(d.getAttribute('data-del')) + '/delete').then(load).then(draw);
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest && ev.target.closest('[data-nd-open]'); if (!a) return; ev.preventDefault();
+      var x = LIST.filter(function (y) { return y.id === a.getAttribute('data-nd-open'); })[0]; if (!x) return;
+      try { window.__actions.closeModal(); } catch (e) {}
+      setTimeout(function () { openForm(x.formId, x.data, x.id); }, 50);
+    });
+    var pend = 0;
+    new MutationObserver(function () { if (pend) return; pend = 1; requestAnimationFrame(function () { pend = 0; try { enhanceModal(); } catch (e) {} try { drawFab(); } catch (e) {} }); }).observe(document.documentElement, { childList: true, subtree: true });
+    load(); setInterval(load, 60000);
+  }
+  var SRC = '(' + hrDrafts.toString() + ')();';
+  setInterval(function () {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neDrafts || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }, 1000);
 })();
