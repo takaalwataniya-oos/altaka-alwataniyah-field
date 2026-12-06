@@ -1590,6 +1590,20 @@
         b.onclick = function () { saveDraft(b); };
         send.parentNode.insertBefore(b, send);
       }
+      // حذف المسودة من نافذتها (عند فتح مسودة محفوظة)
+      var delB = document.getElementById('neDraftDel');
+      if (CUR.draftId && !delB) {
+        delB = document.createElement('button'); delB.type = 'button'; delB.id = 'neDraftDel'; delB.className = 'btn btn-ghost';
+        delB.style.color = '#b42318'; delB.textContent = '🗑 حذف المسودة';
+        delB.onclick = function () {
+          if (!CUR || !CUR.draftId || !confirm('حذف هذه المسودة نهائياً؟')) return;
+          var did = CUR.draftId; delB.disabled = true;
+          api('POST', '/' + encodeURIComponent(did) + '/delete').then(function () {
+            CUR.draftId = null; tst('حُذفت المسودة', 'ok'); try { window.__actions.closeModal(); } catch (e) {} load();
+          }, function (e) { delB.disabled = false; tst(e.message, 'err'); });
+        };
+        var dbtn = document.getElementById('neDraftBtn'); dbtn.parentNode.insertBefore(delB, dbtn);
+      } else if (!CUR.draftId && delB) delB.remove();
       var form = document.querySelector('#modalBackdrop .fx-form');
       if (form && !document.getElementById('neDraftNote')) {
         var mine = LIST.filter(function (x) { return x.formId === CUR.formId && x.id !== CUR.draftId; });
@@ -1614,7 +1628,7 @@
       bg.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(10,30,25,.35);display:flex;align-items:center;justify-content:center;padding:16px';
       function draw() {
         bg.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:620px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.25)"><div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #e3ebe7"><b style="flex:1;font-size:17px;color:#194239">📝 مسوداتي</b><button type="button" data-x style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>' +
-          (LIST.length ? LIST.map(function (x) { var def = formDef(x.formId); return '<div style="display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #f0f4f2"><div style="flex:1"><div style="font-weight:700">' + esc(x.title || (def && def.title) || 'استمارة') + '</div><div style="font-size:12px;color:#5b6b66">' + esc(x.code || '') + ' · آخر حفظ ' + esc(fmtD(x.updatedAt)) + (def ? '' : ' · <span style="color:#b42318">الاستمارة غير متاحة</span>') + '</div></div>' + (def ? '<button type="button" class="btn btn-sm btn-accent" data-open="' + x.id + '">فتح وإكمال</button>' : '') + '<button type="button" class="btn btn-sm btn-ghost" data-del="' + x.id + '" style="color:#b42318">حذف</button></div>'; }).join('') : '<p style="padding:18px;color:#5b6b66">لا توجد مسودات.</p>') + '</div>';
+          (LIST.length ? LIST.map(function (x) { var def = formDef(x.formId); return '<div style="display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #f0f4f2"><div style="flex:1"><div style="font-weight:700">' + esc(x.title || (def && def.title) || 'استمارة') + '</div><div style="font-size:12px;color:#5b6b66">' + esc(x.code || '') + ' · آخر حفظ ' + esc(fmtD(x.updatedAt)) + (def ? '' : ' · <span style="color:#b42318">الاستمارة غير متاحة</span>') + '</div></div>' + (def ? '<button type="button" class="btn btn-sm btn-accent" data-open="' + x.id + '">فتح وإكمال</button>' : '') + '<button type="button" class="btn btn-sm btn-ghost" data-del="' + x.id + '" style="color:#b42318">🗑 حذف</button></div>'; }).join('') : '<p style="padding:18px;color:#5b6b66">لا توجد مسودات.</p>') + '</div>';
       }
       draw(); document.body.appendChild(bg);
       bg.addEventListener('click', function (ev) {
