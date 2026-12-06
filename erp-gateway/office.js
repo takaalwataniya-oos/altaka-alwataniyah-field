@@ -57,17 +57,26 @@ module.exports = function office(ctx) {
     for (const [k, re] of DEPT_RE) if (k !== 'top' && re.test(j)) return k;
     return '';
   }
+  // الانتماء لأكثر من وحدة تنظيمية (2026-12-06): وحدات إضافية للمستخدم تُحفظ في البوابة (ERP يقبل وحدة واحدة)
+  function extraUnits(e) { const m = db().extraUnits || {}; return (e && e.erpUser && m[String(e.erpUser).toLowerCase()]) || []; }
+  function deptsOf(e) {
+    if (!e) return [];
+    const out = [deptOf(e)];
+    extraUnits(e).forEach(u => { const k = deptFromCodes([u.code]) || (() => { for (const [k2, re] of DEPT_RE) if (re.test(String(u.nameAr || ''))) return k2; return ''; })(); if (k) out.push(k); });
+    return [...new Set(out.filter(Boolean))];
+  }
+  function inDept(e, k) { return !!k && deptsOf(e).includes(k); }
   const ROLE_TOP = /general[-_ ]?manager|top[-_ ]?(management|manager)|authori[sz]ed[-_ ]?manager|مدير الإدارة العليا|\bceo\b|director|deputy|المدير العام|المدير المفو|مدير الأقسام|مدير عام/i;
   const ROLE_MGR = /manager|head|مدير|رئيس قسم/i;
-  function isTop(e) { return !!e && (isSysAdmin(e) || deptOf(e) === 'top' || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
+  function isTop(e) { return !!e && (isSysAdmin(e) || inDept(e, 'top') || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
   function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
   // الجداول (اتصالات الزبائن، بيانات الزبائن، المقابلات…): للموظفين الإداريين والاستقبال
   const RECEPTION_RE = /استقبال|الاستعلامات|رسبشن|reception|سكرتار/i;
-  function canSheets(e) { return !!e && (isTop(e) || deptOf(e) === 'adm' || (e.deptCodes || []).some(c => /^ADM-REC/i.test(c)) || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
-  function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && deptOf(e) === 'adm')); }
+  function canSheets(e) { return !!e && (isTop(e) || inDept(e, 'adm') || (e.deptCodes || []).some(c => /^ADM-REC/i.test(c)) || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
+  function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || deptOf(e) === 'sales'), mkt: !!e && (isTop(e) || deptOf(e) === 'sales'), autoReports: deptOf(e) === 'sales' };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales') };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -111,19 +120,19 @@ module.exports = function office(ctx) {
     const s = STAGES[stage]; if (!s || s.archived || !e) return false;
     if (isTop(e)) return true;
     if (s.perm && can(e, s.perm)) return true;
-    return s.depts.includes(deptOf(e)) && (!s.mgr || isMgr(e));
+    return s.depts.some(d => inDept(e, d)) && (!s.mgr || isMgr(e));
   }
   function canAct(e, p) {
     if (!STAGES[p.stage] || STAGES[p.stage].archived) return false;
     if (isTop(e) || p.assignee === e.id) return true;
     return eligible(e, p.stage) && (!p.assignee || isMgr(e));
   }
-  function canRoute(e) { return isTop(e) || (isMgr(e) && ['ops', 'eng', 'sales'].includes(deptOf(e))); }
-  function canCreate(e) { return isTop(e) || deptOf(e) === 'sales'; }
+  function canRoute(e) { return isTop(e) || (isMgr(e) && ['ops', 'eng', 'sales'].some(d => inDept(e, d))); }
+  function canCreate(e) { return isTop(e) || inDept(e, 'sales'); }
   function involved(e, p) { return p.createdBy === e.id || p.assignee === e.id || (p.log || []).some(l => l.by === e.id || l.assignee === e.id); }
   function canSee(e, p) {
     if (STAGES[p.stage] && STAGES[p.stage].archived) return true; // الأرشيف متاح لجميع الموظفين
-    return isMgr(e) || eligible(e, p.stage) || involved(e, p) || deptOf(e) === 'sales';
+    return isMgr(e) || eligible(e, p.stage) || involved(e, p) || inDept(e, 'sales');
   }
   function canEditForm(e, p, key) {
     if (!FORM_STAGE[key]) return false;
@@ -360,7 +369,7 @@ module.exports = function office(ctx) {
   }
   route('GET', '/api/mobile/office/serials', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
-    if (!(isMgr(e) || ['ops', 'eng', 'pur', 'sales', 'fin'].includes(deptOf(e)))) return send(res, 403, { error: 'forbidden', message: 'سجل الأرقام التسلسلية لأقسام العمليات والهندسية والمشتريات والمبيعات والحسابات' });
+    if (!(isMgr(e) || ['ops', 'eng', 'pur', 'sales', 'fin'].some(d => inDept(e, d)))) return send(res, 403, { error: 'forbidden', message: 'سجل الأرقام التسلسلية لأقسام العمليات والهندسية والمشتريات والمبيعات والحسابات' });
     send(res, 200, { rows: serialRows() });
   });
 
@@ -368,12 +377,12 @@ module.exports = function office(ctx) {
   const KINDS = { daily: 'التقرير اليومي للمهام والإنجازات', weekly: 'التقرير الأسبوعي', monthly: 'التقرير الشهري' };
   // التجميع التلقائي للأسبوعي والشهري لقسم المبيعات والتسويق فقط؛ بقية الأقسام تكتب اليومي والأسبوعي والشهري يدوياً (2026-12-02)
   const AUTO_DEPTS = ['sales'];
-  const autoDept = e => !!e && AUTO_DEPTS.includes(deptOf(e));
+  const autoDept = e => !!e && AUTO_DEPTS.some(d => inDept(e, d));
   function reviewers(r) {
     // يعتمد التقريرَ مديرُ قسم الموظف، وتقاريرُ المدراء تعتمدها الإدارة العليا
     const emp = db().employees.find(x => x.id === r.employeeId);
     const mgrRep = emp && isMgr(emp) && !isTop(emp);
-    return staff().filter(x => x.id !== r.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && deptOf(x) === r.dept && r.dept)));
+    return staff().filter(x => x.id !== r.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && inDept(x, r.dept))));
   }
   function canReview(e, r) { return e.id !== r.employeeId && reviewers(r).some(x => x.id === e.id); }
   function repView(r, e) { return Object.assign({}, r, { canEdit: r.employeeId === e.id && r.status !== 'approved' && !r.auto, canReview: canReview(e, r) && r.status !== 'approved', deptName: DEPT_NAME[r.dept] || r.unit || '' }); }
@@ -539,8 +548,8 @@ module.exports = function office(ctx) {
 
   /* ---------------- تحليل SWOT (لموظفي المبيعات والتسويق) ---------------- */
   if (!Array.isArray(db().swot)) db().swot = [];
-  function canSwot(e) { return !!e && (isTop(e) || deptOf(e) === 'sales'); }
-  function canEditSwot(e, x) { return isTop(e) || x.by === e.id || (isMgr(e) && deptOf(e) === 'sales'); }
+  function canSwot(e) { return !!e && (isTop(e) || inDept(e, 'sales')); }
+  function canEditSwot(e, x) { return isTop(e) || x.by === e.id || (isMgr(e) && inDept(e, 'sales')); }
   const lines = (a, n) => (Array.isArray(a) ? a : String(a || '').split('\n')).map(x => clip(x, 400).trim()).filter(Boolean).slice(0, n || 40);
   route('GET', '/api/mobile/office/swot', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
@@ -574,10 +583,10 @@ module.exports = function office(ctx) {
   function minReviewers(m) {
     const emp = db().employees.find(x => x.id === m.employeeId);
     const mgrRep = emp && isMgr(emp) && !isTop(emp);
-    return staff().filter(x => x.id !== m.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && deptOf(x) === m.dept && m.dept)));
+    return staff().filter(x => x.id !== m.employeeId && (isTop(x) || (!mgrRep && isMgr(x) && inDept(x, m.dept))));
   }
   function canReviewMin(e, m) { return e.id !== m.employeeId && m.status === 'submitted' && minReviewers(m).some(x => x.id === e.id); }
-  function canSeeMin(e, m) { return m.employeeId === e.id || isTop(e) || (deptOf(e) === m.dept && (m.status === 'approved' || isMgr(e))); }
+  function canSeeMin(e, m) { return m.employeeId === e.id || isTop(e) || (inDept(e, m.dept) && (m.status === 'approved' || isMgr(e))); }
   function minView(m, e) { return Object.assign({}, m, { deptName: DEPT_NAME[m.dept] || m.unit || '', canEdit: m.employeeId === e.id && m.status !== 'approved', canReview: canReviewMin(e, m) }); }
   function nextMinNo(dept) {
     const y = new Date().getFullYear();
@@ -649,14 +658,14 @@ module.exports = function office(ctx) {
 
   /* ---------------- تقرير التسويق الشهري (لقسم المبيعات والتسويق) ---------------- */
   if (!Array.isArray(db().marketing)) db().marketing = [];
-  function canMkt(e) { return !!e && (isTop(e) || deptOf(e) === 'sales'); }
+  function canMkt(e) { return !!e && (isTop(e) || inDept(e, 'sales')); }
   function mktReviewers(x) {
     const emp = db().employees.find(y => y.id === x.employeeId);
     const mgrRep = emp && isMgr(emp) && !isTop(emp);
-    return staff().filter(y => y.id !== x.employeeId && (isTop(y) || (!mgrRep && isMgr(y) && deptOf(y) === 'sales')));
+    return staff().filter(y => y.id !== x.employeeId && (isTop(y) || (!mgrRep && isMgr(y) && inDept(y, 'sales'))));
   }
   function canReviewMkt(e, x) { return e.id !== x.employeeId && x.status === 'submitted' && mktReviewers(x).some(y => y.id === e.id); }
-  function canSeeMkt(e, x) { return x.employeeId === e.id || isTop(e) || (deptOf(e) === 'sales' && (x.status === 'approved' || isMgr(e))); }
+  function canSeeMkt(e, x) { return x.employeeId === e.id || isTop(e) || (inDept(e, 'sales') && (x.status === 'approved' || isMgr(e))); }
   function mktView(x, e) { return Object.assign({}, x, { canEdit: x.employeeId === e.id && x.status !== 'approved', canReview: canReviewMkt(e, x) }); }
   const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[,،\s]/g, '')); return isNaN(n) ? '' : n; };
   function mktProjectStats(month) {
@@ -756,7 +765,7 @@ module.exports = function office(ctx) {
   const nodeCrypto = require('crypto');
   const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
   const okImg = v => typeof v === 'string' && v.length <= 300000 && IMG_RE.test(v);
-  function canStampAdmin(e) { return !!e && (isTop(e) || isSysAdmin(e) || (isMgr(e) && deptOf(e) === 'adm')); }
+  function canStampAdmin(e) { return !!e && (isTop(e) || isSysAdmin(e) || (isMgr(e) && inDept(e, 'adm'))); }
   const normName = v => String(v || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(م|د|أ|ا|السيد|المهندس|الدكتور)\.?\s+/, '').replace(/\s+/g, ' ').trim();
   function letterView(id) {
     const L = ES().letters[id] || { signs: [] };
@@ -900,6 +909,24 @@ module.exports = function office(ctx) {
   });
 
 
+  /* ---------------- وحدات تنظيمية إضافية للمستخدم (2026-12-06) ---------------- */
+  if (!db().extraUnits || typeof db().extraUnits !== 'object' || Array.isArray(db().extraUnits)) db().extraUnits = {};
+  route('GET', '/api/mobile/office/users/units', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const un = String(url.searchParams.get('user') || '').toLowerCase();
+    if (un) return send(res, 200, { user: un, units: db().extraUnits[un] || [] });
+    send(res, 200, { all: db().extraUnits });
+  });
+  route('POST', '/api/mobile/office/users/units', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!(isSysAdmin(e) || isTop(e))) return send(res, 403, { error: 'forbidden', message: 'تعديل وحدات المستخدم لمدير النظام والإدارة العليا فقط' });
+    const b = await readJson(req), un = clip(b.userName, 120).trim().toLowerCase();
+    if (!un) return send(res, 400, { error: 'bad' });
+    const list = (Array.isArray(b.units) ? b.units : []).slice(0, 20).map(u => ({ unitId: clip(u.unitId, 80), code: clip(u.code, 40), nameAr: clip(u.nameAr, 160), manager: !!u.manager })).filter(u => u.unitId);
+    if (list.length) db().extraUnits[un] = list; else delete db().extraUnits[un];
+    save(); send(res, 200, { ok: true, units: list });
+  });
+
   /* ---------------- مرفقات استمارات ERP (صور وفيديو) — 2026-12-06 ----------------
      حقل «مرفقات» في منشئ الاستمارات: تُرفع الملفات هنا (حد البوابة 300MB للطلب) ويُحفظ في الطلب رقم كل ملف */
   if (!Array.isArray(db().formFiles)) db().formFiles = [];
@@ -947,8 +974,8 @@ module.exports = function office(ctx) {
 
   /* ---------------- البروتوكول وخطة العمل لكل إدارة ---------------- */
   function docOf(k) { const d = db().deptDocs[k] = db().deptDocs[k] || {}; d.files = d.files || []; return d; }
-  function canReadDocs(e, k) { return isTop(e) || deptOf(e) === k; }
-  function canEditDocs(e, k) { return isTop(e) || deptOf(e) === k; }  // أي موظف في الإدارة (طلب 2026-11-30)، مع حفظ النسخ السابقة واسم المعدِّل
+  function canReadDocs(e, k) { return isTop(e) || inDept(e, k); }
+  function canEditDocs(e, k) { return isTop(e) || inDept(e, k); }  // أي موظف في الإدارة (طلب 2026-11-30)، مع حفظ النسخ السابقة واسم المعدِّل
   route('GET', '/api/mobile/office/docs', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     send(res, 200, { depts: DEPTS.filter(d => canReadDocs(e, d.k)).map(d => { const x = db().deptDocs[d.k] || {}; return { k: d.k, t: d.t, protocolAt: (x.protocol || {}).at || '', planAt: (x.plan || {}).at || '', files: (x.files || []).length, canEdit: canEditDocs(e, d.k) }; }) });
