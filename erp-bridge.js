@@ -1363,10 +1363,10 @@
       }
     } catch (e) {}
     // ٤) منشئ الاستمارات: نوع الحقل «مرفقات (صور وفيديو)» — مع الحفاظ على النوع عند تعديل استمارة محفوظة
-    var editing = null;
+    var editing = null, bSeen = false;
     document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-act="neFdEdit"]'); if (!b) return; try { var f = window.neFx.formById(b.getAttribute('data-id')); editing = f && f.raw ? f.raw.fields || [] : null; } catch (e) { editing = null; } }, true);
     function enhanceBuilder() {
-      var sels = document.querySelectorAll('select.fd-t'); if (!sels.length) { editing = null; return; }
+      var sels = document.querySelectorAll('select.fd-t'); if (!sels.length) { if (bSeen) { editing = null; bSeen = false; } return; } bSeen = true;
       [].forEach.call(sels, function (s, i) {
         if (s.__nef) return; s.__nef = 1;
         if (![].some.call(s.options, function (o) { return o.value === 'files'; })) { var o = document.createElement('option'); o.value = 'files'; o.textContent = 'مرفقات (صور وفيديو)'; s.appendChild(o); }
