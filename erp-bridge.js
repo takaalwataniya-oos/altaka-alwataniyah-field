@@ -1616,8 +1616,57 @@
       }
     }
     // قائمة «مسوداتي»
+    // تبويب «المسودات المحفوظة» بجانب «استماراتي وطلباتي» و«بانتظار اعتمادي»
+    function rowsHtml() {
+      return LIST.length ? LIST.map(function (x) { var def = formDef(x.formId); return '<div style="display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #f0f4f2"><div style="flex:1"><div style="font-weight:700">' + esc(x.title || (def && def.title) || 'استمارة') + '</div><div style="font-size:12px;color:#5b6b66">' + esc(x.code || '') + ' · آخر حفظ ' + esc(fmtD(x.updatedAt)) + (def ? '' : ' · <span style="color:#b42318">الاستمارة غير متاحة</span>') + '</div></div>' + (def ? '<button type="button" class="btn btn-sm btn-accent" data-open="' + x.id + '">فتح وإكمال</button>' : '') + '<button type="button" class="btn btn-sm btn-ghost" data-del="' + x.id + '" style="color:#b42318">🗑 حذف</button></div>'; }).join('')
+        : '<div style="padding:30px 18px;text-align:center;color:#5b6b66">لا توجد مسودات محفوظة.<br><small>عند تعبئة أي استمارة اضغط «💾 حفظ كمسودة» لحفظها هنا وإكمالها لاحقاً قبل إرسالها للاعتماد.</small></div>';
+    }
+    function rowsClick(ev, after) {
+      var o = ev.target.closest('[data-open]'), d = ev.target.closest('[data-del]');
+      if (o) { var x = LIST.filter(function (y) { return y.id === o.getAttribute('data-open'); })[0]; if (after) after(); if (x) openForm(x.formId, x.data, x.id); return true; }
+      if (d) { if (confirm('حذف المسودة نهائياً؟')) api('POST', '/' + encodeURIComponent(d.getAttribute('data-del')) + '/delete').then(load).then(function () { drawPanel(); }); return true; }
+      return false;
+    }
+    var TABON = false;
+    function drawPanel() {
+      var pn = document.getElementById('neDraftPanel'); if (!pn) return;
+      pn.innerHTML = '<div class="card" style="padding:0;overflow:hidden"><div style="padding:14px 18px;border-bottom:1px solid #e3ebe7;display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#194239;flex:1">📝 المسودات المحفوظة</b><span style="font-size:13px;color:#5b6b66">' + LIST.length + ' مسودة</span></div>' + rowsHtml() + '</div>';
+    }
+    function showTab(on) {
+      var nav = document.querySelector('nav.ne-tabs'), body = nav && nav.parentNode.querySelector('.hx-body'), tab = document.getElementById('neDraftTab');
+      TABON = !!on;
+      if (!nav || !tab) return;
+      var pn = document.getElementById('neDraftPanel');
+      if (on) {
+        [].forEach.call(nav.querySelectorAll('a'), function (a) { if (a !== tab) { if (a.classList.contains('on')) a.dataset.neWasOn = '1'; a.classList.remove('on'); } });
+        tab.classList.add('on');
+        if (body) body.style.display = 'none';
+        if (!pn) { pn = document.createElement('div'); pn.id = 'neDraftPanel'; pn.className = 'hx-body'; pn.addEventListener('click', function (ev) { rowsClick(ev); }); (body ? body.parentNode : nav.parentNode).insertBefore(pn, body ? body.nextSibling : null); }
+        drawPanel();
+      } else {
+        tab.classList.remove('on'); if (pn) pn.remove(); if (body) body.style.display = '';
+        [].forEach.call(nav.querySelectorAll('a[data-ne-was-on]'), function (a) { a.classList.add('on'); delete a.dataset.neWasOn; });
+      }
+    }
+    function ensureTab() {
+      var nav = document.querySelector('nav.ne-tabs'); if (!nav || !nav.querySelector('[data-tab="myreq"]')) return false;
+      var tab = document.getElementById('neDraftTab');
+      if (!tab) {
+        tab = document.createElement('a'); tab.id = 'neDraftTab'; tab.href = 'javascript:void 0'; tab.style.cursor = 'pointer';
+        var ref = nav.querySelector('[data-tab="myappr"]') || nav.querySelector('[data-tab="myreq"]');
+        ref.insertAdjacentElement('afterend', tab);
+        tab.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); showTab(true); });
+        nav.addEventListener('click', function (ev) { var a = ev.target.closest('a'); if (a && a !== tab && TABON) showTab(false); }, true);
+      }
+      var t = '📝 المسودات المحفوظة' + (LIST.length ? ' (' + LIST.length + ')' : '');
+      if (tab.textContent !== t) tab.textContent = t;
+      if (TABON && !document.getElementById('neDraftPanel')) showTab(true);
+      else if (TABON && LIST.length + ' مسودة' !== ((document.querySelector('#neDraftPanel .card span') || {}).textContent || '')) drawPanel();
+      return true;
+    }
     function drawFab() {
-      var onForms = /sec=forms/.test(location.search) || !!document.querySelector('[data-act="fxOpen"]');
+      var hasTab = false; try { hasTab = ensureTab(); } catch (e) {}
+      var onForms = !hasTab && (/sec=forms/.test(location.search) || !!document.querySelector('[data-act="fxOpen"]'));
       var f = document.getElementById('neDraftFab');
       if (!LIST.length || !onForms) { if (f) f.remove(); return; }
       if (!f) { f = document.createElement('button'); f.type = 'button'; f.id = 'neDraftFab'; f.style.cssText = 'position:fixed;bottom:18px;left:18px;z-index:900;background:#194239;color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer;font-family:inherit'; f.onclick = openList; document.body.appendChild(f); }
