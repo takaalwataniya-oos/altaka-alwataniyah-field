@@ -1521,7 +1521,7 @@
           .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'تعذّر الحفظ'); return j; }); });
       });
     }
-    function load() { return api('GET', '').then(function (j) { LIST = j.drafts || []; drawFab(); return LIST; }, function () { return LIST; }); }
+    function load() { return api('GET', '').then(function (j) { LIST = (j.drafts || []).filter(function (x) { return !/^report:/.test(x.formId || ''); }); drawFab(); return LIST; }, function () { return LIST; }); }
     function formDef(id) { try { return window.neFx.formById(id); } catch (e) { return null; } }
     function fmtD(t) { try { var d = new Date(t); return d.toLocaleDateString('en-GB') + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
     // نسخة من collect() في ERP: قراءة قيم الحقول من النافذة
