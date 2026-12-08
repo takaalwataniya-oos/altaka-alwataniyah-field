@@ -25,12 +25,14 @@ module.exports = function office(ctx) {
     { k: 'ops', t: 'إدارة العمليات' },
     { k: 'eng', t: 'الإدارة الهندسية' },
     { k: 'sales', t: 'إدارة المبيعات والتسويق' },
-    { k: 'pur', t: 'إدارة المشتريات والتجارة العامة' }
+    { k: 'pur', t: 'إدارة المشتريات والتجارة العامة' },
+    { k: 'leg', t: 'إدارة الشؤون القانونية' }
   ];
   const DEPT_NAME = Object.fromEntries(DEPTS.map(d => [d.k, d.t]).concat([['top', 'الإدارة العليا']]));
   // الترتيب مهم: «قسم التنفيذ الميداني» يتبع العمليات، و«الإشراف والتنفيذ» يتبع الهندسية
   const DEPT_RE = [
     ['top', /الإدارة العليا|المدير العام|المدير المفو[ضّ]+|مجلس الإدارة/],
+    ['leg', /القانوني|الشؤون القانونية|محام/],
     ['ops', /العمليات|المشاريع|المقاولات|الطاقة المتجددة|التنفيذ الميداني/],
     ['eng', /الهندسي|التصميم|الإشراف|الجودة|السلامة|إدارة الطاقة/],
     ['sales', /المبيعات|التسويق/],
@@ -40,7 +42,7 @@ module.exports = function office(ctx) {
     ['adm', /الشؤون الإدارية|الدعم الإداري|الموارد البشرية|شؤون الموظفين|المكتبة|الاستقبال|السكرتارية|الإدارية|الأرشيف والمراسلات|التوظيف/]
   ];
   // رموز وحدات ERP (أدق من الأسماء): GM الإدارة العليا، ADM/HR الشؤون الإدارية، ENG الهندسية، PRJ العمليات، FIN المالية، PUR المشتريات، SAL المبيعات، TRN التدريب
-  const CODE_DEPT = { GM: 'top', ADM: 'adm', HR: 'adm', ENG: 'eng', PRJ: 'ops', FIN: 'fin', PUR: 'pur', SAL: 'sales', TRN: 'trn' };
+  const CODE_DEPT = { GM: 'top', ADM: 'adm', HR: 'adm', ENG: 'eng', PRJ: 'ops', FIN: 'fin', PUR: 'pur', SAL: 'sales', TRN: 'trn', LEG: 'leg' };
   function deptFromCodes(codes) {
     if (!Array.isArray(codes) || !codes.length) return '';
     const ks = [...new Set(codes.map(c => CODE_DEPT[String(c).split('-')[0].toUpperCase()]).filter(Boolean))];
@@ -76,7 +78,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales') };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -655,6 +657,67 @@ module.exports = function office(ctx) {
     return sendStored(req, res, f.path);
   });
 
+
+  /* ---------------- إدارة الشؤون القانونية: مهام وتكليفات (2026-12-08) ----------------
+     الإدارة العليا تُرسل التكليف: القسم (أعمال شهرية / سنوية)، درجة الأولوية، موضوع التكليف، الجهة أو الطرف المعني، الإجراء المتخذ، الموظف (المحامي).
+     المحامي له الصلاحيات نفسها، ويضيف: سبب التأخير، تاريخ المتابعة، حالة العمل، الملاحظات، نواقص العمل. */
+  if (!Array.isArray(db().legalTasks)) db().legalTasks = [];
+  const LEG_PRI = ['عادي', 'مهم', 'عاجل', 'عاجل جداً'];
+  const LEG_ST = ['جديد', 'قيد التنفيذ', 'بانتظار طرف آخر', 'متأخر', 'مكتمل', 'معلّق'];
+  function canLegal(e) { return !!e && (isTop(e) || inDept(e, 'leg')); }
+  function lawyers() { return staff().filter(x => inDept(x, 'leg')); }
+  function legView(t, e) { return Object.assign({}, t, { canEdit: canLegal(e), canDelete: isTop(e) || t.createdBy === e.id, mine: t.assigneeId === e.id }); }
+  function nextLegNo() { const y = new Date().getFullYear(); const n = db().legalTasks.filter(t => String(t.no || '').startsWith('LEG-' + y)).length + 1; return 'LEG-' + y + '-' + String(n).padStart(4, '0'); }
+  route('GET', '/api/mobile/office/legal', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canLegal(e)) return send(res, 403, { error: 'forbidden', message: 'مهام الشؤون القانونية للإدارة العليا وموظفي إدارة الشؤون القانونية' });
+    const sec = url.searchParams.get('section');
+    let list = db().legalTasks.filter(t => !sec || t.section === sec);
+    list = list.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    send(res, 200, { tasks: list.map(t => legView(t, e)), lawyers: lawyers().map(x => ({ id: x.id, name: x.name })), priorities: LEG_PRI, statuses: LEG_ST, isTop: isTop(e) });
+  });
+  route('POST', '/api/mobile/office/legal', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canLegal(e)) return send(res, 403, { error: 'forbidden', message: 'ليست لديك صلاحية على مهام الشؤون القانونية' });
+    const b = await readJson(req);
+    let t = b.id ? db().legalTasks.find(x => x.id === b.id) : null;
+    if (b.id && !t) return send(res, 404, { error: 'not_found' });
+    const subject = clip(b.subject, 400).trim();
+    if (!subject) return send(res, 400, { error: 'subject', message: 'اكتب موضوع التكليف' });
+    const section = b.section === 'annual' ? 'annual' : 'monthly';
+    const asg = b.assigneeId ? db().employees.find(x => x.id === b.assigneeId) : null;
+    const d = { section, priority: LEG_PRI.includes(b.priority) ? b.priority : 'عادي', subject, party: clip(b.party, 300), action: clip(b.action, 3000),
+      assigneeId: asg ? asg.id : '', assigneeName: asg ? asg.name : '', dueDate: clip(b.dueDate, 10),
+      delayReason: clip(b.delayReason, 2000), followDate: clip(b.followDate, 10), status: LEG_ST.includes(b.status) ? b.status : 'جديد', notes: clip(b.notes, 3000), missing: clip(b.missing, 2000) };
+    const before = t ? { assigneeId: t.assigneeId, status: t.status } : null;
+    if (!t) { t = Object.assign({ id: uid('LG'), no: nextLegNo(), createdBy: e.id, createdByName: e.name, createdAt: nowIso(), files: [], history: [] }, d); db().legalTasks.push(t); t.history.push({ at: nowIso(), by: e.name, action: 'إنشاء التكليف' }); }
+    else { Object.assign(t, d); t.history = (t.history || []).concat([{ at: nowIso(), by: e.name, action: before.status !== t.status ? 'تغيير الحالة إلى «' + t.status + '»' : 'تحديث' }]).slice(-100); }
+    t.updatedAt = nowIso(); t.updatedBy = e.name;
+    if (asg && (!before || before.assigneeId !== asg.id) && asg.id !== e.id) notify([asg], 'تكليف قانوني ' + t.no + ' (' + t.priority + ')', t.subject + (t.party ? ' · ' + t.party : ''), e);
+    if (before && before.status !== t.status && t.createdBy !== e.id) notify([db().employees.find(x => x.id === t.createdBy)].filter(Boolean), 'تحديث التكليف ' + t.no + ': ' + t.status, t.subject, e);
+    save(); send(res, 200, { ok: true, task: legView(t, e) });
+  });
+  route('POST', '/api/mobile/office/legal/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const t = db().legalTasks.find(x => x.id === prm.id); if (!t) return send(res, 200, { ok: true });
+    if (!(isTop(e) || t.createdBy === e.id)) return send(res, 403, { error: 'forbidden', message: 'يحذف التكليفَ منشئُه أو الإدارة العليا' });
+    db().legalTasks = db().legalTasks.filter(x => x.id !== t.id); save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/legal/:id/files', async (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const t = db().legalTasks.find(x => x.id === prm.id); if (!t) return send(res, 404, { error: 'not_found' });
+    if (!canLegal(e)) return send(res, 403, { error: 'forbidden' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']);
+    mp.files.slice(0, 20).forEach(f => { const st = storeFile(f, 'legal'); (t.files = t.files || []).push({ id: uid('F'), path: st.path, name: clip(f.filename, 160), type: st.type, size: st.size, by: e.name, at: nowIso() }); });
+    save(); send(res, 200, { ok: true, task: legView(t, e) });
+  });
+  route('GET', '/api/mobile/office/legal/:id/files/:fid', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const t = db().legalTasks.find(x => x.id === prm.id); if (!t || !canLegal(e)) return send(res, 404, { error: 'not_found' });
+    const f = (t.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
 
   /* ---------------- تقرير التسويق الشهري (لقسم المبيعات والتسويق) ---------------- */
   if (!Array.isArray(db().marketing)) db().marketing = [];
