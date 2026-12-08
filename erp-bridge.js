@@ -218,7 +218,7 @@
     { k: 'leg', t: 'إدارة الشؤون القانونية', i: 'shield', items: [
       { t: 'مهام الشؤون القانونية — الأعمال الشهرية', i: 'tasks', go: 'o:legal/monthly' },
       { t: 'مهام الشؤون القانونية — الأعمال السنوية', i: 'tasks', go: 'o:legal/annual' },
-      { t: 'استمارات وطلبات الشؤون القانونية', i: 'form', go: 'r:/hr/forms?tab=dept:LEG', forms: true }] }
+      { t: 'استمارات وطلبات الشؤون القانونية', i: 'form', go: 'r:/hr/forms?tab=uforms', unit: 'LEG', forms: true }] }
   ];
   function deptItems(d) {
     var fp = fieldPerms();
@@ -233,9 +233,21 @@
     });
   }
   function myDepts() { var o = org(); if (!o) return []; var my = o.depts && o.depts.length ? o.depts : [o.dept]; return o.isTop ? DEPTS : DEPTS.filter(function (d) { return my.indexOf(d.k) >= 0; }); }
+  // فتح استمارات وحدة تنظيمية محددة (للإدارات التي ليس لها تبويب ثابت في الاستمارات، مثل الشؤون القانونية)
+  function openUnitForms(code) {
+    var n = 0, tm = setInterval(function () {
+      if (++n > 40) return clearInterval(tm);
+      var f = [].slice.call(document.querySelectorAll('iframe')).filter(function (z) { return /\/hr\//.test(z.src || ''); })[0];
+      try {
+        var w = f && f.contentWindow, O = w && w.neFx && w.neFx.ORG, u = O && (O.units || []).filter(function (z) { return z.code === code; })[0];
+        var el = u && w.document.querySelector('[data-act="neUfUnit"][data-u="' + u.id + '"]');
+        if (el) { clearInterval(tm); el.click(); }
+      } catch (e) { }
+    }, 300);
+  }
   function go(x, d) {
     var g = x.go.replace('{k}', d ? d.k : ''), t = g.slice(0, 1), v = g.slice(2);
-    if (t === 'r') { closeField(); location.hash = '#' + v; }
+    if (t === 'r') { closeField(); location.hash = '#' + v; if (x.unit) openUnitForms(x.unit); }
     else if (t === 'o') openPanel('office', v, x.t);
     else if (t === 'f') openPanel('field', v, x.t);
     else if (t === 'u') window.open(v, '_blank');
