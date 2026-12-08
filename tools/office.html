@@ -239,6 +239,7 @@ var IC={
  swot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
  mkt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/><path d="M21 9v4"/></svg>',
  min:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 3h6M16 7h6M19 11h3"/></svg>',
+ law:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 21h14M7 7h10M4 7l-2 6a3 3 0 0 0 6 0L6 7M18 7l-2 6a3 3 0 0 0 6 0l-2-6"/></svg>',
  ser:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>'
 };
 function tabs(cur){
@@ -249,6 +250,7 @@ function tabs(cur){
   t.splice(4,0,['inbox','الكتب الواردة للقسم']);
   if(S.me.mkt)t.push(['marketing','التسويق الشهري']);
   if(S.me.swot)t.push(['swot','تحليل SWOT']);
+  if(S.me.legal)t.push(['legal','مهام الشؤون القانونية']);
   return '<div class="ne-tabs">'+t.map(function(x){return '<a href="#'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+esc(x[1])+'</a>'}).join('')+'</div>';
 }
 function head(ic,t,sub,acts){return '<div class="ne-ph"><div class="ne-ph-t"><div class="ne-ph-ic">'+IC[ic]+'</div><div><h1>'+esc(t)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div></div><div class="ne-ph-a">'+(acts||'')+'</div></div>'}
@@ -788,6 +790,61 @@ async function viewInbox(){
   }});
 }
 
+
+/* ---------- إدارة الشؤون القانونية: المهام والتكليفات (2026-12-08) ---------- */
+var LSEC={monthly:'الأعمال الشهرية',annual:'الأعمال السنوية'};
+var LPRI={'عادي':'blue','مهم':'amber','عاجل':'red','عاجل جداً':'red'};
+var LSTC={'جديد':'blue','قيد التنفيذ':'amber','بانتظار طرف آخر':'amber','متأخر':'red','مكتمل':'green','معلّق':''};
+var LF={st:'',mine:false,q:''};
+async function viewLegal(sec){
+  var j=await api('/legal?section='+sec),L=j.tasks;
+  var cnt=function(f){return L.filter(f).length};
+  var vis=L.filter(function(t){if(LF.st&&t.status!==LF.st)return false;if(LF.mine&&!t.mine)return false;if(LF.q){var q=LF.q;return [t.no,t.subject,t.party,t.assigneeName,t.action].some(function(x){return String(x||'').indexOf(q)>=0})}return true});
+  render(head('law','مهام الشؤون القانونية','تكليفات الإدارة العليا لإدارة الشؤون القانونية ومتابعتها — قسمان: الأعمال الشهرية والأعمال السنوية','<a class="ne-btn pri" href="#legaltask/new/'+sec+'">+ تكليف جديد</a><button class="ne-btn" id="lgPr">🖨 طباعة القائمة</button>')+tabs('legal')+
+   '<div class="ne-tabs">'+Object.keys(LSEC).map(function(k){return '<a href="#legal/'+k+'" class="'+(k===sec?'on':'')+'">'+LSEC[k]+'</a>'}).join('')+'</div>'+
+   '<div class="kpis mb" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">'+[['الكل',L.length,''],['قيد التنفيذ',cnt(function(t){return t.status==='قيد التنفيذ'||t.status==='بانتظار طرف آخر'}),'amber'],['متأخر',cnt(function(t){return t.status==='متأخر'}),'red'],['مكتمل',cnt(function(t){return t.status==='مكتمل'}),'green'],['عاجل',cnt(function(t){return /عاجل/.test(t.priority)&&t.status!=='مكتمل'}),'red']].map(function(k){return '<div class="ne-card" style="padding:12px;margin:0;text-align:center"><b style="font-size:22px">'+k[1]+'</b><div class="ne-small muted">'+k[0]+'</div></div>'}).join('')+'</div>'+
+   '<div class="sg-bar"><input class="ne-input" id="lgQ" placeholder="بحث (رقم، موضوع، جهة، محامٍ)" value="'+esc(LF.q)+'" style="max-width:300px"><select class="ne-input" id="lgS" style="max-width:200px"><option value="">الحالة: الكل</option>'+j.statuses.map(function(x){return '<option'+(x===LF.st?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select><label class="row" style="gap:6px;font-size:14px"><input type="checkbox" id="lgM"'+(LF.mine?' checked':'')+'> المكلَّف بها أنا</label><span class="sp"></span><span class="ne-small muted">'+vis.length+' من '+L.length+'</span></div>'+
+   '<div class="ne-card">'+(vis.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الأولوية</th><th>موضوع التكليف</th><th class="hide-sm">الجهة / الطرف المعني</th><th>المحامي</th><th>الحالة</th><th class="hide-sm">تاريخ المتابعة</th></tr></thead><tbody>'+vis.map(function(t){return '<tr class="clk" data-lg="'+t.id+'"><td>'+esc(t.no)+'</td><td><span class="ne-chip '+(LPRI[t.priority]||'')+'">'+esc(t.priority)+'</span></td><td><b>'+esc(t.subject)+'</b>'+(t.missing?'<div class="ne-small" style="color:var(--ne-red)">نواقص: '+esc(t.missing.slice(0,80))+'</div>':'')+'</td><td class="hide-sm">'+esc(t.party||'')+'</td><td>'+esc(t.assigneeName||'—')+'</td><td><span class="ne-chip '+(LSTC[t.status]||'')+'">'+esc(t.status)+'</span></td><td class="hide-sm">'+(t.followDate?dmy(t.followDate):'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا توجد تكليفات</b>'+(L.length?'لا نتائج لهذه التصفية':'اضغط «+ تكليف جديد» لإرسال أول تكليف في '+LSEC[sec])+'</div>')+'</div>');
+  $$('[data-lg]').forEach(function(r){r.onclick=function(){location.hash='#legaltask/'+r.dataset.lg}});
+  $('#lgQ').oninput=function(){LF.q=this.value.trim();clearTimeout(LF.t);LF.t=setTimeout(function(){viewLegal(sec).then(function(){var q=$('#lgQ');q.focus();q.setSelectionRange(q.value.length,q.value.length)})},350)};
+  $('#lgS').onchange=function(){LF.st=this.value;viewLegal(sec)};
+  $('#lgM').onchange=function(){LF.mine=this.checked;viewLegal(sec)};
+  $('#lgPr').onclick=function(){printHtml('مهام الشؤون القانونية — '+LSEC[sec],'<div class="ttl">مهام الشؤون القانونية — '+LSEC[sec]+'</div><table class="ft"><tr><th>الرقم</th><th>الأولوية</th><th>موضوع التكليف</th><th>الجهة / الطرف</th><th>الإجراء المتخذ</th><th>المحامي</th><th>الحالة</th><th>تاريخ المتابعة</th><th>سبب التأخير / النواقص</th></tr>'+vis.map(function(t){return '<tr><td>'+esc(t.no)+'</td><td>'+esc(t.priority)+'</td><td>'+esc(t.subject)+'</td><td>'+esc(t.party||'')+'</td><td>'+esc(t.action||'')+'</td><td>'+esc(t.assigneeName||'')+'</td><td>'+esc(t.status)+'</td><td>'+(t.followDate?dmy(t.followDate):'')+'</td><td>'+esc([t.delayReason,t.missing].filter(Boolean).join(' / '))+'</td></tr>'}).join('')+'</table>',{landscape:true,unit:'إدارة الشؤون القانونية'})};
+}
+async function viewLegalTask(id,sec){
+  var j=await api('/legal'),t;
+  if(id==='new')t={section:sec==='annual'?'annual':'monthly',priority:'عادي',subject:'',party:'',action:'',assigneeId:'',dueDate:'',delayReason:'',followDate:'',status:'جديد',notes:'',missing:'',files:[],history:[],canEdit:true};
+  else{t=j.tasks.filter(function(x){return x.id===id})[0];if(!t)throw new Error('التكليف غير موجود')}
+  var ed=t.canEdit,dis=ed?'':' disabled';
+  var sel=function(idv,opts,v){return '<select class="ne-input" id="'+idv+'"'+dis+'>'+opts.map(function(o){var val=Array.isArray(o)?o[0]:o,lab=Array.isArray(o)?o[1]:o;return '<option value="'+esc(val)+'"'+(val===v?' selected':'')+'>'+esc(lab)+'</option>'}).join('')+'</select>'};
+  render(head('law',id==='new'?'تكليف قانوني جديد':'التكليف '+t.no,(LSEC[t.section]||'')+(id!=='new'?' &nbsp; <span class="ne-chip '+(LSTC[t.status]||'')+'">'+esc(t.status)+'</span> · أنشأه '+esc(t.createdByName||'')+' '+dmy(t.createdAt):''),(id!=='new'?'<button class="ne-btn" id="ltPr">🖨 طباعة</button>':'')+'<a class="ne-btn" href="#legal/'+t.section+'">→ رجوع</a>')+
+   '<div class="ne-card"><div class="bd frm" style="border:0"><h3>بيانات التكليف</h3><div class="grid">'+
+   '<label class="f"><span>القسم *</span>'+sel('ltSec',[['monthly','الأعمال الشهرية'],['annual','الأعمال السنوية']],t.section)+'</label>'+
+   '<label class="f"><span>درجة الأولوية *</span>'+sel('ltPri',j.priorities,t.priority)+'</label>'+
+   '<label class="f"><span>الموظف (المحامي)</span>'+sel('ltAsg',[['','— اختر المحامي —']].concat(j.lawyers.map(function(x){return [x.id,x.name]})),t.assigneeId)+'</label>'+
+   '<label class="f"><span>تاريخ الإنجاز المطلوب</span><input type="date" class="ne-input" id="ltDue" value="'+esc(t.dueDate||'')+'"'+dis+'></label>'+
+   '</div><label class="f mt" style="display:block"><span>موضوع التكليف *</span><input class="ne-input" id="ltSub" value="'+esc(t.subject)+'"'+dis+'></label>'+
+   '<label class="f mt" style="display:block"><span>الجهة أو الطرف المعني</span><input class="ne-input" id="ltPar" value="'+esc(t.party||'')+'"'+dis+'></label>'+
+   '<label class="f mt" style="display:block"><span>الإجراء المتخذ</span><textarea class="ne-input" id="ltAct"'+dis+'>'+esc(t.action||'')+'</textarea></label>'+
+   '<h3>المتابعة (المحامي)</h3><div class="grid">'+
+   '<label class="f"><span>حالة العمل</span>'+sel('ltSt',j.statuses,t.status)+'</label>'+
+   '<label class="f"><span>تاريخ المتابعة</span><input type="date" class="ne-input" id="ltFol" value="'+esc(t.followDate||'')+'"'+dis+'></label></div>'+
+   '<label class="f mt" style="display:block"><span>سبب التأخير</span><textarea class="ne-input" id="ltDel"'+dis+'>'+esc(t.delayReason||'')+'</textarea></label>'+
+   '<label class="f mt" style="display:block"><span>نواقص العمل</span><textarea class="ne-input" id="ltMis"'+dis+'>'+esc(t.missing||'')+'</textarea></label>'+
+   '<label class="f mt" style="display:block"><span>الملاحظات</span><textarea class="ne-input" id="ltNot"'+dis+'>'+esc(t.notes||'')+'</textarea></label>'+
+   '<h3>المرفقات</h3><div class="files">'+(t.files||[]).map(function(f){return '<a target="_blank" href="'+fileUrl('/api/mobile/office/legal/'+t.id+'/files/'+f.id)+'">📎 '+esc(f.name)+'</a>'}).join('')+'<span id="ltPend"></span>'+(ed?'<label class="ne-btn sm">📎 رفع ملفات (صور، PDF، Word…)<input type="file" id="ltUp" multiple hidden></label>':'')+'</div>'+
+   (ed?'<div class="row mt"><button class="ne-btn pri" id="ltSv">'+(id==='new'?'إرسال التكليف':'حفظ التحديث')+'</button>'+(t.canDelete&&id!=='new'?'<button class="ne-btn" id="ltDl" style="color:var(--ne-red)">حذف التكليف</button>':'')+'</div>':'')+
+   ((t.history||[]).length?'<h3>سجل التكليف</h3><div class="ne-small muted">'+t.history.slice().reverse().map(function(h){return '• '+esc(h.action)+' — '+esc(h.by)+' · '+dmy(h.at)}).join('<br>')+'</div>':'')+
+   '</div></div>');
+  var pend=[];
+  function collect(){return{id:t.id,section:$('#ltSec').value,priority:$('#ltPri').value,assigneeId:$('#ltAsg').value,dueDate:$('#ltDue').value,subject:$('#ltSub').value.trim(),party:$('#ltPar').value.trim(),action:$('#ltAct').value,status:$('#ltSt').value,followDate:$('#ltFol').value,delayReason:$('#ltDel').value,missing:$('#ltMis').value,notes:$('#ltNot').value}}
+  if($('#ltUp'))$('#ltUp').onchange=async function(){if(t.id){try{await upload('/legal/'+t.id+'/files',this.files);toast('أُرفقت');viewLegalTask(t.id)}catch(e){toast(e.message,true)}}else{[].push.apply(pend,this.files);this.value='';$('#ltPend').innerHTML=pend.map(function(f){return '<a>📎 '+esc(f.name)+'</a>'}).join('')}};
+  if($('#ltSv'))$('#ltSv').onclick=async function(){var b=this;b.disabled=true;try{var r=await api('/legal',{json:collect()});if(pend.length){try{await upload('/legal/'+r.task.id+'/files',pend)}catch(e){toast('حُفظ التكليف لكن تعذّر رفع الملفات: '+e.message,true)}}toast(id==='new'?'أُرسل التكليف':'حُفظ التحديث');location.hash='#legaltask/'+r.task.id;if(id===r.task.id)viewLegalTask(r.task.id)}catch(e){toast(e.message,true);b.disabled=false}};
+  if($('#ltDl'))$('#ltDl').onclick=async function(){if(!confirm('حذف التكليف '+t.no+'؟'))return;try{await api('/legal/'+t.id+'/delete',{method:'POST'});location.hash='#legal/'+t.section}catch(e){toast(e.message,true)}};
+  if($('#ltPr'))$('#ltPr').onclick=function(){var d=ed?Object.assign({},t,collect()):t;var row=function(a,b){return '<tr><td class="l" style="width:30%">'+a+'</td><td>'+esc(b||'').replace(/\n/g,'<br>')+'</td></tr>'};
+    printHtml('تكليف قانوني '+t.no,'<div class="ttl">تكليف قانوني — '+esc(t.no)+'</div><table class="ft"><tr class="sec"><td colspan="2">بيانات التكليف</td></tr>'+row('القسم',LSEC[d.section])+row('درجة الأولوية',d.priority)+row('موضوع التكليف',d.subject)+row('الجهة أو الطرف المعني',d.party)+row('الإجراء المتخذ',d.action)+row('الموظف (المحامي)',(j.lawyers.filter(function(x){return x.id===d.assigneeId})[0]||{}).name||t.assigneeName)+row('تاريخ الإنجاز المطلوب',d.dueDate?dmy(d.dueDate):'')+'<tr class="sec"><td colspan="2">المتابعة</td></tr>'+row('حالة العمل',d.status)+row('تاريخ المتابعة',d.followDate?dmy(d.followDate):'')+row('سبب التأخير',d.delayReason)+row('نواقص العمل',d.missing)+row('الملاحظات',d.notes)+'</table><div class="sg"><div>الإدارة العليا<br><small>'+esc(t.createdByName||'')+'</small></div><div>المحامي المكلَّف<br><small>'+esc(t.assigneeName||'')+'</small></div></div>',{unit:'إدارة الشؤون القانونية',footNo:t.no,footLabel:'رقم التكليف'})};
+}
+
 /* ---------- التوجيه ---------- */
 async function route(){
   var h=(location.hash||'#projects').slice(1).split('/');
@@ -806,10 +863,12 @@ async function route(){
     else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
     else if(h[0]==='minute')await viewMinute(h[1]);
     else if(h[0]==='sheet')await viewSheet(h[1]);
+    else if(h[0]==='legal')await viewLegal(h[1]||'monthly');
+    else if(h[0]==='legaltask')await viewLegalTask(h[1],h[2]);
     else await viewProjects();
   }catch(e){fail(e)}
 }
-window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/|marketing\/(?!mine|review))/.test(h)){history.back();return true}return false};
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/|legaltask\/|marketing\/(?!mine|review))/.test(h)){history.back();return true}return false};
 (async function(){
   try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
   catch(e){return fail(e)}
