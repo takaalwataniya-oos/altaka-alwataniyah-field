@@ -214,7 +214,11 @@
       { t: 'استمارات وطلبات المشتريات', i: 'form', go: 'r:/hr/forms?tab=dept:PUR', forms: true },
       { t: 'المخازن والمشتريات', i: 'box', go: 'r:/hr/stores', any: ['@PUR'] },
       { t: 'سجل الأرقام التسلسلية', i: 'ser', go: 'o:serials' },
-      { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] }
+      { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] },
+    { k: 'leg', t: 'إدارة الشؤون القانونية', i: 'shield', items: [
+      { t: 'مهام الشؤون القانونية — الأعمال الشهرية', i: 'tasks', go: 'o:legal/monthly' },
+      { t: 'مهام الشؤون القانونية — الأعمال السنوية', i: 'tasks', go: 'o:legal/annual' },
+      { t: 'استمارات وطلبات الشؤون القانونية', i: 'form', go: 'r:/hr/forms?tab=dept:LEG', forms: true }] }
   ];
   function deptItems(d) {
     var fp = fieldPerms();
