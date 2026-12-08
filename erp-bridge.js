@@ -464,6 +464,9 @@
     if (pv) return pv;
     pv = document.createElement('div'); pv.id = 'ne-pv'; pv.className = 'ne-hide';
     pv.innerHTML = '<div class="ne-pvbar"><button type="button" data-a="close">→ رجوع</button><b id="ne-pvt">معاينة الطباعة</b><span class="ne-pvsp"></span>' +
+      '<button type="button" data-a="edit" title="تعديل نص المستند مباشرة، وتحديد فقرة لحذفها">✏️ <span>تعديل / حذف فقرات</span></button>' +
+      '<button type="button" data-a="del" title="حذف الفقرة المحددة" style="display:none">🗑 <span>حذف المحدد</span></button>' +
+      '<button type="button" data-a="undo" title="تراجع عن آخر حذف أو تعديل" style="display:none">↶ <span>تراجع</span></button>' +
       '<button type="button" data-a="land" title="تبديل اتجاه الورقة">⇄ <span>أفقي / عمودي</span></button>' +
       '<button type="button" class="pri" data-a="print" title="لحفظ المستند PDF اختر «حفظ بصيغة PDF» في نافذة الطباعة">🖨 <span>' + (ANDROID ? 'فتح للطباعة / PDF' : 'طباعة / PDF') + '</span></button></div>' +
       '<iframe id="ne-pvf" title="معاينة الطباعة"></iframe>';
@@ -471,7 +474,8 @@
     pv.addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('button[data-a]'); if (!b) return;
       var a = b.getAttribute('data-a');
-      if (a === 'close') closePv(); else if (a === 'print') doPrint(); else if (a === 'land') toggleLand();
+      if (a === 'close') closePv(); else if (a === 'print') { edSel(null); doPrint(); } else if (a === 'land') toggleLand();
+      else if (a === 'edit') edToggle(); else if (a === 'del') edDelete(); else if (a === 'undo') edUndo();
     });
     return pv;
   }
@@ -484,6 +488,7 @@
   function freshFrame() {
     prev(); var old = frame(), f = document.createElement('iframe'); f.id = 'ne-pvf'; f.title = 'معاينة الطباعة';
     old.parentNode.replaceChild(f, old);
+    ED.on = false; ED.sel = null; ED.stack = []; edButtons();
     var w = f.contentWindow; f.__nativePrint = w.print.bind(w); arm(w);
     return w;
   }
@@ -525,6 +530,62 @@
       if (window.open(u, '_blank')) return;
     }
     try { w.focus(); (f.__nativePrint || w.print).call(w); } catch (e) { alert('تعذّرت الطباعة: ' + e.message); }
+  }
+  /* تعديل المستند في المعاينة قبل الطباعة (2026-12-08): تحرير النص مباشرة، وتحديد فقرة بالنقر ثم حذفها، والتراجع */
+  var ED = { on: false, sel: null, stack: [] };
+  function edDoc() { try { return frame().contentWindow.document; } catch (e) { return null; } }
+  function edButtons() {
+    if (!pv) return;
+    var e = pv.querySelector('[data-a="edit"]'), d = pv.querySelector('[data-a="del"]'), u = pv.querySelector('[data-a="undo"]');
+    if (e) { e.classList.toggle('pri', ED.on); e.querySelector('span').textContent = ED.on ? 'إنهاء التعديل' : 'تعديل / حذف فقرات'; }
+    if (d) d.style.display = ED.on ? '' : 'none';
+    if (u) u.style.display = ED.on || ED.stack.length ? '' : 'none';
+  }
+  function edSel(el) {
+    var d = edDoc(); if (!d) return;
+    [].forEach.call(d.querySelectorAll('.ne-sel'), function (x) { x.classList.remove('ne-sel'); });
+    ED.sel = el || null; if (el) el.classList.add('ne-sel');
+  }
+  var BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,tr,table,ul,ol,blockquote,section,header,footer,figure,img,div';
+  function edPick(t, d) {
+    var el = t && t.closest ? t.closest(BLOCK) : null;
+    // لا تُحدَّد الورقة كلها أو حاوياتها الكبيرة
+    while (el && (el === d.body || el === d.documentElement || /(^|\s)(sheet|page|paper|doc)(\s|$)/.test(el.className || '') || (el.tagName === 'DIV' && el.querySelectorAll(BLOCK).length > 12))) el = null;
+    return el;
+  }
+  function edToggle() {
+    var d = edDoc(); if (!d || !d.body) return;
+    ED.on = !ED.on;
+    if (!d.getElementById('ne-edcss')) {
+      var st = d.createElement('style'); st.id = 'ne-edcss';
+      st.textContent = '.ne-sel{outline:2px dashed #c0392b!important;outline-offset:2px;background:rgba(192,57,43,.07)!important}body.ne-ed *:hover{outline:1px dotted #8fb5a6}@media print{.ne-sel{outline:none!important;background:none!important}body.ne-ed *:hover{outline:none!important}}';
+      (d.head || d.documentElement).appendChild(st);
+      d.addEventListener('click', function (ev) { if (!ED.on) return; edSel(edPick(ev.target, d)); }, true);
+      d.addEventListener('keydown', function (ev) { if (!ED.on) return; if ((ev.key === 'Delete') && ED.sel && !String(d.getSelection ? d.getSelection() : '').trim()) { ev.preventDefault(); edDelete(); } });
+      d.addEventListener('input', function () { ED.stack.push({ typed: true }); edButtons(); });
+    }
+    d.designMode = ED.on ? 'on' : 'off';
+    d.body.classList.toggle('ne-ed', ED.on);
+    if (!ED.on) edSel(null);
+    edButtons();
+    if (ED.on) toastNE('اكتب مباشرة لتعديل النص، أو انقر فقرة لتحديدها ثم «حذف المحدد»');
+  }
+  function edDelete() {
+    var d = edDoc(); if (!d) return;
+    var txt = d.getSelection && String(d.getSelection()).trim();
+    if (ED.sel && ED.sel.parentNode) {
+      var el = ED.sel; ED.stack.push({ node: el, parent: el.parentNode, next: el.nextSibling });
+      el.classList.remove('ne-sel'); el.parentNode.removeChild(el); ED.sel = null;
+    } else if (txt) { d.execCommand('delete'); ED.stack.push({ typed: true }); }
+    else { toastNE('انقر الفقرة التي تريد حذفها أولاً، أو ظلّل النص', true); return; }
+    edButtons();
+  }
+  function edUndo() {
+    var d = edDoc(); if (!d) return;
+    var x = ED.stack.pop(); if (!x) return;
+    if (x.node) { try { x.parent.insertBefore(x.node, x.next && x.next.parentNode === x.parent ? x.next : null); } catch (e) { x.parent.appendChild(x.node); } }
+    else { var was = d.designMode; d.designMode = 'on'; d.execCommand('undo'); d.designMode = ED.on ? 'on' : was; }
+    edButtons();
   }
   function toggleLand() {
     try {
