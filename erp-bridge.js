@@ -247,6 +247,7 @@
   }
   function go(x, d) {
     var g = x.go.replace('{k}', d ? d.k : ''), t = g.slice(0, 1), v = g.slice(2);
+    try { localStorage.setItem('ne.ctxDept', d ? d.k : ''); } catch (e) { }
     if (t === 'r') { closeField(); location.hash = '#' + v; if (x.unit) openUnitForms(x.unit); }
     else if (t === 'o') openPanel('office', v, x.t);
     else if (t === 'f') openPanel('field', v, x.t);
