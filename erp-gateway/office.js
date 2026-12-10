@@ -407,7 +407,7 @@ module.exports = function office(ctx) {
     if (b.kind !== 'daily' && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) || b.dateTo < b.date)) return send(res, 400, { error: 'dateTo', message: 'اختر تاريخ نهاية الفترة (لا يسبق تاريخ البداية)' });
     let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
     if (r && (r.employeeId !== e.id || r.status === 'approved' || r.auto || r.kind !== b.kind)) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
-    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400) })).filter(t => t.task.trim());
+    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400), details: clip(t.details, 2000) })).filter(t => t.task.trim());
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
       kind: b.kind, date: b.date, dateTo: /^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) ? b.dateTo : '', day: clip(b.day, 20),
@@ -494,7 +494,7 @@ module.exports = function office(ctx) {
     const last = dailies[dailies.length - 1] || {};
     const emp = db().employees.find(x => x.id === empId) || {};
     const tasks = [];
-    dailies.forEach(r => (r.tasks || []).forEach(t => tasks.push({ task: t.task, status: t.status, pct: t.pct, notes: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (t.notes ? ' · ' + t.notes : '') })));
+    dailies.forEach(r => (r.tasks || []).forEach(t => tasks.push({ task: t.task, status: t.status, pct: t.pct, details: t.details || '', notes: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (t.notes ? ' · ' + t.notes : '') })));
     const st = statsOf(tasks);
     const have = new Set(dailies.map(r => r.date)), missing = [];
     for (let d = per.from; d <= per.to; d = addD(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() !== 5 && !have.has(d)) missing.push(d);
