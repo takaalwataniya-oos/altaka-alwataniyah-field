@@ -416,7 +416,8 @@ async function viewReport(id,kind){
     r={kind:kind,date:from,dateTo:kind==='daily'?'':t,tasks:[],plan:[],metrics:[],files:[],canEdit:true,employeeName:S.me.employee.name,unit:S.me.unit,status:''};
     if(DR){var dd=DR.data||{};['date','dateTo','tasks','metrics','summary','obstacles','plan'].forEach(function(k){if(dd[k]!=null)r[k]=dd[k]})}}
   else{var L=(await api('/reports?scope=mine')).reports.concat(S.me.isMgr?(await api('/reports?scope=dept')).reports:[]);r=L.filter(function(x){return x.id===id})[0];if(!r)throw new Error('التقرير غير موجود')}
-  var ed=r.canEdit,dis=ed?'':' disabled',daily=r.kind==='daily',OPS=(r.dept||(id==='new'?S.me.dept:''))==='ops';
+  if(id==='new'&&!r.dept){var cx='';try{cx=localStorage.getItem('ne.ctxDept')||''}catch(e){}r.dept=cx&&cx!==S.me.dept&&(S.me.isTop||(S.me.depts||[]).indexOf(cx)>=0)?cx:S.me.dept}
+  var ed=r.canEdit,dis=ed?'':' disabled',daily=r.kind==='daily',OPS=r.dept==='ops';
   var tasks=(r.tasks||[]).slice();while(tasks.length<1)tasks.push({task:'',status:'',pct:'',notes:''});
   var mets=(r.metrics||[]).slice();if(!daily)while(mets.length<4)mets.push({name:'',value:''});
   var plan=(r.plan||[]).slice();while(plan.length<1)plan.push('');
@@ -444,7 +445,7 @@ async function viewReport(id,kind){
   if($('#addP'))$('#addP').onclick=function(){var d=document.createElement('div');d.className='u mb';d.innerHTML='<b></b><input class="ne-input"><button type="button" class="ne-btn sm" data-rmp title="حذف">✕</button>';$('#rPlan').appendChild(d);renumP();$('input',d).focus()};
   if($('#rPlan'))$('#rPlan').addEventListener('click',function(ev){var b=ev.target.closest('[data-rmp]');if(b){b.parentElement.remove();renumP()}});
   if($('#addM'))$('#addM').onclick=function(){addRow($('#rMet tbody'))};
-  function collect(){return{id:r.id,kind:$('#rK').value,date:$('#rD').value,dateTo:$('#rT')?$('#rT').value:'',day:daily?dayOf($('#rD').value):'',
+  function collect(){return{id:r.id,dept:r.dept,kind:$('#rK').value,date:$('#rD').value,dateTo:$('#rT')?$('#rT').value:'',day:daily?dayOf($('#rD').value):'',
     tasks:$$('#rTasks tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(t){return t.task}),
     metrics:$('#rMet')?$$('#rMet tbody tr').map(function(tr){var o={};$$('[data-c]',tr).forEach(function(i){o[i.dataset.c]=i.value.trim()});return o}).filter(function(m){return m.name}):[],
     summary:$('#rSum')?$('#rSum').value:'',obstacles:$('#rObs').value,plan:$$('#rPlan input').map(function(i){return i.value.trim()}).filter(Boolean)}}
