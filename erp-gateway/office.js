@@ -415,7 +415,7 @@ module.exports = function office(ctx) {
       summary: clip(b.summary, 4000), metrics: (Array.isArray(b.metrics) ? b.metrics : []).slice(0, 40).map(m => ({ name: clip(m.name, 120), value: clip(m.value, 120) })).filter(m => m.name.trim())
     };
     if (!r) {
-      r = Object.assign({ id: uid('RP'), employeeId: e.id, employeeName: e.name, dept: deptOf(e), unit: e.department || '', jobTitle: e.jobTitle || '', files: [], createdAt: nowIso() }, data);
+      r = Object.assign({ id: uid('RP'), employeeId: e.id, employeeName: e.name, dept: (b.dept && DEPT_NAME[b.dept] && (isTop(e) || inDept(e, b.dept))) ? b.dept : deptOf(e), unit: e.department || '', jobTitle: e.jobTitle || '', files: [], createdAt: nowIso() }, data);
       db().workReports.push(r);
     } else Object.assign(r, data);
     r.status = 'submitted'; r.at = nowIso(); r.review = null;
