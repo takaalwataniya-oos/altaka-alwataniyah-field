@@ -1783,3 +1783,166 @@
     });
   }, 1000);
 })();
+
+/* ===== الحضور والانصراف: «ملخص التأخير والغياب» — لكل موظف عدد مرات التأخير والغياب وساعات العمل في الشهر (2026-12-10) ===== */
+(function () {
+  if (window.__neAttSum) return; window.__neAttSum = 1;
+  var AR_M = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+  var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api(p) {
+    var t = window.__NE && window.__NE.getToken && window.__NE.getToken();
+    return fetch(p, { headers: t ? { Authorization: 'Bearer ' + t } : {} }).then(function (r) { if (!r.ok) throw new Error('تعذّر جلب البيانات (' + r.status + ')'); return r.json(); });
+  }
+  function mins(s) { var m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function hm(n) { n = Math.round(n || 0); if (!n) return '0:00'; return Math.floor(n / 60) + ':' + ('0' + (n % 60)).slice(-2); }
+  function pad(n) { return ('0' + n).slice(-2); }
+  function dmy(d) { return d.slice(8, 10) + '/' + d.slice(5, 7); }
+  var ST = { month: null, unit: '', q: '', unrec: false, data: null, open: {} };
+
+  function css() {
+    if (document.getElementById('ne-as-css')) return;
+    var s = document.createElement('style'); s.id = 'ne-as-css';
+    s.textContent = '#ne-as{position:fixed;inset:0;z-index:2147483000;background:rgba(15,30,25,.45);display:flex;align-items:stretch;justify-content:center;padding:18px;direction:rtl}' +
+      '#ne-as .bx{background:#fff;border-radius:16px;width:100%;max-width:1180px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}' +
+      '#ne-as .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;background:#0f3d2e;color:#fff}#ne-as .hd b{font-size:17px;flex:1}' +
+      '#ne-as .hd button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:9px;padding:7px 12px;font:inherit;cursor:pointer}' +
+      '#ne-as .tb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid #e5ebe8;background:#f7faf8}' +
+      '#ne-as .tb input,#ne-as .tb select{height:36px;border:1px solid #cfd9d4;border-radius:9px;padding:0 10px;font:inherit;font-size:14px;background:#fff}' +
+      '#ne-as .tb .b{height:36px;border:1px solid #0f3d2e;border-radius:9px;padding:0 12px;font:inherit;font-weight:700;cursor:pointer;background:#fff;color:#0f3d2e}#ne-as .tb .b.p{background:#0f3d2e;color:#fff}' +
+      '#ne-as .kp{display:flex;gap:10px;flex-wrap:wrap;padding:12px 18px 0}#ne-as .kp div{flex:1;min-width:120px;border:1px solid #e5ebe8;border-radius:12px;padding:8px 12px;text-align:center}#ne-as .kp b{display:block;font-size:20px}#ne-as .kp span{font-size:12.5px;color:#5b6b64}' +
+      '#ne-as .sc{overflow:auto;flex:1;padding:12px 18px 18px}#ne-as table{width:100%;border-collapse:collapse;font-size:14px}' +
+      '#ne-as th{position:sticky;top:0;background:#eef4f1;color:#0f3d2e;font-weight:800;padding:9px 8px;border-bottom:2px solid #cfe0d8;text-align:center;white-space:nowrap}' +
+      '#ne-as td{padding:8px;border-bottom:1px solid #edf1ef;text-align:center;font-weight:600}#ne-as td.n{text-align:right}#ne-as tr.r{cursor:pointer}#ne-as tr.r:hover td{background:#f6faf8}' +
+      '#ne-as .w{color:#b26b00}#ne-as .x{color:#c0392b}#ne-as .g{color:#1e7a4f}#ne-as .mu{color:#7a8a83;font-weight:500;font-size:12.5px}#ne-as tr.dt td{background:#fbfcfb;text-align:right;font-weight:500;font-size:13px;line-height:1.9}' +
+      '@media(max-width:700px){#ne-as{padding:0}#ne-as .bx{border-radius:0}#ne-as .hide-sm{display:none}}';
+    document.head.appendChild(s);
+  }
+
+  function load(month) {
+    var y = +month.slice(0, 4), m = +month.slice(5, 7), last = new Date(y, m, 0).getDate();
+    var from = month + '-01', to = month + '-' + pad(last);
+    return Promise.all([api('/api/attendance/meta?all=true'), api('/api/attendance/records?from=' + from + '&to=' + to), api('/api/org/tree').catch(function () { return []; })]).then(function (r) {
+      var units = (Array.isArray(r[2]) ? r[2] : (r[2] && (r[2].units || r[2].items || r[2].data)) || []); var un = {}; units.forEach(function (u) { un[u.id] = u.nameAr; });
+      return { meta: r[0], recs: Array.isArray(r[1]) ? r[1] : (r[1] && (r[1].items || r[1].records)) || [], units: un, from: from, to: to, last: last };
+    });
+  }
+
+  function compute(D) {
+    var meta = D.meta || {}, types = meta.types || [], pol = meta.policy || {}, grace = +pol.graceMin || 0, wk = pol.weekend || [5];
+    var byId = {}; types.forEach(function (t) { byId[t.id] = t; });
+    function T(id) { return byId[id] || byId.full || types[0] || { kind: 'present', timed: true, start: '08:00', end: '14:00' }; }
+    function dur(t) { var a = mins(t.start), b = mins(t.end); return a != null && b != null ? ((b - a + 1440) % 1440) - (t.breakMin || 0) : 0; }
+    var today = new Date(), tIso = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+    var R = {}; D.recs.forEach(function (x) { (R[x.employeeId] = R[x.employeeId] || {})[x.date] = x; });
+    var emps = (meta.employees || []).filter(function (e) { return e.status === 'active' || R[e.id]; });
+    return emps.map(function (e) {
+      var o = { id: e.id, name: e.name, unit: D.units[e.orgUnitId] || '', unitId: e.orgUnitId || '', present: 0, late: 0, lateMin: 0, absent: 0, leave: 0, unrec: 0, worked: 0, expected: 0, lateDays: [], absDays: [], unrecDays: [] };
+      var defT = T(e.defaultTypeId && byId[e.defaultTypeId] && byId[e.defaultTypeId].enabled ? e.defaultTypeId : (pol.fillDefault || 'full'));
+      for (var d = 1; d <= D.last; d++) {
+        var ds = D.from.slice(0, 8) + pad(d); if (ds > tIso) break; if (e.hireDate && ds < String(e.hireDate).slice(0, 10)) continue;
+        var wd = new Date(ds + 'T00:00:00').getDay(), wkend = wk.indexOf(wd) >= 0, rec = (R[e.id] || {})[ds];
+        if (!rec) { if (!wkend && ds < tIso) { o.unrec++; o.unrecDays.push(ds); o.expected += dur(defT); } continue; }
+        var t = T(rec.type), k = t.kind || 'present';
+        if (k === 'absent') { o.absent++; o.absDays.push(ds); if (!wkend) o.expected += dur(defT); continue; }
+        if (k === 'leave') { o.leave++; continue; }
+        o.present++;
+        if (t.timed) {
+          o.expected += dur(t);
+          var s = mins(t.start), i = mins(rec.timeIn), u = mins(rec.timeOut);
+          if (i != null && s != null && i - s > grace) { o.late++; o.lateMin += i - s; o.lateDays.push([ds, i - s]); }
+          if (i != null && u != null) { var w = u - i; if (w < 0) w += 1440; w -= (t.breakMin || 0); o.worked += Math.max(0, w); }
+        }
+      }
+      return o;
+    }).sort(function (a, b) { return String(a.name).localeCompare(b.name, 'ar'); });
+  }
+
+  function rowsNow() {
+    var L = ST.rows || [], q = ST.q.trim();
+    return L.filter(function (o) { return (!ST.unit || o.unitId === ST.unit) && (!q || String(o.name).indexOf(q) >= 0); });
+  }
+  function absOf(o) { return o.absent + (ST.unrec ? o.unrec : 0); }
+  function tableHtml(L, forPrint) {
+    return '<table class="ft"><thead><tr><th>ت</th><th>الموظف</th>' + (forPrint ? '<th>القسم</th>' : '<th class="hide-sm">القسم</th>') + '<th>أيام الحضور</th><th>مرات التأخير</th><th>مجموع التأخير (س:د)</th><th>مرات الغياب</th><th>أيام غير مسجّلة</th><th>الإجازات</th><th>ساعات العمل الفعلية</th><th>الساعات المقررة</th></tr></thead><tbody>' +
+      L.map(function (o, i) {
+        var row = '<tr class="r" data-as="' + esc(o.id) + '"><td>' + (i + 1) + '</td><td class="n">' + esc(o.name) + '</td><td class="' + (forPrint ? '' : 'hide-sm ') + 'mu">' + esc(o.unit) + '</td><td class="g">' + o.present + '</td><td class="' + (o.late ? 'w' : '') + '">' + o.late + '</td><td class="' + (o.lateMin ? 'w' : '') + '">' + hm(o.lateMin) + '</td><td class="' + (absOf(o) ? 'x' : '') + '">' + absOf(o) + '</td><td class="mu">' + o.unrec + '</td><td>' + o.leave + '</td><td><b>' + hm(o.worked) + '</b></td><td class="mu">' + hm(o.expected) + '</td></tr>';
+        if (!forPrint && ST.open[o.id]) {
+          var dd = function (a) { return a.map(function (x) { var d = Array.isArray(x) ? x[0] : x; return DAYS[new Date(d + 'T00:00:00').getDay()] + ' ' + dmy(d) + (Array.isArray(x) ? ' (' + x[1] + ' د)' : ''); }).join('، ') || '—'; };
+          row += '<tr class="dt"><td></td><td colspan="10"><b class="w">أيام التأخير:</b> ' + dd(o.lateDays) + '<br><b class="x">أيام الغياب:</b> ' + dd(o.absDays) + '<br><b class="mu">أيام غير مسجّلة:</b> ' + dd(o.unrecDays) + '</td></tr>';
+        }
+        return row;
+      }).join('') + '</tbody></table>';
+  }
+  function monthLabel() { return AR_M[+ST.month.slice(5, 7) - 1] + ' ' + ST.month.slice(0, 4); }
+
+  function draw() {
+    var box = document.getElementById('ne-as'); if (!box) return;
+    var sc = box.querySelector('.sc'), kp = box.querySelector('.kp');
+    if (!ST.rows) { sc.innerHTML = '<div style="padding:40px;text-align:center;color:#5b6b64">' + (ST.err ? esc(ST.err) : 'جارٍ التحميل…') + '</div>'; kp.innerHTML = ''; return; }
+    var L = rowsNow(), sum = function (f) { return L.reduce(function (a, o) { return a + f(o); }, 0); };
+    kp.innerHTML = [['الموظفون', L.length, ''], ['مرات التأخير', sum(function (o) { return o.late; }), 'w'], ['مجموع التأخير', hm(sum(function (o) { return o.lateMin; })), 'w'], ['مرات الغياب', sum(absOf), 'x'], ['ساعات العمل', hm(sum(function (o) { return o.worked; })), 'g']]
+      .map(function (k) { return '<div><b class="' + k[2] + '">' + k[1] + '</b><span>' + k[0] + '</span></div>'; }).join('');
+    sc.innerHTML = L.length ? tableHtml(L) + '<div class="mu" style="margin-top:10px">التأخير يُحتسب عند الدخول بعد بداية الدوام بأكثر من ' + ((ST.data && ST.data.meta && ST.data.meta.policy && ST.data.meta.policy.graceMin) || 0) + ' دقيقة (فترة السماح في سياسة الحضور). ساعات العمل = من الدخول إلى الخروج ناقص الاستراحة. اضغط على اسم الموظف لعرض الأيام.</div>' : '<div style="padding:40px;text-align:center;color:#5b6b64">لا يوجد موظفون لهذه التصفية</div>';
+    [].forEach.call(sc.querySelectorAll('[data-as]'), function (tr) { tr.onclick = function () { var id = tr.getAttribute('data-as'); ST.open[id] = !ST.open[id]; draw(); }; });
+  }
+  function refresh() {
+    ST.rows = null; ST.err = null; ST.open = {}; draw();
+    load(ST.month).then(function (D) {
+      ST.data = D; ST.rows = compute(D);
+      var sel = document.querySelector('#ne-as [data-k="unit"]'), seen = {};
+      if (sel) sel.innerHTML = '<option value="">كل الأقسام</option>' + ST.rows.filter(function (o) { if (!o.unitId || seen[o.unitId]) return false; seen[o.unitId] = 1; return true; }).map(function (o) { return '<option value="' + esc(o.unitId) + '"' + (o.unitId === ST.unit ? ' selected' : '') + '>' + esc(o.unit) + '</option>'; }).join('');
+      draw();
+    }).catch(function (e) { ST.err = e.message; draw(); });
+  }
+  function printIt() {
+    var L = rowsNow(); if (!L.length) return;
+    var me = (window.__NE && window.__NE.me) || {}, title = 'ملخص التأخير والغياب وساعات العمل — ' + monthLabel();
+    var unitName = ST.unit ? (L[0] && L[0].unit) : 'كل الأقسام';
+    var body = '<p style="text-align:center;margin:0 0 8px;font-weight:700">' + esc(unitName) + (ST.unrec ? ' · الأيام غير المسجّلة محسوبة غياباً' : '') + '</p>' + tableHtml(L, true);
+    var cssP = 'table.ft{width:100%;border-collapse:collapse;font-size:11.5px}table.ft th,table.ft td{border:1px solid #9fb5ab;padding:4px 5px;text-align:center}table.ft th{background:#e8f0ec}table.ft td.n{text-align:right}.w{color:#b26b00}.x{color:#c0392b}';
+    var html = window.NEPrint && window.NEPrint.report ? window.NEPrint.report({ title: title, eyebrow: 'الحضور والانصراف', by: me.fullName || me.name || me.username || '', body: body, css: cssP, landscape: true })
+      : '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>body{font-family:system-ui,sans-serif;padding:20px}' + cssP + '</style></head><body>' + body + '</body></html>';
+    if (window.nePrintPreview) window.nePrintPreview(html, title); else { var w = window.open('', '_blank'); w.document.write(html); w.document.close(); }
+  }
+  function csv() {
+    var L = rowsNow(), H = ['الموظف', 'القسم', 'أيام الحضور', 'مرات التأخير', 'مجموع التأخير (دقيقة)', 'مرات الغياب', 'أيام غير مسجّلة', 'الإجازات', 'ساعات العمل الفعلية', 'الساعات المقررة'];
+    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var txt = '﻿' + [H].concat(L.map(function (o) { return [o.name, o.unit, o.present, o.late, o.lateMin, absOf(o), o.unrec, o.leave, (o.worked / 60).toFixed(2), (o.expected / 60).toFixed(2)]; })).map(function (r) { return r.map(q).join(','); }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = 'ملخص-التأخير-والغياب-' + ST.month + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000);
+  }
+  function open() {
+    css(); if (document.getElementById('ne-as')) return;
+    if (!ST.month) { var d = new Date(); ST.month = d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+    var b = document.createElement('div'); b.id = 'ne-as';
+    b.innerHTML = '<div class="bx"><div class="hd"><b>ملخص التأخير والغياب وساعات العمل الشهرية</b><button type="button" data-k="x">✕ إغلاق</button></div>' +
+      '<div class="tb"><label>الشهر <input type="month" data-k="month" value="' + ST.month + '"></label><select data-k="unit"><option value="">كل الأقسام</option></select>' +
+      '<input data-k="q" placeholder="بحث باسم الموظف" value="' + esc(ST.q) + '" style="min-width:170px"><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-k="unrec"' + (ST.unrec ? ' checked' : '') + ' style="height:auto"> احتساب الأيام غير المسجّلة غياباً</label>' +
+      '<span style="flex:1"></span><button type="button" class="b p" data-k="print">🖨 طباعة</button><button type="button" class="b" data-k="csv">Excel (CSV)</button></div>' +
+      '<div class="kp"></div><div class="sc"></div></div>';
+    document.body.appendChild(b);
+    var g = function (k) { return b.querySelector('[data-k="' + k + '"]'); };
+    g('x').onclick = function () { b.remove(); };
+    b.onclick = function (ev) { if (ev.target === b) b.remove(); };
+    g('month').onchange = function () { if (this.value) { ST.month = this.value; refresh(); } };
+    g('unit').onchange = function () { ST.unit = this.value; draw(); };
+    g('q').oninput = function () { ST.q = this.value; draw(); };
+    g('unrec').onchange = function () { ST.unrec = this.checked; draw(); };
+    g('print').onclick = printIt; g('csv').onclick = csv;
+    refresh();
+  }
+  window.neAttSummary = open;
+  function tabBtn() {
+    if (!/^#\/attendance(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-as-tab')) return;
+    var ref = [].slice.call(document.querySelectorAll('#root main button, #root main a')).filter(function (x) { return (x.textContent || '').trim() === 'الاستيراد والتصدير'; })[0];
+    if (!ref) return;
+    var b = ref.cloneNode(true); b.id = 'ne-as-tab'; b.removeAttribute('href'); b.type = 'button';
+    b.className = String(ref.className || ''); b.setAttribute('aria-selected', 'false');
+    b.textContent = '⏱ ملخص التأخير والغياب';
+    b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); open(); };
+    ref.parentNode.insertBefore(b, ref.nextSibling);
+  }
+  var pend = 0;
+  new MutationObserver(function () { if (pend || !/^#\/attendance/.test(location.hash || '')) return; pend = 1; setTimeout(function () { pend = 0; try { tabBtn(); } catch (e) { } }, 250); }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('hashchange', function () { setTimeout(tabBtn, 400); });
+})();
