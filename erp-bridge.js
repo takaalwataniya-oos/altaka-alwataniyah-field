@@ -1437,6 +1437,25 @@
           attach(inp, units(), 'اختر القسم من القائمة…');
         }
       });
+      // زر «✕ مسح» لكل حقل غير إجباري (الوقت والتاريخ والأرقام والقوائم…) في كل الاستمارات — لحذف قيمة أُدخلت بالخطأ
+      if (!document.getElementById('ne-clr-css')) { var cs = document.createElement('style'); cs.id = 'ne-clr-css'; cs.textContent = '.ne-clrw{position:relative;display:flex;align-items:center;gap:6px}.ne-clrw>input,.ne-clrw>select{flex:1;min-width:0}.ne-clr{flex:none;border:1px solid #e3c9c6;background:#fff5f4;color:#c0392b;border-radius:8px;height:34px;padding:0 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.ne-clr[hidden]{display:none}'; document.head.appendChild(cs); }
+      [].forEach.call(document.querySelectorAll('.fx-form .field'), function (f) {
+        var lb = f.querySelector('label'); if (!lb || /\*/.test(lb.textContent)) return;
+        var el = f.querySelector('input[type="time"], input[type="date"], input[type="datetime-local"], input[type="month"], input[type="number"], input:not([type]), input[type="text"], select');
+        if (!el || el.__neClr || el.disabled || el.readOnly || el.closest('table') || f.querySelector('.ne-files, [data-ne-files]') || getComputedStyle(el).display === 'none') return;
+        el.__neClr = 1;
+        var w = document.createElement('div'); w.className = 'ne-clrw'; el.parentNode.insertBefore(w, el); w.appendChild(el);
+        var dl = el.getAttribute('list') && document.getElementById(el.getAttribute('list')); if (dl) w.appendChild(dl);
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'ne-clr'; b.textContent = '✕ مسح'; b.title = 'حذف القيمة';
+        function sync() { var hid = false; try { hid = getComputedStyle(el).display === 'none'; } catch (e) { } b.hidden = hid || !String(el.value || '').trim(); }
+        setTimeout(sync, 600);
+        b.onclick = function () {
+          var P = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(P, 'value').set.call(el, ''); if (el.tagName === 'SELECT') el.selectedIndex = [].findIndex.call(el.options, function (o) { return o.value === ''; });
+          el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); sync();
+        };
+        el.addEventListener('input', sync); el.addEventListener('change', sync); w.appendChild(b); sync();
+      });
       // «أمر تغيّب»: يصدره مدير الشؤون الإدارية معتمداً مباشرة — زر الإرسال بعنوان «إصدار الأمر»
       [].forEach.call(document.querySelectorAll('button'), function (bt) {
         if (bt.__neAdm || (bt.textContent || '').trim() !== 'تقديم كطلب للاعتماد') return;
