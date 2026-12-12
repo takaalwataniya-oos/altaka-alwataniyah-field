@@ -767,8 +767,20 @@
     setTimeout(function () { t.classList.add('out'); }, 3200); setTimeout(function () { t.remove(); }, 3700);
   }
   // الختم الافتراضي (يُستبدل بصورة ختم الشركة إن رُفعت)
-  function defaultStamp() {
+  function defaultStamp(sub) {
     var top = 'شركة الطاقة الوطنية للمقاولات والتجارة العامة والطاقة المتجددة', c = '#1f4e9c';
+    if (sub) {
+      var w = String(sub).replace(/[<>&"]/g, '').split(/\s+/), l1 = [], l2 = [];
+      w.forEach(function (x) { ((l1.join(' ').length + x.length < 15) && !l2.length ? l1 : l2).push(x); });
+      var t1 = l1.join(' '), t2 = l2.join(' ').slice(0, 22);
+      var svd = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><defs><path id="a" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/></defs>' +
+        '<circle cx="100" cy="100" r="96" fill="none" stroke="' + c + '" stroke-width="4"/><circle cx="100" cy="100" r="88" fill="none" stroke="' + c + '" stroke-width="1.5"/><circle cx="100" cy="100" r="58" fill="none" stroke="' + c + '" stroke-width="1.5"/>' +
+        '<text font-family="Tahoma,Arial" font-size="12.5" font-weight="700" fill="' + c + '"><textPath href="#a" startOffset="50%" text-anchor="middle">' + top + '</textPath></text>' +
+        '<text x="100" y="' + (t2 ? 88 : 98) + '" text-anchor="middle" font-family="Tahoma,Arial" font-size="13" font-weight="700" fill="' + c + '">' + t1 + '</text>' +
+        (t2 ? '<text x="100" y="106" text-anchor="middle" font-family="Tahoma,Arial" font-size="12" font-weight="700" fill="' + c + '">' + t2 + '</text>' : '') +
+        '<text x="100" y="126" text-anchor="middle" font-family="Arial" font-size="9.5" font-weight="700" fill="' + c + '">ALTAKA-ALWATANIYAH</text></svg>';
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svd);
+    }
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><defs><path id="a" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/></defs>' +
       '<circle cx="100" cy="100" r="96" fill="none" stroke="' + c + '" stroke-width="4"/><circle cx="100" cy="100" r="88" fill="none" stroke="' + c + '" stroke-width="1.5"/><circle cx="100" cy="100" r="58" fill="none" stroke="' + c + '" stroke-width="1.5"/>' +
       '<text font-family="Tahoma,Arial" font-size="12.5" font-weight="700" fill="' + c + '"><textPath href="#a" startOffset="50%" text-anchor="middle">' + top + '</textPath></text>' +
@@ -789,10 +801,13 @@
     var issued = L.status === 'issued' && !!L.number;
     var meta = function (x) { return '<span class="ne-sig-meta">موقّع إلكترونياً · ' + hesc(fmtT(x.at)) + ' · رمز ' + hesc(x.code) + '</span>'; };
     var box = function (x, name, title, role, stamp) {
-      return '<div' + (x ? ' class="has-sig"' : '') + '>' + (stamp ? '<img class="ne-stamp" src="' + (d.stamp || defaultStamp()) + '" alt="">' : '') + (x ? '<img class="ne-sig-img" src="' + x.img + '" alt="">' : '') +
+      if (x && x.stampDept) stamp = x.stampImg || defaultStamp(x.stampDept);
+      else if (stamp) stamp = d.stamp || defaultStamp();
+      if (x && x.stampDept && !role) role = 'وختم ' + x.stampDept;
+      return '<div' + (x ? ' class="has-sig"' : '') + '>' + (stamp ? '<img class="ne-stamp" src="' + stamp + '" alt="">' : '') + (x ? '<img class="ne-sig-img" src="' + x.img + '" alt="">' : '') +
         '<div class="sig-line"></div><b>' + hesc(name) + '</b><small>' + hesc(title) + '</small>' + (role ? '<span class="ne-sig-role">' + hesc(role) + '</span>' : '') + (x ? meta(x) : '') + '</div>';
     };
-    var blk = '<div class="ltr-sign ne-esig">' + others.map(function (x) { return box(x, x.name, x.title, 'توقيع إلكتروني', false); }).join('') +
+    var blk = '<div class="ltr-sign ne-esig">' + others.map(function (x) { return box(x, x.name, x.title, x.stampDept ? 'توقيع وختم ' + x.stampDept : 'توقيع إلكتروني', false); }).join('') +
       box(main, L.signName || (main && main.name) || '', L.signTitle || (main && main.title) || '', '', issued) + '</div>';
     var out = html.replace(/<div class="ltr-sign">[\s\S]*?<\/small><\/div><\/div>/, blk);
     return out.replace('</head>', SIG_CSS + '</head>');
@@ -841,14 +856,14 @@
       gw('POST', '/esign/me', { img: url }).then(function () { ES.me = null; bg.remove(); toastNE('حُفظ توقيعك الإلكتروني'); if (after) after(); }, function (e) { toastNE(e.message, true); });
     };
   }
-  function stampUpload(after) {
+  function stampUpload(after, dept) {
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
     inp.onchange = function () {
       var f = inp.files && inp.files[0]; if (!f) return; var fr = new FileReader();
       fr.onload = function () { var im = new Image(); im.onload = function () {
         var k = Math.min(1, 420 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        gw('POST', '/esign/stamp', { img: c.toDataURL('image/png') }).then(function () { ES.me = null; toastNE('حُفظ ختم الشركة'); if (after) after(); }, function (e) { toastNE(e.message, true); });
+        gw('POST', dept ? '/esign/dstamp' : '/esign/stamp', dept ? { img: c.toDataURL('image/png'), dept: dept } : { img: c.toDataURL('image/png') }).then(function () { ES.me = null; toastNE(dept ? 'حُفظ ختم الإدارة' : 'حُفظ ختم الشركة'); if (after) after(); }, function (e) { toastNE(e.message, true); });
       }; im.src = fr.result; };
       fr.readAsDataURL(f);
     };
@@ -964,12 +979,13 @@
                 return ((j && j.items) || []).some(function (x) { return x.letterId === id || x.letterNumber === L.number; });
               }, function () { return false; }).then(function (found) {
                 if (found) return how || 'archive';
-                return erpGet('/api/archive/categories').catch(function () { return []; }).then(function (cats) {
+                return Promise.all([erpGet('/api/archive/categories').catch(function () { return []; }), L.createdById ? erpGet('/api/users/' + encodeURIComponent(L.createdById)).catch(function () { return null; }) : null]).then(function (rr) {
+                  var cats = rr[0], wu = rr[1] && ((rr[1].orgUnit && rr[1].orgUnit.id) || rr[1].orgUnitId);
                   cats = Array.isArray(cats) ? cats.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title)) || ''; }).filter(Boolean) : [];
                   var cat = cats.filter(function (x) { return /مراسل|كتب|صادر|وارد/.test(x); })[0] || cats[0] || 'المراسلات';
                   var a = new FormData();
                   [['title', 'كتاب ' + L.number + ' — ' + (L.subject || '')], ['category', cat], ['deptCode', L.deptCode || ''], ['docDate', L.date || ''], ['party', L.direction === 'in' ? (L.fromParty || '') : (L.toParty || '')],
-                    ['tags', 'كتاب رسمي ' + L.number], ['notes', 'النسخة الرسمية الموقّعة والمختومة — أُرشفت تلقائياً عند الاعتماد'], ['letterId', id], ['letterNumber', L.number]].forEach(function (p) { a.append(p[0], p[1]); });
+                    ['tags', 'كتاب رسمي ' + L.number + (wu ? ' وحدة:' + wu : '')], ['notes', 'النسخة الرسمية الموقّعة والمختومة — أُرشفت تلقائياً عند الاعتماد'], ['letterId', id], ['letterNumber', L.number]].forEach(function (p) { a.append(p[0], p[1]); });
                   a.append('files', file);
                   return erpSend('POST', '/api/archive', a).then(function () { return how ? how + '+archive' : 'archive'; });
                 });
@@ -979,6 +995,24 @@
       }).then(function (how) { return gw('POST', u + '/archived', { how: how, number: L.number }); },
         function (e) { return gw('POST', u + '/archived', { failed: e.message }).then(function () { toastNE('تعذّرت أرشفة الكتاب: ' + e.message, true); }); });
     }).catch(function () { return null; });
+  }
+
+  // بعد إضافة توقيع المدير وختم إدارته على كتاب معتمد: نسخة رسمية محدّثة تُضاف إلى مرفقات الكتاب وسجله في الأرشيف
+  function rearchiveLetter(id, L) {
+    return corrDeptName(L.deptCode).then(function (dn) {
+      var html = window.NEPrint && window.NEPrint.letterHtml ? window.NEPrint.letterHtml(L, { dept: dn }) : null; if (!html) return;
+      return pdfOf(html).then(function (f) {
+        var name = 'النسخة الرسمية ' + L.number + ' (موقّعة ومختومة من المدير).' + f.ext, file = new File([f.blob], name, { type: f.type });
+        var fd = new FormData(); fd.append('files', file);
+        return erpSend('POST', '/api/correspondence/' + encodeURIComponent(id) + '/attachments', fd).catch(function () { }).then(function () {
+          return erpGet('/api/archive?q=' + encodeURIComponent(L.number) + '&page=1&pageSize=20').then(function (j) {
+            var it = ((j && j.items) || []).filter(function (x) { return x.letterId === id || x.letterNumber === L.number; })[0]; if (!it) return;
+            var a = new FormData(); a.append('files', file);
+            return erpSend('POST', '/api/archive/' + encodeURIComponent(it.id) + '/files', a);
+          });
+        }).then(function () { toastNE('حُدّثت النسخة الرسمية في الأرشيف'); });
+      });
+    }).catch(function () { });
   }
 
   // نموذج الكتاب: بطاقة التوقيع والختم (حالة توقيعي + الإنشاء + التوقيع التلقائي)
@@ -1032,7 +1066,7 @@
       })
       .catch(function (e) { ES.busy = false; var p = document.getElementById('ne-esign'); if (p) p.innerHTML = '<div class="ne-es-card"><b>التوقيع والختم الإلكتروني</b> <span class="ne-small">تعذّر التحميل: ' + hesc(e.message) + '</span></div>'; });
   }
-  function signBody(L, auto) { return { number: L.number || '', subject: L.subject || '', date: L.date || '', title: (NE.field && NE.field.employee && NE.field.employee.jobTitle) || '', auto: !!auto }; }
+  function signBody(L, auto, stamp) { var b = { number: L.number || '', subject: L.subject || '', date: L.date || '', title: (NE.field && NE.field.employee && NE.field.employee.jobTitle) || '', auto: !!auto }; if (stamp !== undefined) b.stamp = !!stamp; return b; }
   function autoActs(id, L, me, v, tree) {
     var jobs = Promise.resolve(null), myId = NE.me && NE.me.id;
     var mine = (v.signs || []).filter(function (x) { return x.empId === (NE.field && NE.field.employee && NE.field.employee.id); })[0];
@@ -1062,12 +1096,14 @@
     var cc = tree ? ccUnits(L && L.cc, tree) : { units: [], ext: [] }, sent = {}; (v.copies || []).forEach(function (c) { sent[nname(c.unitName)] = c; });
     var h = '<div class="ne-es-card"><div class="ne-es-h"><b>✍ التوقيع والختم الإلكتروني</b><span class="ne-small">' +
       (issued ? ((v.signs || []).length ? 'الكتاب معتمد: يظهر التوقيع والختم في الطباعة' : 'الكتاب معتمد ولم يوقَّع بعد — لا يظهر الختم قبل التوقيع') : 'يظهر الختم عند اعتماد الكتاب وصدور رقمه') + '</span></div>' +
-      '<div class="ne-es-sigs">' + ((v.signs || []).length ? v.signs.map(function (x) { return '<div class="ne-es-sig"><img src="' + x.img + '" alt=""><div><b>' + hesc(x.name) + '</b><span>' + hesc(x.title || '') + '</span><span>' + hesc(fmtT(x.at)) + ' · رمز <bdi>' + hesc(x.code) + '</bdi>' + (x.auto ? ' · تلقائي' : '') + '</span></div></div>'; }).join('') : '<span class="ne-small">لا توقيعات على هذا الكتاب بعد.</span>') +
+      '<div class="ne-es-sigs">' + ((v.signs || []).length ? v.signs.map(function (x) { return '<div class="ne-es-sig"><img src="' + x.img + '" alt="">' + (x.stampDept ? '<img src="' + (x.stampImg || defaultStamp(x.stampDept)) + '" alt="" title="ختم ' + hesc(x.stampDept) + '" style="height:52px;width:52px">' : '') + '<div><b>' + hesc(x.name) + '</b><span>' + hesc(x.title || '') + (x.stampDept ? ' · ختم ' + hesc(x.stampDept) : '') + '</span><span>' + hesc(fmtT(x.at)) + ' · رمز <bdi>' + hesc(x.code) + '</bdi>' + (x.auto ? ' · تلقائي' : '') + '</span></div></div>'; }).join('') : '<span class="ne-small">لا توقيعات على هذا الكتاب بعد.</span>') +
       (issued && (v.signs || []).length ? '<div class="ne-es-sig"><img src="' + (v.stamp || defaultStamp()) + '" alt="" style="height:58px;width:58px"><div><b>ختم الشركة</b><span>' + (v.stamp ? 'صورة الختم المعتمدة' : 'الختم الافتراضي') + '</span></div></div>' : '') + '</div>' +
       '<div class="ne-es-a">' + (me && me.sig
         ? (L && L.status !== 'cancelled' ? (mine ? '<button type="button" data-es="unsign">إلغاء توقيعي</button>' : '<button type="button" class="pri" data-es="sign">توقيع الكتاب إلكترونياً</button>') : '') +
+          (issued && me.isMgr ? (mine && mine.stampKey ? '<button type="button" data-es="mstamp0">إزالة ختم الإدارة من توقيعي</button>' : '<button type="button" class="pri" data-es="mstamp">✔ إضافة توقيعي وختم ' + hesc(me.deptName || 'الإدارة') + '</button>') : '') +
           '<button type="button" data-es="mysig">تعديل توقيعي</button><label class="ne-es-auto"><input type="checkbox" data-es="auto"' + (me.auto ? ' checked' : '') + '> وقّع تلقائياً على الكتب التي أكتبها</label>'
         : '<button type="button" class="pri" data-es="mysig">إنشاء توقيعي الإلكتروني</button><span class="ne-small">احفظ توقيعك مرة واحدة ثم تُوقَّع به كتبك</span>') +
+      (me && me.isMgr ? '<span style="flex:1"></span><img src="' + (me.dstamp || defaultStamp(me.deptName || 'الإدارة')) + '" alt="" title="ختم ' + hesc(me.deptName || '') + '" style="height:40px;width:40px"><button type="button" data-es="dstamp">' + (me.dstamp ? 'تغيير ختم ' : 'رفع صورة ختم ') + hesc(me.deptName || 'الإدارة') + '</button>' + (me.dstamp ? '<button type="button" data-es="dstamp0">الختم الافتراضي للإدارة</button>' : '') : '') +
       (me && me.canStamp ? '<span style="flex:1"></span><button type="button" data-es="stamp">' + (me.stamp ? 'تغيير صورة ختم الشركة' : 'رفع صورة ختم الشركة') + '</button>' + (me.stamp ? '<button type="button" data-es="stamp0">الختم الافتراضي</button>' : '') : '') + '</div>' +
       '<div class="ne-es-cc"><b>الأرشيف:</b> ' + (v.archivedAt ? '<span class="ne-chip ok">✓ النسخة الرسمية مؤرشفة · ' + hesc(fmtT(v.archivedAt)) + (v.archivedBy ? ' · ' + hesc(v.archivedBy) : '') + '</span>'
         : issued ? (v.archiveError ? '<span class="ne-chip">تعذّرت الأرشفة: ' + hesc(v.archiveError) + ' — تُعاد المحاولة</span>' : '<span class="ne-chip">جارٍ أرشفة النسخة الرسمية…</span>') : '<span class="ne-chip ext">تُؤرشف النسخة الرسمية تلقائياً عند الاعتماد</span>') + '</div>' +
@@ -1081,6 +1117,12 @@
       else if (k === 'mysig') sigDialog(function () { ES.lastPoll = 0; ES.id = null; esPanel(); });
       else if (k === 'stamp') stampUpload(function () { ES.lastPoll = 0; ES.id = null; esPanel(); });
       else if (k === 'stamp0') gw('POST', '/esign/stamp', { img: null }).then(function () { ES.me = null; ES.lastPoll = 0; ES.id = null; esPanel(); });
+      else if (k === 'mstamp' || k === 'mstamp0') {
+        if (!(ES.me && ES.me.sig)) { sigDialog(function () { ES.lastPoll = 0; ES.id = null; esPanel(); }); return; }
+        gw('POST', u + '/sign', signBody(L, mine && mine.auto, k === 'mstamp')).then(function (nv) { ES.view = nv; drawPanel(id, L, ES.me, nv, tree); toastNE(k === 'mstamp' ? 'أُضيف توقيعك وختم الإدارة إلى الكتاب' : 'أُزيل ختم الإدارة من توقيعك'); if (k === 'mstamp' && canArchive()) rearchiveLetter(id, L); }, function (e) { toastNE(e.message, true); });
+      }
+      else if (k === 'dstamp') stampUpload(function () { ES.lastPoll = 0; ES.id = null; esPanel(); }, ES.me && ES.me.dept);
+      else if (k === 'dstamp0') gw('POST', '/esign/dstamp', { img: null, dept: ES.me && ES.me.dept }).then(function () { ES.me = null; ES.lastPoll = 0; ES.id = null; esPanel(); });
     };
     [].forEach.call(pn.querySelectorAll('button[data-es]'), function (b) { b.onclick = function () { act(b.dataset.es); }; });
     var ab = pn.querySelector('input[data-es="auto"]');
@@ -2011,4 +2053,162 @@
   var pend = 0;
   new MutationObserver(function () { if (pend || !/^#\/attendance/.test(location.hash || '')) return; pend = 1; setTimeout(function () { pend = 0; try { tabBtn(); } catch (e) { } }, 250); }).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('hashchange', function () { setTimeout(tabBtn, 400); });
+})();
+
+/* ===== الأرشيف الإلكتروني حسب الإدارات والأقسام (2026-12-12) =====
+   تبويب «🗂 الأرشيف حسب الإدارات» في صفحة الأرشيف الإلكتروني: شجرة الإدارات ← الأقسام، وفي كل قسم ما اعتُمد منه:
+   · الكتب الرسمية المؤرشفة (تُنسب إلى وحدة كاتب الكتاب)
+   · الاستمارات والأوامر المعتمدة (تُنسب إلى وحدة مقدّم الطلب / مُصدر الأمر، وإلا إلى وحدة الاستمارة)
+   كل موظف يرى إداراته فقط؛ الإدارة العليا ومدير النظام يرون الكل. */
+(function () {
+  if (window.__neArcDept) return; window.__neArcDept = 1;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tok() { return window.__NE && window.__NE.getToken && window.__NE.getToken(); }
+  function api(p, h) { var t = tok(), H = Object.assign({}, h || {}); if (t) H.Authorization = 'Bearer ' + t; return fetch(p, { headers: H }).then(function (r) { if (!r.ok) throw new Error('تعذّر جلب البيانات (' + r.status + ')'); return r.json(); }); }
+  function nn(v) { return String(v || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim(); }
+  function d10(v) { v = String(v || ''); return v ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) : ''; }
+  var CODE_KEY = { GM: 'top', ADM: 'adm', HR: 'adm', FIN: 'fin', TRN: 'trn', PRJ: 'ops', ENG: 'eng', SAL: 'sales', PUR: 'pur', LEG: 'leg' };
+  var PREFIX = { HR: 'HR', AD: 'ADM', ADM: 'ADM', FN: 'FIN', FIN: 'FIN', TR: 'TRN', TRN: 'TRN', PR: 'PRJ', PRJ: 'PRJ', EN: 'ENG', ENG: 'ENG', SA: 'SAL', SAL: 'SAL', PU: 'PUR', PUR: 'PUR', LEG: 'LEG', GM: 'GM' };
+  var AS = { data: null, sel: null, q: '', kind: '' };
+
+  function css() {
+    if (document.getElementById('ne-ad-css')) return;
+    var s = document.createElement('style'); s.id = 'ne-ad-css';
+    s.textContent = '#ne-ad{position:fixed;inset:0;z-index:2147483000;background:rgba(15,30,25,.45);display:flex;justify-content:center;padding:18px;direction:rtl}' +
+      '#ne-ad .bx{background:#fff;border-radius:16px;width:100%;max-width:1240px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}' +
+      '#ne-ad .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;background:#0f3d2e;color:#fff}#ne-ad .hd b{font-size:17px;flex:1}#ne-ad .hd button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:9px;padding:7px 12px;font:inherit;cursor:pointer}' +
+      '#ne-ad .bd{display:flex;flex:1;min-height:0}#ne-ad .tr{width:300px;flex:none;border-left:1px solid #e5ebe8;overflow:auto;background:#f7faf8;padding:10px}' +
+      '#ne-ad .nd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;cursor:pointer;font-weight:700;font-size:14.5px;color:#163a2e}#ne-ad .nd:hover{background:#e9f2ed}#ne-ad .nd.on{background:#0f3d2e;color:#fff}' +
+      '#ne-ad .nd.sub{font-weight:600;font-size:13.5px;margin-right:18px}#ne-ad .nd i{font-style:normal;margin-right:auto;font-size:12px;background:rgba(15,61,46,.1);border-radius:20px;padding:1px 8px}#ne-ad .nd.on i{background:rgba(255,255,255,.2)}' +
+      '#ne-ad .mn{flex:1;display:flex;flex-direction:column;min-width:0}#ne-ad .tb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid #e5ebe8}' +
+      '#ne-ad .tb input,#ne-ad .tb select{height:36px;border:1px solid #cfd9d4;border-radius:9px;padding:0 10px;font:inherit;font-size:14px}#ne-ad .ls{overflow:auto;flex:1;padding:10px 16px 16px}' +
+      '#ne-ad table{width:100%;border-collapse:collapse;font-size:14px}#ne-ad th{position:sticky;top:0;background:#eef4f1;color:#0f3d2e;padding:9px 8px;text-align:right;border-bottom:2px solid #cfe0d8}#ne-ad td{padding:9px 8px;border-bottom:1px solid #edf1ef}' +
+      '#ne-ad tr.it{cursor:pointer}#ne-ad tr.it:hover td{background:#f6faf8}#ne-ad .k{display:inline-block;border-radius:20px;padding:1px 9px;font-size:12px;font-weight:700}#ne-ad .k.l{background:#e6effc;color:#1f4e9c}#ne-ad .k.f{background:#e8f5ee;color:#1e7a4f}#ne-ad .k.o{background:#fdf1e3;color:#a35f00}#ne-ad .k.a{background:#f0f0f0;color:#555}' +
+      '#ne-ad .mu{color:#6b7c75;font-size:12.5px}#ne-ad .em{padding:40px;text-align:center;color:#6b7c75}@media(max-width:760px){#ne-ad{padding:0}#ne-ad .bx{border-radius:0}#ne-ad .bd{flex-direction:column}#ne-ad .tr{width:auto;max-height:34vh;border-left:0;border-bottom:1px solid #e5ebe8}#ne-ad .hs{display:none}}';
+    document.head.appendChild(s);
+  }
+
+  function load() {
+    var cache = {}; try { cache = JSON.parse(localStorage.getItem('ne.arcUnit') || '{}'); } catch (e) { }
+    return Promise.all([
+      api('/api/org/tree'),
+      api('/api/hrms/load', { 'X-NE-Client': 'c' + Math.random().toString(36).slice(2, 10) }).catch(function () { return { collections: {} }; }),
+      (function () { var out = []; function pg(n) { return api('/api/archive?page=' + n + '&pageSize=100').then(function (j) { var it = (j && j.items) || []; out = out.concat(it); return it.length === 100 && n < 30 ? pg(n + 1) : out; }); } return pg(1).catch(function () { return out; }); })(),
+      api('/api/correspondence/settings').catch(function () { return {}; })
+    ]).then(function (r) {
+      var units = (Array.isArray(r[0]) ? r[0] : (r[0] && (r[0].units || r[0].items || r[0].data)) || []).filter(function (u) { return u && !u.isArchived && u.nameAr; });
+      var byId = {}; units.forEach(function (u) { byId[u.id] = u; });
+      var root = units.filter(function (u) { return !u.parentId || !byId[u.parentId]; })[0];
+      function deptOf(id) { var u = byId[id], p = null; while (u) { if (!u.parentId || !byId[u.parentId] || (root && u.parentId === root.id)) return u; p = u; u = byId[u.parentId]; } return p; }
+      var depts = units.filter(function (u) { return root && (u.id === root.id || u.parentId === root.id); }).sort(function (a, b) { return a.id === root.id ? -1 : b.id === root.id ? 1 : (a.sortOrder || 0) - (b.sortOrder || 0); });
+      var byCode = {}; units.forEach(function (u) { if (u.code) byCode[u.code] = u; });
+      var C = (r[1] && r[1].collections) || {}, emps = C.employees || {}, defs = C.formdefs || {}, reqs = C.hrrequests || {};
+      var corrDepts = (r[3] && r[3].depts) || [];
+      function unitByCorr(code) { var d = corrDepts.filter(function (x) { return x.code === code; })[0]; if (!d) return null; var n = nn(d.name); return units.filter(function (u) { return nn(u.nameAr) === n; })[0] || depts.filter(function (u) { var m = nn(u.nameAr); return m.indexOf(n) >= 0 || n.indexOf(m.replace(/^(اداره|الاداره)\s*/, '')) >= 0; })[0] || null; }
+      var items = [];
+      Object.keys(reqs).forEach(function (id) {
+        var q = reqs[id]; if (!q || q.status !== 'approved') return;
+        var def = q.formId && defs[q.formId], e = q.empId && emps[q.empId];
+        var uid = (e && e.orgUnitId && byId[e.orgUnitId]) ? e.orgUnitId : null;
+        if (!uid && def && def.unitId && byId[def.unitId]) uid = def.unitId;
+        if (!uid) { var pre = PREFIX[String(q.code || '').split('-')[0]]; var u = pre && byCode[pre]; if (u) uid = u.id; }
+        var isOrder = /^أمر|أمر /.test(q.title || '');
+        items.push({ kind: isOrder ? 'o' : 'f', id: id, unitId: uid, no: q.number || '', code: q.code || '', title: q.title || (def && def.title) || '', date: String(q.decidedAt || q.createdAt || '').slice(0, 10), who: q.empName || (q.createdBy && q.createdBy.name) || '', by: (q.decidedBy && q.decidedBy.name) || '' });
+      });
+      var need = [];
+      r[2].forEach(function (a) {
+        var m = /وحدة:([0-9a-f-]{20,})/.exec(String(a.tags || '') + ' ' + String(a.notes || '')), uid = m && byId[m[1]] ? m[1] : (a.letterId && cache[a.letterId] && byId[cache[a.letterId]] ? cache[a.letterId] : null);
+        var it = { kind: a.letterId ? 'l' : 'a', id: a.letterId || a.id, arcId: a.id, unitId: uid, no: a.letterNumber || '', code: a.category || '', title: a.title || '', date: String(a.docDate || a.createdAt || '').slice(0, 10), who: a.party || '', by: a.createdByName || '', deptCode: a.deptCode };
+        if (!uid) { var u = unitByCorr(a.deptCode); if (u) it.unitId = u.id; if (a.letterId) need.push(it); }
+        items.push(it);
+      });
+      return { units: units, byId: byId, depts: depts, deptOf: deptOf, items: items, need: need, cache: cache };
+    });
+  }
+  // كاتب الكتاب ← وحدته (يُحفظ مؤقتاً على الجهاز)
+  function resolveWriters(D) {
+    var list = D.need.slice(0, 40), i = 0;
+    function next() {
+      var it = list[i++]; if (!it) { try { localStorage.setItem('ne.arcUnit', JSON.stringify(D.cache)); } catch (e) { } return Promise.resolve(); }
+      return api('/api/correspondence/' + encodeURIComponent(it.id)).then(function (j) {
+        var L = j && (j.letter || j); return L && L.createdById ? api('/api/users/' + encodeURIComponent(L.createdById)) : null;
+      }).then(function (u) { var uid = u && ((u.orgUnit && u.orgUnit.id) || u.orgUnitId); if (uid && D.byId[uid]) { it.unitId = uid; D.cache[it.id] = uid; } }).catch(function () { }).then(next);
+    }
+    return next();
+  }
+  function allowedDepts(D) {
+    var o = window.__NE && window.__NE.field && window.__NE.field.org, P = ((window.__NE && window.__NE.me && window.__NE.me.permissions) || []).map(function (x) { return x && (x.code || x); });
+    if (!o || o.isTop || P.indexOf('settings.manage') >= 0 || P.indexOf('archive.edit') >= 0 && P.indexOf('archive.archive') >= 0 && o.isTop) return D.depts;
+    var mine = (o.depts && o.depts.length ? o.depts : [o.dept]);
+    return D.depts.filter(function (u) { return mine.indexOf(CODE_KEY[u.code] || '') >= 0 || (u.code === 'ADM' && mine.indexOf('adm') >= 0); });
+  }
+  function under(D, uid, top) { var u = D.byId[uid]; while (u) { if (u.id === top) return true; u = D.byId[u.parentId]; } return false; }
+  function kids(D, id) { return D.units.filter(function (u) { return u.parentId === id; }).sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0); }); }
+
+  function draw() {
+    var box = document.getElementById('ne-ad'); if (!box) return;
+    var tr = box.querySelector('.tr'), ls = box.querySelector('.ls'), D = AS.data;
+    if (!D) { ls.innerHTML = '<div class="em">' + (AS.err ? esc(AS.err) : 'جارٍ تحميل الأرشيف…') + '</div>'; tr.innerHTML = ''; return; }
+    var deps = allowedDepts(D), root = D.depts[0];
+    var cnt = function (uid, exact) { return D.items.filter(function (it) { return it.unitId && (exact ? it.unitId === uid : under(D, it.unitId, uid)); }).length; };
+    if (!AS.sel || !deps.some(function (d) { return d.id === AS.sel || under(D, AS.sel, d.id); })) AS.sel = deps[0] && deps[0].id;
+    var h = '';
+    deps.forEach(function (d) {
+      var isRoot = root && d.id === root.id;
+      h += '<div class="nd' + (AS.sel === d.id ? ' on' : '') + '" data-u="' + d.id + '">🗂 ' + esc(d.nameAr) + '<i>' + (isRoot ? cnt(d.id, true) : cnt(d.id)) + '</i></div>';
+      if (isRoot) return;
+      (function walk(pid, lv) { kids(D, pid).forEach(function (k) { h += '<div class="nd sub' + (AS.sel === k.id ? ' on' : '') + '" data-u="' + k.id + '" style="margin-right:' + (18 * lv) + 'px">📁 ' + esc(k.nameAr) + '<i>' + cnt(k.id) + '</i></div>'; walk(k.id, lv + 1); }); })(d.id, 1);
+    });
+    tr.innerHTML = h || '<div class="em">لا توجد إدارات متاحة لك</div>';
+    [].forEach.call(tr.querySelectorAll('[data-u]'), function (n) { n.onclick = function () { AS.sel = n.getAttribute('data-u'); draw(); }; });
+    var selU = D.byId[AS.sel], isRootSel = root && AS.sel === root.id, q = nn(AS.q);
+    var L = D.items.filter(function (it) { return it.unitId && (isRootSel ? it.unitId === AS.sel : under(D, it.unitId, AS.sel)) && (!AS.kind || it.kind === AS.kind) && (!q || nn([it.no, it.title, it.who, it.by, it.code].join(' ')).indexOf(q) >= 0); })
+      .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    var KN = { l: ['كتاب', 'l'], f: ['استمارة', 'f'], o: ['أمر', 'o'], a: ['وثيقة', 'a'] };
+    box.querySelector('.ttl').textContent = selU ? selU.nameAr : '';
+    ls.innerHTML = L.length ? '<table><thead><tr><th>النوع</th><th>الرقم</th><th>العنوان / الموضوع</th><th class="hs">القسم</th><th>التاريخ</th><th class="hs">مقدّم / الجهة</th><th class="hs">اعتمده / أرشفه</th></tr></thead><tbody>' + L.map(function (it, i) {
+      var k = KN[it.kind]; return '<tr class="it" data-i="' + D.items.indexOf(it) + '"><td><span class="k ' + k[1] + '">' + k[0] + '</span></td><td><bdi>' + esc(it.no) + '</bdi></td><td>' + esc(it.title) + (it.code ? '<div class="mu">' + esc(it.code) + '</div>' : '') + '</td><td class="hs mu">' + esc((D.byId[it.unitId] || {}).nameAr || '') + '</td><td>' + d10(it.date) + '</td><td class="hs">' + esc(it.who) + '</td><td class="hs mu">' + esc(it.by) + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<div class="em">لا توجد كتب أو استمارات معتمدة محفوظة في هذا القسم' + (q || AS.kind ? ' لهذه التصفية' : '') + '</div>';
+    box.querySelector('.ct').textContent = L.length + ' عنصر';
+    [].forEach.call(ls.querySelectorAll('[data-i]'), function (r) { r.onclick = function () { openItem(D.items[+r.getAttribute('data-i')]); }; });
+  }
+  function openItem(it) {
+    var box = document.getElementById('ne-ad');
+    if (it.kind === 'l') { if (box) box.remove(); location.hash = '#/correspondence/letter/' + encodeURIComponent(it.id); return; }
+    if (it.kind === 'a') { if (box) box.remove(); return; }
+    if (box) box.remove();
+    location.hash = '#/hr/forms?tab=myreq';
+    var n = 0, tm = setInterval(function () {
+      if (++n > 40) return clearInterval(tm);
+      var f = [].slice.call(document.querySelectorAll('iframe')).filter(function (z) { return /\/hr\//.test(z.src || ''); })[0];
+      try { var d = f && f.contentDocument; if (!d || !d.body || !(f.contentWindow.state && f.contentWindow.state.hrrequests)) return;
+        clearInterval(tm); var b = d.createElement('button'); b.setAttribute('data-act', 'rqView'); b.setAttribute('data-id', it.id); b.style.display = 'none'; d.body.appendChild(b); b.click(); setTimeout(function () { b.remove(); }, 500); } catch (e) { }
+    }, 400);
+  }
+  function open() {
+    css(); if (document.getElementById('ne-ad')) return;
+    var b = document.createElement('div'); b.id = 'ne-ad';
+    b.innerHTML = '<div class="bx"><div class="hd"><b>🗂 الأرشيف الإلكتروني حسب الإدارات والأقسام</b><button type="button" data-k="x">✕ إغلاق</button></div><div class="bd"><div class="tr"></div><div class="mn">' +
+      '<div class="tb"><b class="ttl" style="font-size:16px;color:#0f3d2e"></b><span class="ct mu"></span><span style="flex:1"></span><select data-k="kind"><option value="">الكل</option><option value="l">الكتب</option><option value="f">الاستمارات</option><option value="o">الأوامر</option><option value="a">وثائق أخرى</option></select>' +
+      '<input data-k="q" placeholder="بحث بالرقم أو الموضوع أو الاسم" style="min-width:200px"></div><div class="ls"></div></div></div></div>';
+    document.body.appendChild(b);
+    b.querySelector('[data-k="x"]').onclick = function () { b.remove(); };
+    b.onclick = function (ev) { if (ev.target === b) b.remove(); };
+    b.querySelector('[data-k="kind"]').onchange = function () { AS.kind = this.value; draw(); };
+    b.querySelector('[data-k="q"]').oninput = function () { AS.q = this.value; draw(); };
+    AS.data = null; AS.err = null; draw();
+    load().then(function (D) { AS.data = D; draw(); return resolveWriters(D).then(draw); }).catch(function (e) { AS.err = e.message; draw(); });
+  }
+  window.neArchiveByDept = open;
+  function tabBtn() {
+    if (!/^#\/archive(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-ad-btn')) return;
+    var main = document.querySelector('#root main'); if (!main) return;
+    var h = main.querySelector('h1, h2'); if (!h) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-ad-btn';
+    b.style.cssText = 'margin:0 12px;background:#0f3d2e;color:#fff;border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;font-size:14px';
+    b.textContent = '🗂 الأرشيف حسب الإدارات والأقسام'; b.onclick = open;
+    h.parentNode.insertBefore(b, h.nextSibling);
+  }
+  var pend = 0;
+  new MutationObserver(function () { if (pend || !/^#\/archive/.test(location.hash || '')) return; pend = 1; setTimeout(function () { pend = 0; try { tabBtn(); } catch (e) { } }, 300); }).observe(document.documentElement, { childList: true, subtree: true });
 })();
