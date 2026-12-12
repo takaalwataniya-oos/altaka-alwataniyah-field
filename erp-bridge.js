@@ -1386,16 +1386,49 @@
         .filter(function (n, i, a) { return a.indexOf(n) === i; })
         .sort(function (a, b) { return a.localeCompare(b, 'ar'); });
     }
+    function st() { try { return typeof state !== 'undefined' ? state : null; } catch (e) { return null; } }
+    function units() {
+      var O = window.neFx && window.neFx.ORG, l = (O && O.units) || [];
+      return l.filter(function (u) { return u && u.nameAr && !u.isArchived; }).map(function (u) { return u.nameAr; })
+        .filter(function (n, i, a) { return a.indexOf(n) === i; });
+    }
+    function unitName(id) { var O = window.neFx && window.neFx.ORG, u = O && O.byId && O.byId[id]; if (!u && O && O.units) u = O.units.filter(function (x) { return x.id === id; })[0]; return (u && u.nameAr) || ''; }
+    function lbl(f) { var lb = f.querySelector('label'); return lb ? lb.textContent.replace(/[*★]/g, '').replace(/\s+/g, ' ').trim() : ''; }
+    function attach(inp, list, ph) {
+      inp.__nePick = 1;
+      var dl = document.createElement('datalist'); dl.id = 'nePick' + Math.random().toString(36).slice(2, 7);
+      dl.innerHTML = list.map(function (n) { return '<option value="' + n.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '">'; }).join('');
+      inp.setAttribute('list', dl.id); inp.setAttribute('autocomplete', 'off');
+      inp.placeholder = ph; inp.after(dl);
+    }
+    function setIf(form, re, v) {
+      if (!v) return;
+      [].forEach.call(form.querySelectorAll('.field'), function (f) {
+        if (!re.test(lbl(f))) return; var i = f.querySelector('input:not([type]), input[type="text"]');
+        if (!i || i.readOnly || i.disabled || i.value.trim()) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v);
+        i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
     function enhance() {
       [].forEach.call(document.querySelectorAll('.fx-form .field'), function (f) {
         var lb = f.querySelector('label'), inp = f.querySelector('input:not([type]), input[type="text"]');
-        if (!lb || !inp || inp.__nePick || !LABEL.test(lb.textContent)) return;
-        inp.__nePick = 1;
-        var dl = document.createElement('datalist'); dl.id = 'nePick' + Math.random().toString(36).slice(2, 7);
-        dl.innerHTML = names().map(function (n) { return '<option value="' + n.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '">'; }).join('');
-        inp.setAttribute('list', dl.id); inp.setAttribute('autocomplete', 'off'); inp.disabled = false; inp.readOnly = false;
-        if (!inp.placeholder) inp.placeholder = 'اكتب اسم الموظف أو اختره من القائمة…';
-        inp.after(dl);
+        if (!lb || !inp || inp.__nePick) return;
+        var t = lbl(f);
+        if (LABEL.test(lb.textContent)) {
+          attach(inp, names(), inp.placeholder || 'اكتب اسم الموظف أو اختره من القائمة…'); inp.disabled = false; inp.readOnly = false;
+        } else if (/^اسم الموظف$/.test(t) && !inp.readOnly && !inp.disabled) {
+          // اختيار الموظف من القائمة، ثم ملء عنوانه الوظيفي وقسمه تلقائياً إن كانا فارغين
+          attach(inp, names(), 'اختر الموظف من القائمة…');
+          inp.addEventListener('change', function () {
+            var s = st(), v = inp.value.trim(), e = s && (s.employees || []).filter(function (x) { return x && x.name === v; })[0];
+            if (!e) return; var form = inp.closest('.fx-form') || document;
+            setIf(form, /^(العنوان الوظيفي|المسمى الوظيفي)$/, e.jobTitle || e.position || '');
+            setIf(form, /^(القسم \/ الوحدة|القسم|الوحدة|القسم \/ الشعبة)$/, unitName(e.orgUnitId));
+          });
+        } else if (/^(القسم \/ الوحدة|القسم \/ الشعبة)$/.test(t) && !inp.readOnly && !inp.disabled) {
+          attach(inp, units(), 'اختر القسم من القائمة…');
+        }
       });
     }
     enhance();
