@@ -1306,6 +1306,13 @@
           var a = c.add; c.__nePU = 1;
           c.add = function (doc) {
             if (doc && doc.code === 'PU-F02' && !doc.stages) { doc.stages = ['final']; doc.stage = 'final'; doc.stageLabel = TOP; doc.routed = 'أُحيل إلى ' + TOP + ' للاعتماد'; }
+            // «أمر تغيّب» (ADM-C01): يصدره مدير الشؤون الإدارية والدعم الإداري معتمداً مباشرة — لا يمر بمسار اعتماد
+            if (doc && doc.code === 'ADM-C01' && doc.status !== 'approved') {
+              var now = new Date().toISOString(), by = doc.createdBy || {};
+              doc.stages = ['dept']; doc.stage = 'dept'; doc.stageAt = now; doc.stageLabel = 'مدير الشؤون الإدارية والدعم الإداري';
+              doc.status = 'approved'; doc.decidedAt = now; doc.decidedBy = by; doc.effect = doc.effect || '';
+              doc.history = (doc.history || []).concat([{ at: now, by: by.name || '', action: 'إصدار واعتماد مباشر — مدير الشؤون الإدارية والدعم الإداري', note: '' }]);
+            }
             return a.apply(c, arguments);
           };
         }
@@ -1429,6 +1436,13 @@
         } else if (/^(القسم \/ الوحدة|القسم \/ الشعبة)$/.test(t) && !inp.readOnly && !inp.disabled) {
           attach(inp, units(), 'اختر القسم من القائمة…');
         }
+      });
+      // «أمر تغيّب»: يصدره مدير الشؤون الإدارية معتمداً مباشرة — زر الإرسال بعنوان «إصدار الأمر»
+      [].forEach.call(document.querySelectorAll('button'), function (bt) {
+        if (bt.__neAdm || (bt.textContent || '').trim() !== 'تقديم كطلب للاعتماد') return;
+        var m = bt.closest('.modal, [role="dialog"], .fx-modal') || bt.parentElement && bt.parentElement.parentElement;
+        if (!m || !/أمر تغيّب|ADM-C01/.test(m.textContent || '')) return;
+        bt.__neAdm = 1; bt.textContent = '✔ إصدار الأمر (معتمد مباشرة)';
       });
     }
     enhance();
