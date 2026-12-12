@@ -822,7 +822,7 @@ module.exports = function office(ctx) {
      - ختم الشركة: صورة يرفعها مدير النظام/الإدارة العليا/مدير الشؤون الإدارية، وإلا يُرسم ختم افتراضي في الطباعة.
      - «نسخة منه إلى»: تُختار الأقسام من الهيكل، وعند صدور الكتاب تصل نسخة إلى كل قسم مذكور (إشعار + «الكتب الواردة للقسم»). */
   if (!db().esign || typeof db().esign !== 'object') db().esign = {};
-  ['sigs', 'letters'].forEach(k => { if (!db().esign[k] || typeof db().esign[k] !== 'object') db().esign[k] = {}; });
+  ['sigs', 'letters', 'dstamps'].forEach(k => { if (!db().esign[k] || typeof db().esign[k] !== 'object') db().esign[k] = {}; });
   if (!Array.isArray(db().letterCopies)) db().letterCopies = [];
   const ES = () => db().esign;
   const nodeCrypto = require('crypto');
@@ -839,7 +839,10 @@ module.exports = function office(ctx) {
   route('GET', '/api/mobile/office/esign/me', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const g = ES().sigs[e.id] || {};
-    send(res, 200, { sig: g.img || null, sigAt: g.at || '', auto: g.auto !== false, stamp: (ES().stamp || {}).img || null, stampAt: (ES().stamp || {}).at || '', canStamp: canStampAdmin(e), name: e.name, title: e.jobTitle || '' });
+    const dk = deptOf(e), ds = ES().dstamps[dk] || {};
+    send(res, 200, { sig: g.img || null, sigAt: g.at || '', auto: g.auto !== false, stamp: (ES().stamp || {}).img || null, stampAt: (ES().stamp || {}).at || '', canStamp: canStampAdmin(e), name: e.name, title: e.jobTitle || '',
+      isMgr: isMgr(e), isTop: isTop(e), dept: dk, deptName: DEPT_NAME[dk] || '', dstamp: ds.img || null, dstampAt: ds.at || '',
+      dstamps: isTop(e) ? Object.keys(ES().dstamps).reduce((o, k) => { o[k] = { name: DEPT_NAME[k] || k, at: ES().dstamps[k].at, by: ES().dstamps[k].by }; return o; }, {}) : undefined });
   });
   route('POST', '/api/mobile/office/esign/me', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
@@ -862,6 +865,17 @@ module.exports = function office(ctx) {
     else ES().stamp = { img: b.img, at: nowIso(), by: e.name };
     save(); send(res, 200, { ok: true });
   });
+  // ختم الإدارة: لكل إدارة ختم إلكتروني يرفعه مديرها (أو الإدارة العليا لأي إدارة)، ويُطبع مع توقيع المدير على الكتاب بعد اعتماده
+  route('POST', '/api/mobile/office/esign/dstamp', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    let b; try { b = await readJson(req); } catch (_) { return send(res, 413, { error: 'too_large', message: 'الصورة كبيرة جداً' }); }
+    const dk = (b.dept && DEPT_NAME[b.dept] && (isTop(e) || deptsOf(e).includes(b.dept))) ? b.dept : deptOf(e);
+    if (!isMgr(e) || !(isTop(e) || deptsOf(e).includes(dk))) return send(res, 403, { error: 'forbidden', message: 'ختم الإدارة يرفعه مدير الإدارة' });
+    if (b.img === null) delete ES().dstamps[dk];
+    else if (!okImg(b.img)) return send(res, 400, { error: 'img', message: 'صورة الختم غير صالحة أو كبيرة جداً' });
+    else ES().dstamps[dk] = { img: b.img, at: nowIso(), by: e.name };
+    save(); send(res, 200, { ok: true, dept: dk });
+  });
   route('GET', '/api/mobile/office/esign/letters/:id', (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
     const LL = ES().letters[prm.id] || {};
@@ -875,7 +889,15 @@ module.exports = function office(ctx) {
     const L = ES().letters[id] = ES().letters[id] || { signs: [] };
     const at = nowIso(), number = clip(b.number, 60), subject = clip(b.subject, 300), date = clip(b.date, 20);
     const code = nodeCrypto.createHash('sha256').update([id, number, subject, date, e.id, at].join('|')).digest('hex').slice(0, 10).toUpperCase();
-    L.signs = (L.signs || []).filter(x => x.empId !== e.id).concat([{ empId: e.id, name: e.name, title: clip(b.title, 120) || e.jobTitle || '', at, img: g.img, code, number, subject, auto: !!b.auto }]);
+    const prev = (L.signs || []).find(x => x.empId === e.id) || {};
+    const sg = { empId: e.id, name: e.name, title: clip(b.title, 120) || e.jobTitle || '', at, img: g.img, code, number, subject, auto: !!b.auto };
+    // توقيع المدير مع ختم إدارته (بعد الاعتماد)؛ إعادة التوقيع التلقائية تُبقي الختم إن كان موجوداً
+    const wantStamp = 'stamp' in b ? !!b.stamp : !!prev.stampKey;
+    if (wantStamp && isMgr(e)) {
+      const dk = (b.dept && DEPT_NAME[b.dept] && (isTop(e) || deptsOf(e).includes(b.dept))) ? b.dept : (prev.stampKey || deptOf(e));
+      Object.assign(sg, { stampKey: dk, stampDept: DEPT_NAME[dk] || '', stampImg: (ES().dstamps[dk] || {}).img || null, mgr: true });
+    }
+    L.signs = (L.signs || []).filter(x => x.empId !== e.id).concat([sg]);
     if (L.optOut) delete L.optOut[e.id];
     L.updatedAt = at; save();
     send(res, 200, Object.assign(letterView(id), { mine: true }));
