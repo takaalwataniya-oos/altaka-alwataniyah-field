@@ -2182,7 +2182,7 @@
       if (++n > 40) return clearInterval(tm);
       var f = [].slice.call(document.querySelectorAll('iframe')).filter(function (z) { return /\/hr\//.test(z.src || ''); })[0];
       try { var d = f && f.contentDocument; if (!d || !d.body || !(f.contentWindow.state && f.contentWindow.state.hrrequests)) return;
-        clearInterval(tm); var b = d.createElement('button'); b.setAttribute('data-act', 'rqView'); b.setAttribute('data-id', it.id); b.style.display = 'none'; d.body.appendChild(b); b.click(); setTimeout(function () { b.remove(); }, 500); } catch (e) { }
+        var A = f.contentWindow.__actions; if (!A || !A.rqView) return; clearInterval(tm); var b = d.createElement('button'); b.setAttribute('data-id', it.id); setTimeout(function () { try { A.rqView(b); } catch (e) { } }, 600); } catch (e) { }
     }, 400);
   }
   function open() {
