@@ -136,14 +136,15 @@
     { h: 'marketing', t: 'التسويق الشهري', i: ICO.mkt, need: 'swot' },
     { h: 'swot', t: 'تحليل SWOT', i: ICO.swot, need: 'swot' },
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
-    { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' }
+    { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' },
+    { h: 'notices', t: 'إرسال إشعار / تبليغ', i: ICO.bell, need: 'notice' }
   ];
   function org() { return (NE.field && NE.field.org) || null; }
   function fieldPerms() { return (NE.field && NE.field.perms) || []; }
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
