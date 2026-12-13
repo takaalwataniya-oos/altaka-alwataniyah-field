@@ -78,7 +78,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -98,6 +98,17 @@ module.exports = function office(ctx) {
     if (!codes.length) return;
     db().notifications.push({ id: uid('N'), title, body, audience: 'codes', codes, from: (from && from.name) || 'المكتب', fromUnit: from ? (DEPT_NAME[deptOf(from)] || from.department || '') : '', priority: 'normal', createdAt: nowIso(), active: true, reads: {}, source: 'office' });
     if (db().notifications.length > 3000) db().notifications = db().notifications.slice(-3000);
+  }
+
+  /* ---------------- الإشعارات والتبليغات العامة (2026-12-13) ----------------
+     نافذة يرسل منها المخوَّلون (admin7 افتراضياً + الإدارة العليا + مدير النظام) تبليغاً لكل الموظفين أو لإدارات أو موظفين محددين.
+     التبليغ يصل إلى جرس الإشعارات في البرنامج والتطبيق (db.notifications). */
+  function noticeSenders() { if (!Array.isArray(db().noticeSenders)) db().noticeSenders = ['admin7']; return db().noticeSenders; }
+  function canNotice(e) { return !!e && (isTop(e) || noticeSenders().includes(String(e.erpUser || '').toLowerCase())); }
+  function canNoticeAdmin(e) { return !!e && (isTop(e) || isSysAdmin(e)); }
+  function noticeView(n, e) {
+    const total = n.audience === 'all' ? staff().length : (n.codes || []).length;
+    return { id: n.id, title: n.title, body: n.body, priority: n.priority, createdAt: n.createdAt, from: n.from, fromUnit: n.fromUnit, audience: n.audience, target: n.target || '', total, reads: Object.keys(n.reads || {}).length, mine: n.sentBy === e.id, active: n.active !== false };
   }
 
   /* ---------------- مراحل المشروع ---------------- */
@@ -663,6 +674,54 @@ module.exports = function office(ctx) {
   /* ---------------- إدارة الشؤون القانونية: مهام وتكليفات (2026-12-08) ----------------
      الإدارة العليا تُرسل التكليف: القسم (أعمال شهرية / سنوية)، درجة الأولوية، موضوع التكليف، الجهة أو الطرف المعني، الإجراء المتخذ، الموظف (المحامي).
      المحامي له الصلاحيات نفسها، ويضيف: سبب التأخير، تاريخ المتابعة، حالة العمل، الملاحظات، نواقص العمل. */
+  route('GET', '/api/mobile/office/notices', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canNotice(e)) return send(res, 403, { error: 'forbidden', message: 'إرسال التبليغات للمخوَّلين فقط' });
+    const list = db().notifications.filter(n => n.source === 'notice' && (canNoticeAdmin(e) || n.sentBy === e.id)).slice(-200).reverse().map(n => noticeView(n, e));
+    const people = staff().map(x => ({ id: x.id, name: x.name, dept: deptOf(x), unit: x.department || '', jobTitle: x.jobTitle || '' })).sort((a, b) => String(a.name).localeCompare(b.name, 'ar'));
+    const depts = Object.keys(DEPT_NAME).filter(k => people.some(p => p.dept === k)).map(k => ({ k, t: DEPT_NAME[k] }));
+    send(res, 200, { notices: list, people, depts, admin: canNoticeAdmin(e), senders: canNoticeAdmin(e) ? noticeSenders() : undefined });
+  });
+  route('POST', '/api/mobile/office/notices', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canNotice(e)) return send(res, 403, { error: 'forbidden', message: 'إرسال التبليغات للمخوَّلين فقط' });
+    const b = await readJson(req);
+    const title = clip(b.title, 160).trim(), body = clip(b.body, 4000).trim();
+    if (!title) return send(res, 400, { error: 'title', message: 'اكتب عنوان التبليغ' });
+    const mode = ['all', 'depts', 'people'].includes(b.mode) ? b.mode : 'all';
+    let codes = [], target = 'كل الموظفين';
+    if (mode === 'depts') {
+      const ds = (Array.isArray(b.depts) ? b.depts : []).filter(k => DEPT_NAME[k]);
+      if (!ds.length) return send(res, 400, { error: 'depts', message: 'اختر إدارة واحدة على الأقل' });
+      codes = staff().filter(x => ds.some(k => inDept(x, k))).map(x => String(x.code)); target = ds.map(k => DEPT_NAME[k]).join('، ');
+    } else if (mode === 'people') {
+      const ids = new Set(Array.isArray(b.ids) ? b.ids : []);
+      const ps = staff().filter(x => ids.has(x.id));
+      if (!ps.length) return send(res, 400, { error: 'people', message: 'اختر موظفاً واحداً على الأقل' });
+      codes = ps.map(x => String(x.code)); target = ps.length <= 4 ? ps.map(x => x.name).join('، ') : ps.length + ' موظفين';
+    }
+    codes = [...new Set(codes.filter(c => c && c !== 'undefined'))];
+    if (mode !== 'all' && !codes.length) return send(res, 400, { error: 'empty', message: 'لا يوجد موظفون بهذا الاختيار' });
+    const n = { id: uid('N'), title, body, from: e.name, fromUnit: DEPT_NAME[deptOf(e)] || e.department || '', priority: b.priority === 'high' ? 'high' : 'normal',
+      audience: mode === 'all' ? 'all' : 'codes', codes: mode === 'all' ? [] : codes, target, createdAt: nowIso(), active: true, reads: {}, source: 'notice', sentBy: e.id };
+    db().notifications.push(n);
+    if (db().notifications.length > 3000) db().notifications = db().notifications.slice(-3000);
+    save(); send(res, 200, { ok: true, notice: noticeView(n, e) });
+  });
+  route('POST', '/api/mobile/office/notices/:id/stop', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const n = db().notifications.find(x => x.id === prm.id && x.source === 'notice');
+    if (!n || !(canNoticeAdmin(e) || n.sentBy === e.id)) return send(res, 404, { error: 'not_found', message: 'التبليغ غير موجود' });
+    n.active = false; n.updatedAt = nowIso(); save(); send(res, 200, { ok: true });
+  });
+  route('POST', '/api/mobile/office/notices/senders', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canNoticeAdmin(e)) return send(res, 403, { error: 'forbidden', message: 'للإدارة العليا ومدير النظام فقط' });
+    const b = await readJson(req);
+    db().noticeSenders = [...new Set((Array.isArray(b.senders) ? b.senders : []).map(x => String(x || '').trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+    save(); send(res, 200, { ok: true, senders: db().noticeSenders });
+  });
+
   if (!Array.isArray(db().legalTasks)) db().legalTasks = [];
   const LEG_PRI = ['عادي', 'مهم', 'عاجل', 'عاجل جداً'];
   const LEG_ST = ['جديد', 'قيد التنفيذ', 'بانتظار طرف آخر', 'متأخر', 'مكتمل', 'معلّق'];
