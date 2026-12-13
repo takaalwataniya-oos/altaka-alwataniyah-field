@@ -411,7 +411,8 @@ module.exports = function office(ctx) {
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
       kind: b.kind, date: b.date, dateTo: /^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) ? b.dateTo : '', day: clip(b.day, 20),
-      tasks, obstacles: clip(b.obstacles, 2000), plan: (Array.isArray(b.plan) ? b.plan : []).slice(0, 15).map(x => clip(x, 300)).filter(x => x.trim()),
+      tasks, support: (Array.isArray(b.support) ? b.support : []).slice(0, 30).map(x => ({ info: clip(x.info, 1500), problem: clip(x.problem, 1500), solution: clip(x.solution, 1500) })).filter(x => (x.info + x.problem + x.solution).trim()),
+      obstacles: clip(b.obstacles, 2000), plan: (Array.isArray(b.plan) ? b.plan : []).slice(0, 15).map(x => clip(x, 300)).filter(x => x.trim()),
       summary: clip(b.summary, 4000), metrics: (Array.isArray(b.metrics) ? b.metrics : []).slice(0, 40).map(m => ({ name: clip(m.name, 120), value: clip(m.value, 120) })).filter(m => m.name.trim())
     };
     if (!r) {
@@ -494,6 +495,7 @@ module.exports = function office(ctx) {
     const last = dailies[dailies.length - 1] || {};
     const emp = db().employees.find(x => x.id === empId) || {};
     const tasks = [];
+    const support = []; dailies.forEach(r => (r.support || []).forEach(x => support.push({ info: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (x.info ? ' · ' + x.info : ''), problem: x.problem, solution: x.solution })));
     dailies.forEach(r => (r.tasks || []).forEach(t => tasks.push({ task: t.task, status: t.status, pct: t.pct, details: t.details || '', notes: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (t.notes ? ' · ' + t.notes : '') })));
     const st = statsOf(tasks);
     const have = new Set(dailies.map(r => r.date)), missing = [];
@@ -516,7 +518,7 @@ module.exports = function office(ctx) {
     return {
       kind: per.kind, date: per.from, dateTo: per.to, day: '', auto: true,
       employeeId: empId, employeeName: emp.name || last.employeeName || '', dept: last.dept || deptOf(emp), unit: emp.department || last.unit || '', jobTitle: emp.jobTitle || last.jobTitle || '',
-      tasks: tasks.slice(0, 400), metrics, summary, obstacles: clip(obstacles, 6000), plan: (last.plan || []).slice(),
+      tasks: tasks.slice(0, 400), support: support.slice(0, 300), metrics, summary, obstacles: clip(obstacles, 6000), plan: (last.plan || []).slice(),
       files: files.slice(0, 200), sources: dailies.map(r => ({ id: r.id, kind: 'daily', date: r.date, status: r.status })).concat(weeklies.map(w => ({ id: w.id, kind: 'weekly', date: w.date, dateTo: w.dateTo, status: w.status })))
     };
   }
