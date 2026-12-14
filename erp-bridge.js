@@ -763,6 +763,105 @@
   function hesc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function nname(v) { return String(v || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(م|د|أ|ا|السيد|المهندس|الدكتور)\.?\s+/, '').replace(/\s+/g, ' ').trim(); }
   function fmtT(t) { try { var d = new Date(t); return d.toLocaleDateString('en-GB') + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return t || ''; } }
+
+  /* ===== جرس الإشعارات في شريط البرنامج العلوي (بجانب البحث) — 2026-12-14 =====
+     يعرض التبليغات والإشعارات المرسلة للموظف (db.notifications عبر /api/mobile/notifications) مع عدد غير المقروء،
+     ويُظهر تنبيهاً منبثقاً (وإشعار النظام على الهاتف/الحاسبة إن سُمح) عند وصول إشعار جديد. يعمل في البرنامج وتطبيق الهاتف. */
+  var BELL = { list: [], open: false, seen: null, timer: null };
+  function bellSeen() { if (BELL.seen) return BELL.seen; try { BELL.seen = JSON.parse(localStorage.getItem('ne.bellSeen') || '[]'); } catch (e) { BELL.seen = []; } return BELL.seen; }
+  function bellSaveSeen() { try { localStorage.setItem('ne.bellSeen', JSON.stringify(BELL.seen.slice(-300))); } catch (e) { } }
+  function bellCss() {
+    if (document.getElementById('ne-bell-css')) return;
+    var s = document.createElement('style'); s.id = 'ne-bell-css';
+    s.textContent = '#ne-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:#fff;color:#0f3d2e;cursor:pointer;flex:none;margin-inline:6px}#ne-bell:hover{background:#eef5f1}#ne-bell svg{width:20px;height:20px}' +
+      '#ne-bell b{position:absolute;top:-6px;left:-6px;min-width:19px;height:19px;border-radius:10px;background:#c0392b;color:#fff;font:700 11px/19px system-ui;padding:0 5px;text-align:center}#ne-bell b:empty{display:none}#ne-bell.ring svg{animation:neRing 1s ease 2}@keyframes neRing{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-16deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}}' +
+      '#ne-bellp{position:fixed;z-index:2147483100;top:58px;width:380px;max-width:calc(100vw - 16px);max-height:70vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);border:1px solid #e3ebe7;direction:rtl;overflow:hidden}' +
+      '#ne-bellp .h{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#0f3d2e;color:#fff}#ne-bellp .h b{flex:1;font-size:15px}#ne-bellp .h button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:8px;padding:5px 9px;font:inherit;font-size:12.5px;cursor:pointer}' +
+      '#ne-bellp .l{overflow:auto;flex:1}#ne-bellp .it{padding:11px 14px;border-bottom:1px solid #eef2f0;cursor:pointer}#ne-bellp .it.un{background:#f2f8f5}#ne-bellp .it.un .t::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#1e7a4f;margin-left:6px}' +
+      '#ne-bellp .t{font-weight:800;color:#163a2e;font-size:14.5px}#ne-bellp .hi{color:#c0392b;font-size:11.5px;font-weight:800;margin-right:6px}#ne-bellp .bd{color:#3d4f48;font-size:13.5px;margin-top:4px;white-space:pre-wrap;line-height:1.7}#ne-bellp .it:not(.x) .bd{max-height:44px;overflow:hidden}#ne-bellp .m{color:#7a8a83;font-size:12px;margin-top:4px}' +
+      '#ne-bellp .e{padding:34px 14px;text-align:center;color:#7a8a83}#ne-bellp .f{padding:9px 14px;border-top:1px solid #eef2f0;text-align:center}#ne-bellp .f a{color:#0f3d2e;font-weight:700;cursor:pointer;font-size:13.5px}' +
+      '#ne-bellpop{position:fixed;z-index:2147483200;top:16px;left:50%;transform:translateX(-50%);width:420px;max-width:calc(100vw - 20px);background:#0f3d2e;color:#fff;border-radius:14px;box-shadow:0 16px 44px rgba(0,0,0,.3);padding:12px 16px;direction:rtl;cursor:pointer;animation:nePop .35s ease}#ne-bellpop small{opacity:.8}#ne-bellpop b{display:block;font-size:15px;margin:2px 0}#ne-bellpop p{margin:2px 0 0;font-size:13.5px;opacity:.95;max-height:60px;overflow:hidden}@keyframes nePop{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}';
+    document.head.appendChild(s);
+  }
+  function bellApi(method, path, body) {
+    return fieldLogin().then(function () {
+      return fetch('/api/mobile' + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok() }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { if (r.status === 401) { NE.field = null; throw new Error('401'); } return r.json(); });
+    });
+  }
+  function bellFmt(t) { try { var d = new Date(t); return d.toLocaleDateString('ar-IQ-u-nu-latn', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function bellBadge() { var b = document.getElementById('ne-bell'); if (!b) return; var n = BELL.list.filter(function (x) { return !x.read; }).length; b.querySelector('b').textContent = n ? (n > 99 ? '99+' : n) : ''; b.title = n ? n + ' إشعار غير مقروء' : 'الإشعارات'; }
+  function bellMark(ids) { ids = ids.filter(Boolean); if (!ids.length) return; BELL.list.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.read = true; }); bellBadge(); bellApi('POST', '/notifications/read', { ids: ids }).catch(function () { }); }
+  function bellDraw() {
+    var p = document.getElementById('ne-bellp'); if (!p) return;
+    var L = BELL.list, o = org();
+    p.querySelector('.l').innerHTML = L.length ? L.map(function (x) {
+      return '<div class="it' + (x.read ? '' : ' un') + '" data-id="' + hesc(x.id) + '"><div class="t">' + (x.priority === 'high' ? '<span class="hi">مهم</span>' : '') + hesc(x.title) + '</div>' + (x.body ? '<div class="bd">' + hesc(x.body) + '</div>' : '') + '<div class="m">' + hesc(x.from || '') + (x.fromUnit ? ' · ' + hesc(x.fromUnit) : '') + ' · ' + bellFmt(x.createdAt) + '</div></div>';
+    }).join('') : '<div class="e">لا توجد إشعارات</div>';
+    p.querySelector('.f').innerHTML = o && o.notice ? '<a data-k="send">📢 إرسال إشعار / تبليغ</a>' : '';
+    [].forEach.call(p.querySelectorAll('.it'), function (el) { el.onclick = function () { el.classList.toggle('x'); el.classList.remove('un'); bellMark([el.getAttribute('data-id')]); }; });
+    var s = p.querySelector('[data-k="send"]'); if (s) s.onclick = function () { bellClose(); openPanel('office', 'notices', 'المكتب'); };
+  }
+  function bellClose() { var p = document.getElementById('ne-bellp'); if (p) p.remove(); BELL.open = false; }
+  function bellToggle() {
+    if (BELL.open) return bellClose();
+    var b = document.getElementById('ne-bell'); if (!b) return;
+    var p = document.createElement('div'); p.id = 'ne-bellp';
+    p.innerHTML = '<div class="h"><b>🔔 الإشعارات</b><button type="button" data-k="all">تحديد الكل كمقروء</button><button type="button" data-k="x">✕</button></div><div class="l"><div class="e">جارٍ التحميل…</div></div><div class="f"></div>';
+    document.body.appendChild(p); BELL.open = true;
+    var r = b.getBoundingClientRect(), w = Math.min(380, window.innerWidth - 16);
+    p.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; p.style.top = (r.bottom + 8) + 'px';
+    p.querySelector('[data-k="x"]').onclick = bellClose;
+    p.querySelector('[data-k="all"]').onclick = function () { bellMark(BELL.list.filter(function (x) { return !x.read; }).map(function (x) { return x.id; })); bellDraw(); };
+    bellDraw(); bellPoll();
+    try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { }
+    setTimeout(function () { document.addEventListener('mousedown', function h(ev) { if (!BELL.open) return document.removeEventListener('mousedown', h); var pp = document.getElementById('ne-bellp'); if (pp && !pp.contains(ev.target) && !document.getElementById('ne-bell').contains(ev.target)) { bellClose(); document.removeEventListener('mousedown', h); } }); }, 0);
+  }
+  function bellAlert(x) {
+    var old = document.getElementById('ne-bellpop'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'ne-bellpop';
+    d.innerHTML = '<small>🔔 إشعار جديد' + (x.from ? ' من ' + hesc(x.from) : '') + '</small><b>' + (x.priority === 'high' ? '⚠ ' : '') + hesc(x.title) + '</b>' + (x.body ? '<p>' + hesc(x.body) + '</p>' : '');
+    d.onclick = function () { d.remove(); if (!BELL.open) bellToggle(); };
+    document.body.appendChild(d); setTimeout(function () { if (d.parentNode) d.remove(); }, x.priority === 'high' ? 15000 : 9000);
+    var b = document.getElementById('ne-bell'); if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+    try { var A = window.AudioContext || window.webkitAudioContext; if (A) { var c = new A(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .18); } } catch (e) { }
+    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { }
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.notify === 'function') window.AndroidBridge.notify(String(x.id), x.title, (x.from ? x.from + ': ' : '') + (x.body || ''));
+      else if (window.Notification && Notification.permission === 'granted' && document.hidden !== false) new Notification('🔔 ' + x.title, { body: (x.body || '').slice(0, 180), tag: x.id, icon: '/app/icon-192.png' });
+    } catch (e) { }
+  }
+  function bellPoll() {
+    if (!signedIn() || !(NE.getToken && NE.getToken())) return;
+    bellApi('GET', '/notifications').then(function (j) {
+      BELL.list = (j && j.notifications) || [];
+      // تطبيق أندرويد: تسجيل الجلسة ليفحص الإشعارات في الخلفية ويعرضها في شريط الهاتف حتى والتطبيق مغلق
+      try { if (window.AndroidBridge && window.AndroidBridge.setSession && gwTok() && BELL.sess !== gwTok()) { window.AndroidBridge.setSession(location.origin, gwTok()); BELL.sess = gwTok(); } } catch (e) { }
+      var seen = bellSeen(), first = !seen.length && !localStorage.getItem('ne.bellInit');
+      var fresh = BELL.list.filter(function (x) { return !x.read && seen.indexOf(x.id) < 0; });
+      BELL.list.forEach(function (x) { if (seen.indexOf(x.id) < 0) seen.push(x.id); }); bellSaveSeen();
+      try { localStorage.setItem('ne.bellInit', '1'); } catch (e) { }
+      if (!first && fresh.length) bellAlert(fresh[0]);
+      bellBadge(); if (BELL.open) bellDraw();
+    }).catch(function () { });
+  }
+  function bellMount() {
+    if (!signedIn()) return;
+    if (document.getElementById('ne-bell')) return;
+    var cands = [].slice.call(document.querySelectorAll('#root header button, #root header div, #root header input, #root button, #root input')).filter(function (el) { return /ابحث أو|Ctrl\s*K|بحث/.test((el.textContent || '') + ' ' + (el.placeholder || '')) && el.getBoundingClientRect().top < 90 && el.getBoundingClientRect().height > 0; });
+    var anchor = cands.sort(function (a, b) { return a.textContent.length - b.textContent.length; })[0]; if (!anchor) return;
+    while (anchor.parentElement && anchor.parentElement.getBoundingClientRect().width < anchor.getBoundingClientRect().width + 30 && anchor.parentElement.tagName !== 'HEADER') anchor = anchor.parentElement;
+    bellCss();
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-bell'; b.title = 'الإشعارات';
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b></b>';
+    b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); bellToggle(); };
+    anchor.parentNode.insertBefore(b, anchor);
+    bellBadge();
+    if (!BELL.timer) { bellPoll(); BELL.timer = setInterval(bellPoll, 45000); document.addEventListener('visibilitychange', function () { if (!document.hidden) bellPoll(); }); }
+  }
+  window.neBell = { poll: bellPoll, open: bellToggle };
+  setInterval(function () { try { bellMount(); } catch (e) { } }, 1500);
+
   function toastNE(msg, bad) {
     var t = document.createElement('div'); t.className = 'ne-toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t);
     setTimeout(function () { t.classList.add('out'); }, 3200); setTimeout(function () { t.remove(); }, 3700);
