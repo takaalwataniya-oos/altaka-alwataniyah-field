@@ -846,16 +846,20 @@
     }).catch(function () { });
   }
   function bellMount() {
-    if (!signedIn()) return;
-    if (document.getElementById('ne-bell')) return;
+    if (!signedIn()) { var o0 = document.getElementById('ne-bell'); if (o0) o0.remove(); bellClose(); return; }
+    var ex = document.getElementById('ne-bell');
+    if (ex && !(ex.classList.contains('fx'))) return;
     var cands = [].slice.call(document.querySelectorAll('#root header button, #root header div, #root header input, #root button, #root input')).filter(function (el) { return /ابحث أو|Ctrl\s*K|بحث/.test((el.textContent || '') + ' ' + (el.placeholder || '')) && el.getBoundingClientRect().top < 90 && el.getBoundingClientRect().height > 0; });
-    var anchor = cands.sort(function (a, b) { return a.textContent.length - b.textContent.length; })[0]; if (!anchor) return;
-    while (anchor.parentElement && anchor.parentElement.getBoundingClientRect().width < anchor.getBoundingClientRect().width + 30 && anchor.parentElement.tagName !== 'HEADER') anchor = anchor.parentElement;
+    var anchor = cands.sort(function (a, b) { return a.textContent.length - b.textContent.length; })[0];
+    if (!anchor && ex) return;           // الجرس العائم موجود في صفحة بلا شريط بحث (الرئيسية)
+    if (anchor && ex) ex.remove();       // ظهر شريط البحث: نقل الجرس إلى جانبه
+    while (anchor && anchor.parentElement && anchor.parentElement.getBoundingClientRect().width < anchor.getBoundingClientRect().width + 30 && anchor.parentElement.tagName !== 'HEADER') anchor = anchor.parentElement;
     bellCss();
     var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-bell'; b.title = 'الإشعارات';
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b></b>';
     b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); bellToggle(); };
-    anchor.parentNode.insertBefore(b, anchor);
+    if (anchor) anchor.parentNode.insertBefore(b, anchor);
+    else { b.classList.add('fx'); b.style.cssText = 'position:fixed;top:12px;left:14px;z-index:2147482000;box-shadow:0 4px 14px rgba(0,0,0,.15)'; document.body.appendChild(b); }
     bellBadge();
     if (!BELL.timer) { bellPoll(); BELL.timer = setInterval(bellPoll, 45000); document.addEventListener('visibilitychange', function () { if (!document.hidden) bellPoll(); }); }
   }
