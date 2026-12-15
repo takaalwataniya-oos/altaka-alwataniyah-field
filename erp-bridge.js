@@ -1428,7 +1428,17 @@
       var F = G('FX_FORMS'); if (!F) return false;
       try { addInquiry(F); } catch (e) {}
       // SA-F02 «تقرير زيارة عميل» (2026-12-15): تُقدَّم كطلب ويعتمدها مدير المبيعات والتسويق
-      try { var vr = F.find(function (x) { return x.id === 'visit-report'; }); if (vr && !vr.req) { vr.req = true; vr.desc = 'نتيجة زيارة عميل أو جهة والخطوة التالية — يُرسل إلى مدير المبيعات والتسويق للاعتماد.'; } } catch (e) {}
+      try { var vr = F.find(function (x) { return x.id === 'visit-report'; }); if (vr && !vr.req) { vr.req = true; vr.desc = 'نتيجة زيارة عميل أو جهة والخطوة التالية — يُرسل إلى مدير المبيعات والتسويق للاعتماد.'; }
+        // «الشخص المقابَل» صار «الموظف الذي أجرى المقابلة» (اختيار عدة موظفين)، وحقل جديد اختياري «أُجريت المقابلة مع:» (عدة أسماء) — 2026-12-15
+        if (vr && !vr.__neMet) {
+          vr.__neMet = 1;
+          // الترتيب: العميل، التاريخ، الغرض، ثم الحقلان بعرض كامل
+          var ct = vr.fields.filter(function (fd) { return fd.k === 'contact'; })[0] || { k: 'contact' }, mt = vr.fields.filter(function (fd) { return fd.k === 'met'; })[0] || { k: 'met' };
+          ct.l = 'الموظف الذي أجرى المقابلة'; mt.l = 'أُجريت المقابلة مع:';
+          vr.fields = vr.fields.filter(function (fd) { return fd !== ct && fd !== mt; });
+          var pi = -1; vr.fields.forEach(function (fd, i) { if (fd.k === 'purpose') pi = i; });
+          vr.fields.splice(pi >= 0 ? pi + 1 : vr.fields.length, 0, ct, mt);
+        } } catch (e) {}
       var f = F.find(function (x) { return x.id === 'quotes'; }); if (!f) return true; if (f.__ne) return true; f.__ne = 1;
       f.fields.forEach(function (fd) { if (fd.k === 'offers') fd.cols = COLS.slice(); });
       f.req = true; // تُقدَّم كطلب للاعتماد
@@ -1619,6 +1629,122 @@
   setInterval(function () {
     [].forEach.call(document.querySelectorAll('iframe'), function (f) {
       try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neEmpPick || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }, 900);
+})();
+
+/* ===== SA-F02 «تقرير زيارة عميل»: اختيار عدة أسماء في حقل واحد — 2026-12-15 =====
+   · «الموظف الذي أجرى المقابلة» (fx_contact): قائمة اختيار بعدة موظفين من الموظفين المدرجين في البرنامج
+   · «أُجريت المقابلة مع:» (fx_met): كتابة أكثر من اسم (Enter أو فاصلة بعد كل اسم)
+   تُحفظ القيمة في الحقل الأصلي نصاً مفصولاً بـ «، » فتظهر كما هي في الطلب والطباعة والمسودات */
+(function () {
+  function hrMulti() {
+    if (window.__neMulti) return; window.__neMulti = 1;
+    var SEP = '، ';
+    var DEFS = [
+      { id: 'fx_contact', re: /الموظف الذي أجرى المقابلة/, emp: true, ph: 'ابحث عن موظف واختره… (يمكن اختيار أكثر من موظف)' },
+      { id: 'fx_met', re: /أُجريت المقابلة مع|أجريت المقابلة مع/, emp: false, ph: 'اكتب الاسم ثم اضغط Enter أو فاصلة لإضافة اسم آخر…' }
+    ];
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function uniq(n, i, a) { return a.indexOf(n) === i; }
+    function emps() {
+      var s; try { s = typeof state !== 'undefined' ? state : null; } catch (e) { s = null; }
+      return ((s && s.employees) || []).filter(function (e) { return e && e.name && e.status !== 'terminated'; })
+        .map(function (e) { return String(e.name).trim(); }).filter(uniq).sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+    }
+    function split(v) { return String(v || '').split(/\s*[،,]\s*|\n+/).map(function (x) { return x.trim(); }).filter(Boolean).filter(uniq); }
+    function css() {
+      if (document.getElementById('neMultiCss')) return;
+      var st = document.createElement('style'); st.id = 'neMultiCss';
+      st.textContent = '.nem{position:relative}.nem-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;padding:5px 8px;border:1px solid #d4ddd9;border-radius:10px;background:#fff;cursor:text}' +
+        '.nem-box:focus-within{border-color:#3f9a5a;box-shadow:0 0 0 3px rgba(99,199,109,.18)}' +
+        '.nem-chip{display:inline-flex;align-items:center;gap:4px;background:#eaf6ec;color:#174138;border:1px solid #cfe6d4;border-radius:99px;padding:2px 4px 2px 10px;font-size:14px;font-weight:600}' +
+        '.nem-chip button{border:0;background:#174138;color:#fff;width:18px;height:18px;border-radius:50%;cursor:pointer;font-size:11px;line-height:18px;padding:0}' +
+        '.nem-in{flex:1;min-width:140px;border:0!important;outline:0;box-shadow:none!important;padding:6px 2px!important;font:inherit;background:transparent}' +
+        '.nem-dd{position:absolute;inset-inline:0;top:100%;margin-top:4px;z-index:50;background:#fff;border:1px solid #d4ddd9;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);max-height:240px;overflow:auto;display:none}' +
+        '.nem-dd.on{display:block}.nem-dd label{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:14px;margin:0;font-weight:400}' +
+        '.nem-dd label:hover{background:#f3f8f5}.nem-dd input{width:16px;height:16px;accent-color:#174138}.nem-dd .nem-e{padding:10px 12px;color:#5b6b66;font-size:13px}' +
+        '.nem-h{font-size:12px;color:#5b6b66;margin-top:4px}';
+      document.head.appendChild(st);
+    }
+    function setVal(inp, arr) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, arr.join(SEP));
+      inp.__neSelf = 1; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); inp.__neSelf = 0;
+    }
+    function build(inp, d) {
+      inp.__neMulti = 1; inp.__neClr = 1; css();
+      var fld = inp.closest('.field'); if (fld) fld.style.gridColumn = '1/-1';
+      var host = inp.parentNode && inp.parentNode.classList && inp.parentNode.classList.contains('ne-clrw') ? inp.parentNode : inp;
+      host.style.display = 'none';
+      var w = document.createElement('div'); w.className = 'nem';
+      w.innerHTML = '<div class="nem-box"><input class="nem-in" type="text" autocomplete="off"></div>' + (d.emp ? '<div class="nem-dd"></div>' : '') +
+        '<div class="nem-h">' + (d.emp ? 'اختر موظفاً أو أكثر من القائمة' : 'يمكن كتابة أكثر من اسم') + '</div>';
+      host.parentNode.insertBefore(w, host.nextSibling);
+      var box = w.querySelector('.nem-box'), q = w.querySelector('.nem-in'), dd = w.querySelector('.nem-dd');
+      q.placeholder = d.ph;
+      function cur() { return split(inp.value); }
+      function draw() {
+        [].forEach.call(box.querySelectorAll('.nem-chip'), function (c) { c.remove(); });
+        cur().forEach(function (n) {
+          var c = document.createElement('span'); c.className = 'nem-chip'; c.innerHTML = esc(n) + '<button type="button" title="إزالة">✕</button>';
+          c.querySelector('button').onclick = function (ev) { ev.stopPropagation(); setVal(inp, cur().filter(function (x) { return x !== n; })); draw(); list(); };
+          box.insertBefore(c, q);
+        });
+        q.placeholder = cur().length ? '' : d.ph;
+      }
+      function list() {
+        if (!dd) return;
+        var sel = cur(), t = q.value.trim(), all = emps().filter(function (n) { return !t || n.indexOf(t) >= 0; });
+        dd.innerHTML = all.length ? all.slice(0, 200).map(function (n) { return '<label><input type="checkbox" value="' + esc(n) + '"' + (sel.indexOf(n) >= 0 ? ' checked' : '') + '>' + esc(n) + '</label>'; }).join('')
+          : '<div class="nem-e">' + (emps().length ? 'لا يوجد موظف بهذا الاسم' : 'لا توجد أسماء موظفين متاحة') + '</div>';
+      }
+      function add(n) { n = String(n || '').trim(); if (!n) return; var c = cur(); if (c.indexOf(n) < 0) c.push(n); setVal(inp, c); draw(); }
+      box.addEventListener('click', function () { q.focus(); });
+      if (dd) {
+        q.addEventListener('focus', function () { list(); dd.classList.add('on'); });
+        q.addEventListener('input', function () { list(); dd.classList.add('on'); });
+        dd.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+        dd.addEventListener('change', function (ev) {
+          var cb = ev.target; if (!cb || cb.type !== 'checkbox') return;
+          var c = cur().filter(function (x) { return x !== cb.value; }); if (cb.checked) c.push(cb.value);
+          setVal(inp, c); draw(); q.value = ''; list(); q.focus();
+        });
+        q.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); var f = dd.querySelector('input[type=checkbox]:not(:checked)'); if (f && q.value.trim()) { f.checked = true; f.dispatchEvent(new Event('change', { bubbles: true })); } }
+          else if (ev.key === 'Escape') dd.classList.remove('on');
+          else if (ev.key === 'Backspace' && !q.value) { var c = cur(); c.pop(); setVal(inp, c); draw(); list(); }
+        });
+        q.addEventListener('blur', function () { setTimeout(function () { dd.classList.remove('on'); q.value = ''; }, 150); });
+      } else {
+        q.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ',' || ev.key === '،') { ev.preventDefault(); add(q.value); q.value = ''; }
+          else if (ev.key === 'Backspace' && !q.value) { var c = cur(); c.pop(); setVal(inp, c); draw(); }
+        });
+        q.addEventListener('input', function () { if (/[،,]/.test(q.value)) { split(q.value).forEach(add); q.value = ''; } });
+        q.addEventListener('blur', function () { if (q.value.trim()) { add(q.value); q.value = ''; } });
+      }
+      // تعبئة من الخارج (فتح مسودة / تعديل طلب)
+      inp.addEventListener('input', function () { if (!inp.__neSelf) draw(); });
+      inp.addEventListener('change', function () { if (!inp.__neSelf) draw(); });
+      draw();
+    }
+    function enhance() {
+      DEFS.forEach(function (d) {
+        var inp = document.getElementById(d.id);
+        if (!inp || inp.__neMulti || inp.tagName !== 'INPUT' || inp.disabled || inp.readOnly) return;
+        var f = inp.closest('.field'), lb = f && f.querySelector('label');
+        if (!lb || !d.re.test(lb.textContent || '')) return;
+        build(inp, d);
+      });
+    }
+    enhance();
+    new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  var SRC = '(' + hrMulti.toString() + ')();';
+  setInterval(function () {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neMulti || !/\/hr\//.test(w.location.pathname)) return;
         var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
     });
   }, 900);
