@@ -1427,6 +1427,8 @@
     function patchForm() {
       var F = G('FX_FORMS'); if (!F) return false;
       try { addInquiry(F); } catch (e) {}
+      // SA-F02 «تقرير زيارة عميل» (2026-12-15): تُقدَّم كطلب ويعتمدها مدير المبيعات والتسويق
+      try { var vr = F.find(function (x) { return x.id === 'visit-report'; }); if (vr && !vr.req) { vr.req = true; vr.desc = 'نتيجة زيارة عميل أو جهة والخطوة التالية — يُرسل إلى مدير المبيعات والتسويق للاعتماد.'; } } catch (e) {}
       var f = F.find(function (x) { return x.id === 'quotes'; }); if (!f) return true; if (f.__ne) return true; f.__ne = 1;
       f.fields.forEach(function (fd) { if (fd.k === 'offers') fd.cols = COLS.slice(); });
       f.req = true; // تُقدَّم كطلب للاعتماد
