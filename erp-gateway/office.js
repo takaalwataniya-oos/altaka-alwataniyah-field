@@ -1080,7 +1080,39 @@ module.exports = function office(ctx) {
     const r = db().letterReg[n];
     if (!r) return send(res, 200, { outcome: 'not_found', number: n });
     if (!c || c.replace(/[\s-]/g, '') !== String(r.code).replace(/[\s-]/g, '')) return send(res, 200, { outcome: 'mismatch', number: r.number });
-    send(res, 200, { outcome: r.outcome, number: r.number, date: r.date, subject: r.subject, dept: r.dept, issuedBy: r.issuedBy, issuedAt: r.issuedAt, cancelReason: r.cancelReason || '' });
+    send(res, 200, { outcome: r.outcome, number: r.number, date: r.date, subject: r.subject, dept: r.dept, issuedBy: r.issuedBy, issuedAt: r.issuedAt, cancelReason: r.cancelReason || '', pdf: !!(r.outcome === 'valid' && letterPdf(n)) });
+  });
+  /* تحميل النسخة الرسمية PDF من صفحة التحقق (2026-12-16): بلا دخول، لكن فقط لمن يحمل العدد ورمز التحقق المطبوعين على الكتاب،
+     وللكتب السارية (غير الملغاة)، ومن النسخة المؤرشفة في البوابة (الأرشيف العام) */
+  function letterPdf(n) {
+    const it = db().arc && db().arc.items && db().arc.items['L:' + n]; if (!it) return null;
+    const f = (it.files || []).find(x => x.src === 'arc' && x.path && /\.pdf$/i.test(x.path)); if (!f) return null;
+    const fp = path.normalize(path.join(MEDIA, f.path)); if (!fp.startsWith(path.normalize(MEDIA))) return null;
+    try { return fs.statSync(fp).isFile() ? fp : null; } catch (_) { return null; }
+  }
+  route('GET', '/api/mobile/office/verify-letter-pdf', (req, res, url) => {
+    const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || ''), now = Date.now();
+    const h = (vHits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); vHits.set(ip, h);
+    if (h.length > 30) return send(res, 429, { error: 'busy', message: 'محاولات كثيرة، حاول بعد دقيقة' });
+    const n = String(url.searchParams.get('n') || '').trim().toUpperCase().slice(0, 60), c = String(url.searchParams.get('c') || '').trim().toUpperCase().slice(0, 40);
+    const r = n && db().letterReg[n];
+    if (!r || !c || c.replace(/[\s-]/g, '') !== String(r.code).replace(/[\s-]/g, '') || r.outcome !== 'valid') return send(res, 404, { error: 'not_found', message: 'لا توجد نسخة متاحة لهذا الكتاب' });
+    const fp = letterPdf(n); if (!fp) return send(res, 404, { error: 'not_found', message: 'النسخة الرسمية PDF غير متوفرة بعد لهذا الكتاب' });
+    const st = fs.statSync(fp), nm = 'كتاب ' + String(r.number).replace(/[\\/:*?"<>|\r\n]/g, '-') + '.pdf';
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
+      'Content-Disposition': "attachment; filename=\"letter.pdf\"; filename*=UTF-8''" + encodeURIComponent(nm) });
+    fs.createReadStream(fp).pipe(res);
+  });
+  // خط Dubai لصفحة التحقق العامة، من خطوط ويندوز المثبّتة على الحاسبة الأم
+  const PUB_FONTS = { regular: 'DUBAI-REGULAR.TTF', medium: 'DUBAI-MEDIUM.TTF', bold: 'DUBAI-BOLD.TTF' };
+  route('GET', '/api/mobile/office/pub-font/:w', (req, res, url, prm) => {
+    const f = PUB_FONTS[String(prm.w || '').toLowerCase()]; if (!f) return send(res, 404, {});
+    const fp = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', f);
+    fs.stat(fp, (err, st) => {
+      if (err || !st.isFile()) return send(res, 404, {});
+      res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': st.size, 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' });
+      fs.createReadStream(fp).pipe(res);
+    });
   });
   // توزيع نسخ الكتاب المعتمد على الأقسام المذكورة في «نسخة منه إلى»
   route('POST', '/api/mobile/office/esign/letters/:id/distribute', async (req, res, url, prm) => {
