@@ -1015,6 +1015,47 @@ module.exports = function office(ctx) {
     Object.entries(ES().letters).forEach(([id, L]) => (L.signs || []).forEach(x => { if (x.code === c) hit = { letterId: id, name: x.name, title: x.title, at: x.at, number: x.number, subject: x.subject }; }));
     send(res, hit ? 200 : 404, hit || { error: 'not_found', message: 'رمز التوقيع غير موجود' });
   });
+  /* ===== التحقق العام من الكتب الصادرة برمز QR — 2026-12-16 =====
+     الرمز المطبوع على الكتاب يحمل رابط /app/tools/verify.html?n=<العدد>&c=<رمز التحقق>.
+     - التسجيل: عند طباعة كتاب صادر يرسل الجسر رقمه ورمزه مع رمز دخول الموظف في ERP (X-ERP-Auth)،
+       فتتحقق البوابة بنفسها من ERP (/api/correspondence/verify) وتحفظ نتيجة ERP فقط (لا تُحفظ رموز الدخول).
+     - الصفحة العامة: تطابق الرقم والرمز وتعرض الحالة والعدد والتاريخ والموضوع والإدارة ومن اعتمده، بلا نص الكتاب ولا مرفقاته. */
+  if (!db().letterReg || typeof db().letterReg !== 'object') db().letterReg = {};
+  const http = require('http');
+  function erpVerify(port, token, q) {
+    return new Promise(resolve => {
+      const r = http.request({ host: '127.0.0.1', port, method: 'GET', path: '/api/correspondence/verify?q=' + encodeURIComponent(q), headers: { Accept: 'application/json', Authorization: 'Bearer ' + token }, timeout: 20000 }, rs => {
+        const ch = []; rs.on('data', c => ch.push(c)); rs.on('end', () => { let j = null; try { j = JSON.parse(Buffer.concat(ch).toString('utf8')); } catch (_) {} resolve({ status: rs.statusCode, json: j }); });
+      });
+      r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', () => resolve({ status: 0, json: null })); r.end();
+    });
+  }
+  route('POST', '/api/mobile/office/esign/letter-reg', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const b = await readJson(req), number = clip(b.number, 60).trim(), code = clip(b.code, 40).trim();
+    const token = String(req.headers['x-erp-auth'] || '').trim();
+    if (!number || !code || !token || token.length > 4000) return send(res, 400, { error: 'bad_request' });
+    const v = await erpVerify(req.socket.localPort || 8780, token, number + ' ' + code);
+    const j = v.json || {};
+    if (v.status !== 200 || !/^(valid|cancelled)$/.test(String(j.outcome || ''))) return send(res, 200, { ok: false, outcome: j.outcome || ('erp_' + v.status) });
+    const key = number.toUpperCase();
+    db().letterReg[key] = { number: clip(j.number || number, 60), code: code.toUpperCase(), outcome: j.outcome, subject: clip(j.subject, 300), dept: clip(j.dept, 160),
+      date: clip(j.date, 20), issuedBy: clip(j.issuedBy, 160), issuedAt: clip(j.issuedAt, 40), cancelReason: clip(j.cancelReason, 300), regAt: nowIso(), regBy: e.name };
+    save(); send(res, 200, { ok: true, outcome: j.outcome });
+  });
+  const vHits = new Map();
+  route('GET', '/api/mobile/office/verify-letter', (req, res, url) => {
+    const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || ''), now = Date.now();
+    const h = (vHits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); vHits.set(ip, h);
+    if (vHits.size > 5000) vHits.clear();
+    if (h.length > 30) return send(res, 429, { outcome: 'busy', message: 'محاولات كثيرة، حاول بعد دقيقة' });
+    const n = String(url.searchParams.get('n') || '').trim().toUpperCase().slice(0, 60), c = String(url.searchParams.get('c') || '').trim().toUpperCase().slice(0, 40);
+    if (!n) return send(res, 400, { outcome: 'bad_request' });
+    const r = db().letterReg[n];
+    if (!r) return send(res, 200, { outcome: 'not_found', number: n });
+    if (!c || c.replace(/[\s-]/g, '') !== String(r.code).replace(/[\s-]/g, '')) return send(res, 200, { outcome: 'mismatch', number: r.number });
+    send(res, 200, { outcome: r.outcome, number: r.number, date: r.date, subject: r.subject, dept: r.dept, issuedBy: r.issuedBy, issuedAt: r.issuedAt, cancelReason: r.cancelReason || '' });
+  });
   // توزيع نسخ الكتاب المعتمد على الأقسام المذكورة في «نسخة منه إلى»
   route('POST', '/api/mobile/office/esign/letters/:id/distribute', async (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
