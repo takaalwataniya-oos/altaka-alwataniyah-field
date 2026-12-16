@@ -946,7 +946,7 @@
     ".no div{display:flex;justify-content:space-between;gap:6mm;padding:2mm 3.5mm}.no div+div{border-top:1px solid #e5ece8}.no span{color:#5d6e67;font-weight:500;white-space:nowrap}.no b{font-weight:700;color:#174138;white-space:nowrap;direction:ltr;unicode-bidi:isolate}" +
     ".ltype{text-align:center;font-size:17px;font-weight:700;color:#2e9a45;margin-top:6mm}" +
     ".subj{text-align:center;font-size:25px;font-weight:800;color:#174138;margin:10mm 0 8mm}" +
-    ".body{font-size:19px;line-height:2}.body p{margin:0 0 3.2mm;text-align:justify;white-space:pre-line}.body .greet{font-size:21px;font-weight:700;color:#174138}" +
+    ".body{font-size:19px;line-height:2}.body p{margin:0 0 3.2mm;text-align:justify;white-space:pre-line}.body .greet{font-size:21px;font-weight:700;color:#174138}.body.rich{white-space:pre-wrap;text-align:justify}.body.rich ul,.body.rich ol{padding-right:7mm;margin:1mm 0}" +
     ".regards{text-align:center;font-size:25px;font-weight:800;color:#174138;margin:8mm 0 2mm}" +
     ".ltr-sign{display:flex;justify-content:flex-end;break-inside:avoid}.ltr-sign>div{text-align:center;min-width:72mm}.ltr-sign .sig-line{height:20mm}" +
     ".ltr-sign b{display:block;font-size:24px;font-weight:800;color:#111}.ltr-sign small{display:block;font-size:17px;font-weight:700;color:#2e9a45}" +
@@ -974,6 +974,7 @@
     var greet = '', regards = '';
     if (lines.length && /^\s*(تحية|تحيه|السلام عليكم|بعد التحية)/.test(lines[0]) && lines[0].trim().length <= 60) greet = lines.shift().trim();
     if (lines.length && /^\s*(مع|ولكم|وتفضلوا)\s.*(التقدير|الاحترام|التحيات|الشكر)/.test(lines[lines.length - 1]) && lines[lines.length - 1].trim().length <= 70) regards = lines.pop().trim();
+    var rich = null; try { rich = window.__neRichGet ? window.__neRichGet(L.body) : null; } catch (e) { rich = null; }
     var paras = lines.join('\n').split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(Boolean);
     var addr = /الحلة|شارع/.test(CO.address || '') ? CO.address : 'الحلة – شارع 40 – قرب حلويات السموأل';
     var email = String(CO.email || 'info@altaka-alwatania.iq').toLowerCase(), web = String(CO.web || 'www.altaka-alwatania.iq').toLowerCase();
@@ -990,8 +991,8 @@
       '<div class="top"><div class="to"><span class="l">' + (incoming ? 'من / ' : 'إلى / ') + '</span><span class="n">' + party.map(esc).join('<br>') + '</span></div><div class="no">' + rows + '</div></div>' +
       (L.type && L.type !== 'كتاب رسمي' ? '<div class="ltype">' + esc(L.type) + '</div>' : '') +
       '<div class="subj">م / ' + esc(L.subject || '') + '</div>' +
-      '<div class="body">' + (greet ? '<p class="greet">' + esc(greet) + '</p>' : '') + paras.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>' +
-      (regards ? '<div class="regards">' + esc(regards) + '</div>' : '') +
+      (rich ? '<div class="body rich">' + rich + '</div>' : '<div class="body">' + (greet ? '<p class="greet">' + esc(greet) + '</p>' : '') + paras.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>' +
+      (regards ? '<div class="regards">' + esc(regards) + '</div>' : '')) +
       '<div class="ltr-sign"><div><div class="sig-line"></div><b>' + esc(L.signName || '') + '</b><small>' + esc(L.signTitle || '') + '</small></div></div>' +
       (cc.length ? '<div class="cc"><b>نسخة منه إلى:</b><ul>' + cc.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>' : '') +
       '<div class="grow"></div><div class="tail">' +
@@ -1016,6 +1017,129 @@
       return fetch('/api/mobile/office/esign/letter-reg', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok(), 'X-ERP-Auth': t }, body: JSON.stringify({ number: L.number, code: L.verifyCode }) });
     }).then(function (r) { if (!r || !r.ok) delete LV2_REG[k]; }, function () { delete LV2_REG[k]; });
   }
+  /* ===== محرّر نص الكتاب الرسمي (2026-12-16) =====
+     في نموذج «كتاب جديد» وتعديل الكتاب: شريط أدوات فوق النص (عريض، مائل، تسطير، حجم الخط وتكبيره وتصغيره، لون الخط والتظليل،
+     المحاذاة، القوائم، تراجع/إعادة، مسح التنسيق، مسح النص). ERP يحفظ النص العادي كما هو، والتنسيق يُحفظ في البوابة
+     مربوطاً ببصمة النص (/esign/rich)، فيظهر في الطباعة والنسخة الرسمية المؤرشفة ما دام النص لم يتغيّر من خارج المحرّر. */
+  function richHash(s) {
+    s = richNorm(s); var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return ('00000000' + (h2 >>> 0).toString(16)).slice(-8) + ('00000000' + (h1 >>> 0).toString(16)).slice(-8);
+  }
+  function richNorm(s) { return String(s || '').replace(/\r/g, '').replace(/ /g, ' ').split('\n').map(function (x) { return x.replace(/\s+$/, ''); }).join('\n').replace(/^\n+|\n+$/g, ''); }
+  var RICH_TAGS = { P: 1, DIV: 1, BR: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, SPAN: 1, UL: 1, OL: 1, LI: 1, FONT: 1, S: 1, STRIKE: 1, SUB: 1, SUP: 1 };
+  var RICH_CSS = ['color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align'];
+  function richClean(html) {
+    var box = document.createElement('div'); box.innerHTML = String(html || '');
+    (function walk(n) {
+      [].slice.call(n.childNodes).forEach(function (c) {
+        if (c.nodeType === 3) return;
+        if (c.nodeType !== 1 || !RICH_TAGS[c.tagName]) { if (c.nodeType === 1 && !/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|LINK|META)$/.test(c.tagName)) { walk(c); while (c.firstChild) n.insertBefore(c.firstChild, c); } n.removeChild(c); return; }
+        var keep = [];
+        if (c.style) RICH_CSS.forEach(function (k) { var v = c.style.getPropertyValue(k); if (v && !/url|expression|javascript/i.test(v)) keep.push(k + ':' + v); });
+        if (c.tagName === 'FONT') { var col = c.getAttribute('color'); if (col && /^#?[\w(),.\s%]+$/.test(col)) keep.push('color:' + col); var sp = document.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); n.replaceChild(sp, c); c = sp; }
+        [].slice.call(c.attributes).forEach(function (a) { c.removeAttribute(a.name); });
+        if (keep.length) c.setAttribute('style', keep.join(';'));
+        walk(c);
+      });
+    })(box);
+    return box.innerHTML;
+  }
+  function richGet(text) { var t = richNorm(text); if (!t) return null; var r = gwSync('/esign/rich/' + richHash(t)); return r && r.html && richNorm(r.text) === t ? richClean(r.html) : null; }
+  window.__neRichGet = richGet;
+  function richCss() {
+    if (document.getElementById('ne-rte-css')) return;
+    var s = document.createElement('style'); s.id = 'ne-rte-css';
+    s.textContent = '.ne-rte{border:1px solid #cfd9d4;border-radius:12px;background:#fff;overflow:hidden}.ne-rte-tb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 8px;background:#f3f7f5;border-bottom:1px solid #e1e9e5;position:sticky;top:0;z-index:2}' +
+      '.ne-rte-tb button{min-width:32px;height:32px;border:1px solid transparent;border-radius:8px;background:transparent;font:inherit;font-size:14px;cursor:pointer;color:#163a2e;padding:0 6px}.ne-rte-tb button:hover{background:#e3eee8;border-color:#cfe0d8}' +
+      '.ne-rte-tb select{height:32px;border:1px solid #cfd9d4;border-radius:8px;font:inherit;font-size:13px;padding:0 4px;background:#fff}.ne-rte-tb .sep{width:1px;height:22px;background:#d5e2dc;margin:0 3px}.ne-rte-tb label{display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 6px;border-radius:8px;cursor:pointer;font-size:13px;color:#163a2e}.ne-rte-tb label:hover{background:#e3eee8}' +
+      '.ne-rte-tb input[type=color]{width:22px;height:22px;border:0;padding:0;background:none;cursor:pointer}.ne-rte-tb .sw{width:18px;height:18px;min-width:18px;border-radius:50%;border:1px solid rgba(0,0,0,.15);padding:0}' +
+      '.ne-rte-ed{min-height:260px;padding:12px 14px;font-size:16px;line-height:2;outline:none;direction:rtl;text-align:right;white-space:pre-wrap;word-wrap:break-word}.ne-rte-ed:empty:before{content:attr(data-ph);color:#9aa8a2}' +
+      '.ne-rte-ed ul,.ne-rte-ed ol{padding-right:24px;margin:4px 0}.ne-rte-st{font-size:11.5px;color:#6b7c75;padding:4px 12px 6px;border-top:1px solid #eef2f0;background:#fafcfb}';
+    document.head.appendChild(s);
+  }
+  function setReactValue(el, v) { var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  function richText(ed) {
+    var out = '', BLK = /^(DIV|P|LI|UL|OL|H\d)$/;
+    (function rec(n) {
+      [].forEach.call(n.childNodes, function (c) {
+        if (c.nodeType === 3) { out += c.data.replace(/\n/g, ' '); return; }
+        if (c.nodeType !== 1) return;
+        if (c.tagName === 'BR') { out += '\n'; return; }
+        if (BLK.test(c.tagName)) {
+          if (out && out.slice(-1) !== '\n') out += '\n';
+          if (c.tagName === 'LI') out += (c.parentNode && c.parentNode.tagName === 'OL' ? ([].indexOf.call(c.parentNode.children, c) + 1) + '. ' : '• ');
+          rec(c); if (out.slice(-1) !== '\n') out += '\n';
+        } else rec(c);
+      });
+    })(ed);
+    return richNorm(out);
+  }
+  function richTextToHtml(t) { return String(t || '').split('\n').map(function (x) { return '<div>' + (x ? hesc(x) : '<br>') + '</div>'; }).join(''); }
+  function richEditor() {
+    if (!/^#\/correspondence\/(new|letter\/[^/]+\/edit)/.test(location.hash || '')) return;
+    var ta = document.querySelector('#root textarea.leading-8'); if (!ta || ta.__neRte) return;
+    ta.__neRte = 1; richCss();
+    var w = document.createElement('div'); w.className = 'ne-rte';
+    var sizes = [12, 14, 16, 18, 20, 22, 24, 28, 32];
+    w.innerHTML = '<div class="ne-rte-tb">' +
+      '<button type="button" data-c="bold" title="عريض"><b>B</b></button><button type="button" data-c="italic" title="مائل"><i>I</i></button><button type="button" data-c="underline" title="تسطير"><u>U</u></button><button type="button" data-c="strikeThrough" title="شطب"><s>S</s></button><span class="sep"></span>' +
+      '<select data-k="size" title="حجم الخط"><option value="">الحجم</option>' + sizes.map(function (z) { return '<option value="' + z + '">' + z + '</option>'; }).join('') + '</select>' +
+      '<button type="button" data-k="up" title="تكبير الخط">A+</button><button type="button" data-k="down" title="تصغير الخط">A−</button><span class="sep"></span>' +
+      '<label title="لون الخط">لون <input type="color" data-k="color" value="#174138"></label>' +
+      ['#111111', '#174138', '#2e9a45', '#c62828', '#1f4e9c'].map(function (c) { return '<button type="button" class="sw" data-col="' + c + '" title="' + c + '" style="background:' + c + '"></button>'; }).join('') +
+      '<label title="تظليل">تظليل <input type="color" data-k="hl" value="#fff59d"></label><span class="sep"></span>' +
+      '<button type="button" data-c="justifyRight" title="محاذاة لليمين">⇥</button><button type="button" data-c="justifyCenter" title="توسيط">≡</button><button type="button" data-c="justifyLeft" title="محاذاة لليسار">⇤</button><button type="button" data-c="justifyFull" title="ضبط">☰</button><span class="sep"></span>' +
+      '<button type="button" data-c="insertUnorderedList" title="قائمة نقطية">•</button><button type="button" data-c="insertOrderedList" title="قائمة مرقّمة">1.</button><span class="sep"></span>' +
+      '<button type="button" data-c="undo" title="تراجع">↶</button><button type="button" data-c="redo" title="إعادة">↷</button><button type="button" data-c="removeFormat" title="مسح التنسيق عن النص المحدد">⌫ تنسيق</button><button type="button" data-k="clear" title="مسح النص كله">🗑 مسح</button>' +
+      '</div><div class="ne-rte-ed" contenteditable="true" data-ph="اكتب نص الكتاب هنا…"></div><div class="ne-rte-st">حدّد الكلمات ثم اختر التنسيق. التنسيق يُحفظ مع الكتاب ويظهر في الطباعة.</div>';
+    ta.style.display = 'none'; ta.parentNode.insertBefore(w, ta.nextSibling);
+    var ed = w.querySelector('.ne-rte-ed'), st = w.querySelector('.ne-rte-st'), last = null, tm = null, savedRange = null;
+    function load(v) { var rich = richGet(v); ed.innerHTML = rich || richTextToHtml(v); last = richNorm(v); }
+    load(ta.value);
+    function save() {
+      var html = richClean(ed.innerHTML), t = richText(ed);
+      if (t !== richNorm(ta.value)) setReactValue(ta, t);
+      last = t;
+      if (!t) return;
+      gw('POST', '/esign/rich', { hash: richHash(t), text: t, html: html }).then(function () { st.textContent = 'حُفظ التنسيق ✓ — احفظ الكتاب أيضاً من زر الحفظ'; }, function () { st.textContent = 'تعذّر حفظ التنسيق (النص محفوظ)'; });
+    }
+    function later() { clearTimeout(tm); tm = setTimeout(save, 500); }
+    ed.addEventListener('input', later); ed.addEventListener('blur', save);
+    ed.addEventListener('paste', function (ev) { var h = ev.clipboardData && ev.clipboardData.getData('text/html'); if (!h) return; ev.preventDefault(); document.execCommand('insertHTML', false, richClean(h)); });
+    document.addEventListener('selectionchange', function () { var s = window.getSelection(); if (s && s.rangeCount && ed.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); });
+    function restore() { ed.focus(); if (savedRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); } }
+    function run(c, v) { restore(); try { document.execCommand('styleWithCSS', false, true); } catch (e) {} document.execCommand(c, false, v == null ? null : v); later(); }
+    function sizeTo(px) {
+      restore(); try { document.execCommand('styleWithCSS', false, false); } catch (e) {}
+      document.execCommand('fontSize', false, '7');
+      var made = [];
+      [].forEach.call(ed.querySelectorAll('font[size="7"]'), function (f) { var sp = document.createElement('span'); sp.style.fontSize = px + 'px'; [].forEach.call(sp.querySelectorAll ? f.querySelectorAll('[style]') : [], function (x) { x.style.fontSize = ''; }); while (f.firstChild) sp.appendChild(f.firstChild); f.parentNode.replaceChild(sp, f); made.push(sp); });
+      if (made.length) { var rg = document.createRange(); rg.setStartBefore(made[0]); rg.setEndAfter(made[made.length - 1]); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg); savedRange = rg.cloneRange(); }
+      later();
+    }
+    function curSize() { var r = savedRange, n = r && r.startContainer; if (n && n.nodeType === 1 && n.childNodes[r.startOffset]) n = n.childNodes[r.startOffset]; while (n && n.nodeType === 1 && n.firstChild && n.tagName !== 'DIV') n = n.firstChild; if (n && n.nodeType === 3) n = n.parentNode; return n && ed.contains(n) ? parseFloat(getComputedStyle(n).fontSize) || 16 : 16; }
+    [].forEach.call(w.querySelectorAll('[data-c]'), function (b) { b.onmousedown = function (ev) { ev.preventDefault(); }; b.onclick = function () { run(b.getAttribute('data-c')); }; });
+    [].forEach.call(w.querySelectorAll('[data-col]'), function (b) { b.onmousedown = function (ev) { ev.preventDefault(); }; b.onclick = function () { run('foreColor', b.getAttribute('data-col')); }; });
+    w.querySelector('[data-k="color"]').oninput = function () { run('foreColor', this.value); };
+    w.querySelector('[data-k="hl"]').oninput = function () { run('hiliteColor', this.value); };
+    w.querySelector('[data-k="size"]').onchange = function () { if (this.value) sizeTo(+this.value); this.value = ''; };
+    w.querySelector('[data-k="up"]').onmousedown = function (ev) { ev.preventDefault(); };
+    w.querySelector('[data-k="down"]').onmousedown = function (ev) { ev.preventDefault(); };
+    w.querySelector('[data-k="up"]').onclick = function () { sizeTo(Math.min(48, Math.round(curSize() + 2))); };
+    w.querySelector('[data-k="down"]').onclick = function () { sizeTo(Math.max(10, Math.round(curSize() - 2))); };
+    w.querySelector('[data-k="clear"]').onclick = function () { if (!ed.textContent.trim() || confirmNE('مسح نص الكتاب كله؟')) { ed.innerHTML = ''; ed.focus(); save(); } };
+    // تغيّر النص من خارج المحرّر (قالب الكتاب، أو تحميل الكتاب)
+    var iv = setInterval(function () {
+      if (!document.body.contains(ta)) { clearInterval(iv); w.remove(); return; }
+      if (!document.body.contains(w)) { ta.style.display = ''; ta.__neRte = 0; clearInterval(iv); return; }
+      var v = richNorm(ta.value); if (v !== last && document.activeElement !== ed) load(ta.value);
+    }, 700);
+  }
+  function confirmNE(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
+  setInterval(function () { try { if (signedIn()) richEditor(); } catch (e) {} }, 800);
   function hookLetterSign() {
     var P = window.NEPrint; if (!P || P.__neSign || !P.letterHtml) return;
     var orig = P.letterHtml;
