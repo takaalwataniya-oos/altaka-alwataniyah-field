@@ -916,11 +916,112 @@
     var out = html.replace(/<div class="ltr-sign">[\s\S]*?<\/small><\/div><\/div>/, blk);
     return out.replace('</head>', SIG_CSS + '</head>');
   }
+  /* ===== تصميم الكتاب الرسمي الجديد (النموذج 4 «روح الشعار» بخط Dubai) + رمز QR برابط صفحة التحقق — 2026-12-16 =====
+     التنسيق فقط: المحتوى (الجهة، العدد، التاريخ، الموضوع، النص، الموقّع، نسخة منه إلى، التواقيع والأختام) كما في الكتاب.
+     - الشعار وحده في الوسط، الاسم العربي يميناً والإنكليزي يساراً، خط فاصل مضيء، و«إلى / الجهة» على سطر واحد.
+     - «م / الموضوع» في الوسط، والتحية في أول النص، وعبارة «مع فائق التقدير…» في آخره تُنسّقان كعنوانين.
+     - رمز QR يحمل رابط صفحة التحقق العامة /app/tools/verify.html، ومعه رمز التحقق، ثم معلومات الاتصال وخط أسفل مضيء. */
+  var LV2_ORIGIN = 'https://app.altaka-field.com';
+  function verifyUrl(L) { return LV2_ORIGIN + '/app/tools/verify.html?n=' + encodeURIComponent(L.number || '') + '&c=' + encodeURIComponent(L.verifyCode || ''); }
+  var LV2_GRAD = '<defs><linearGradient id="LG_m" x1="0" x2="1"><stop offset="0" stop-color="#0f2e27"/><stop offset=".2" stop-color="#174138"/><stop offset=".43" stop-color="#2f7a4c"/><stop offset=".52" stop-color="#8fe39a"/><stop offset=".6" stop-color="#3f9a5a"/><stop offset=".82" stop-color="#174138"/><stop offset="1" stop-color="#0f2e27"/></linearGradient>' +
+    '<linearGradient id="LG_s" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>' +
+    '<filter id="LG_gl" x="-20%" y="-300%" width="140%" height="700%"><feGaussianBlur stdDeviation="2.2"/></filter></defs>';
+  var LV2_SEP = '<svg viewBox="0 0 700 40" preserveAspectRatio="none">' + LV2_GRAD + '<rect x="10" y="18.5" width="680" height="3" rx="1.5" fill="#63C76D" opacity=".55" filter="url(#LG_gl)"/><rect x="10" y="19" width="680" height="2" rx="1" fill="url(#LG_m)"/></svg>';
+  var LV2_BAND = '<svg viewBox="0 0 794 42" preserveAspectRatio="none">' + LV2_GRAD.replace(/LG_/g, 'LB_') + '<rect x="90" y="19" width="614" height="8" rx="4" fill="#63C76D" opacity=".6" filter="url(#LB_gl)"/><rect x="90" y="20" width="614" height="6" rx="3" fill="url(#LB_m)"/><rect x="90" y="20" width="614" height="6" rx="3" fill="url(#LB_s)"/></svg>';
+  var LV2_CSS = "*{box-sizing:border-box}@page{size:A4;margin:10mm 0 6mm}@page:first{margin:0}html,body{margin:0;padding:0;background:#fff}" +
+    "body{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#232b28;font-family:'Dubai','Segoe UI',Tahoma,sans-serif}" +
+    ".toolbar{position:sticky;top:0;z-index:9;display:flex;gap:10px;align-items:center;padding:8px 14px;background:#174138;color:#fff;font-size:14px}.toolbar .hint{flex:1;opacity:.75;font-size:12px}.toolbar button{font:inherit;border:0;border-radius:8px;padding:6px 14px;cursor:pointer;background:#fff;color:#174138}.toolbar button.pri{background:#63C76D;color:#fff}" +
+    "@media screen{body{background:#e6ebe9}.page{margin:14px auto;box-shadow:0 2px 14px rgba(0,0,0,.15);background:#fff}}@media print{.toolbar{display:none!important}.page{margin:0;box-shadow:none}}" +
+    ".page{width:210mm;min-height:296.5mm;position:relative;display:flex;flex-direction:column;padding:12mm 15mm 0}" +
+    ".hd{display:grid;grid-template-columns:1fr 30mm 1fr;align-items:center;gap:4mm}.hd .ar{text-align:right}.hd .en{text-align:left;direction:ltr}" +
+    ".hd .lg{display:flex;justify-content:center}.hd .lg img{width:26mm;height:auto;display:block}" +
+    ".hd b,.hd span{display:block;white-space:nowrap}" +
+    ".hd .ar b{font-weight:800;font-size:38px;color:#174138;line-height:1.15}.hd .ar span{font-size:14.5px;font-weight:700;color:#174138;margin-top:1mm}" +
+    ".hd .en b{font-weight:700;font-size:20px;color:#174138;letter-spacing:.8px}.hd .en span{font-size:9.8px;font-weight:600;color:#174138;margin-top:2mm}" +
+    ".sepx{height:9mm;margin:3mm -2mm 6mm}.sepx svg{width:100%;height:100%;display:block}" +
+    ".top{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}" +
+    ".to{display:flex;align-items:baseline;gap:1.5mm;font-size:26px;font-weight:800;color:#111;line-height:1.35}.to .l{color:#63C76D;font-weight:400;white-space:nowrap}" +
+    ".no{min-width:50mm;font-size:15px;position:relative;padding-right:5mm;flex:none}.no:before{content:'';position:absolute;right:0;top:0;bottom:0;width:2.4mm;background:linear-gradient(#174138 0 50%,#63C76D 50%);transform:skewY(-20deg)}" +
+    ".no div{display:flex;justify-content:space-between;gap:6mm;padding:2mm 3.5mm}.no div+div{border-top:1px solid #e5ece8}.no span{color:#5d6e67;font-weight:500;white-space:nowrap}.no b{font-weight:700;color:#174138;white-space:nowrap;direction:ltr;unicode-bidi:isolate}" +
+    ".ltype{text-align:center;font-size:17px;font-weight:700;color:#2e9a45;margin-top:6mm}" +
+    ".subj{text-align:center;font-size:25px;font-weight:800;color:#174138;margin:10mm 0 8mm}" +
+    ".body{font-size:19px;line-height:2}.body p{margin:0 0 3.2mm;text-align:justify;white-space:pre-line}.body .greet{font-size:21px;font-weight:700;color:#174138}" +
+    ".regards{text-align:center;font-size:25px;font-weight:800;color:#174138;margin:8mm 0 2mm}" +
+    ".ltr-sign{display:flex;justify-content:flex-end;break-inside:avoid}.ltr-sign>div{text-align:center;min-width:72mm}.ltr-sign .sig-line{height:20mm}" +
+    ".ltr-sign b{display:block;font-size:24px;font-weight:800;color:#111}.ltr-sign small{display:block;font-size:17px;font-weight:700;color:#2e9a45}" +
+    ".cc{font-size:15px;color:#444;margin-top:4mm;break-inside:avoid}.cc b{color:#174138}.cc ul{margin:1.5mm 0 0;padding-right:6mm}" +
+    ".grow{flex:1}.tail{break-inside:avoid}" +
+    ".foot{display:flex;align-items:flex-end;justify-content:flex-end;margin:0 0 3mm}" +
+    ".verify{display:flex;align-items:center;gap:3mm;direction:ltr}.verify .q svg{width:19mm;height:19mm;display:block}" +
+    ".verify .t{direction:rtl;text-align:right;line-height:1.5;font-size:11.5px;color:#6b7a74}.verify .t b{color:#174138;font-size:12.5px}.verify code{font-family:inherit;color:#174138;font-weight:700;letter-spacing:1px}" +
+    ".contact{display:flex;justify-content:space-between;gap:3mm;white-space:nowrap;padding:2.6mm 0 3mm;font-size:11.5px;color:#174138;font-weight:700}" +
+    ".contact span{display:inline-flex;align-items:center;gap:1.6mm}.contact .ltr{direction:ltr;font-size:10.5px}" +
+    ".contact i{font-style:normal;width:4.6mm;height:4.6mm;background:#63C76D;color:#fff;transform:skewX(-18deg);display:inline-flex;align-items:center;justify-content:center;font-size:9px}" +
+    ".band{position:relative;height:11mm;margin:0 -15mm}.band svg{position:absolute;inset:0;width:100%;height:100%;display:block}" +
+    ".mark{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-28deg);font-size:110px;font-weight:800;color:rgba(23,65,56,.07);pointer-events:none;white-space:nowrap}" +
+    ".mark.cx{color:rgba(190,30,30,.16);border:6px solid rgba(190,30,30,.22);padding:0 30px;border-radius:14px}";
+  function neLetterV2(L, opt) {
+    var P = window.NEPrint || {}, esc = P.esc || hesc, dmy = P.dmy || function (x) { return x || ''; }, CO = P.company || {};
+    var draft = !L.number || opt.draft || (L.status !== 'issued' && L.status !== 'cancelled');
+    var incoming = L.direction === 'in';
+    var party = String((incoming ? L.fromParty : L.toParty) || '').replace(/^\s*(إلى|الى|من)\s*\/?\s*/, '')
+      .split('\n').map(function (x) { return x.replace(/[\s,،.-]*(ال)?محترم(ون|ين|ة|ات)?[\s.،]*$/, '').trim(); }).filter(Boolean);
+    var cc = String(L.cc || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    var lines = String(L.body || '').replace(/\r/g, '').split('\n');
+    while (lines.length && !lines[0].trim()) lines.shift();
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    var greet = '', regards = '';
+    if (lines.length && /^\s*(تحية|تحيه|السلام عليكم|بعد التحية)/.test(lines[0]) && lines[0].trim().length <= 60) greet = lines.shift().trim();
+    if (lines.length && /^\s*(مع|ولكم|وتفضلوا)\s.*(التقدير|الاحترام|التحيات|الشكر)/.test(lines[lines.length - 1]) && lines[lines.length - 1].trim().length <= 70) regards = lines.pop().trim();
+    var paras = lines.join('\n').split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var addr = /الحلة|شارع/.test(CO.address || '') ? CO.address : 'الحلة – شارع 40 – قرب حلويات السموأل';
+    var email = String(CO.email || 'info@altaka-alwatania.iq').toLowerCase(), web = String(CO.web || 'www.altaka-alwatania.iq').toLowerCase();
+    var rows = '<div><span>العدد</span><b>' + esc(L.number || 'يُرقَّم عند الاعتماد') + '</b></div><div><span>التاريخ</span><b>' + esc(dmy(L.date)).replace(/\//g, ' / ') + '</b></div>' +
+      (L.refNumber ? '<div><span>إشارة</span><b>' + esc(L.refNumber) + (L.refDate ? ' · ' + esc(dmy(L.refDate)) : '') + '</b></div>' : '') +
+      (opt.files ? '<div><span>المرفقات</span><b>' + esc(opt.files) + '</b></div>' : '');
+    var qr = (!draft && L.verifyCode && P.qrSvg) ? P.qrSvg(verifyUrl(L), 72) : '';
+    var title = (draft ? 'مسودة — ' : 'كتاب ') + (L.number || L.subject || '');
+    var body =
+      '<div class="hd"><div class="ar"><b>الطاقة الوطنية</b><span>للمقاولات والتجارة العامة والطاقة المتجددة</span></div>' +
+      '<div class="lg"><img src="' + location.origin + '/ext/img/mark.png" alt=""></div>' +
+      '<div class="en"><b>' + esc(CO.en || 'ALTAKA-ALWATANIYAH') + '</b><span>' + esc(CO.enSub || 'General Contracting · Trading · Renewable Energy') + '</span></div></div>' +
+      '<div class="sepx">' + LV2_SEP + '</div>' +
+      '<div class="top"><div class="to"><span class="l">' + (incoming ? 'من / ' : 'إلى / ') + '</span><span class="n">' + party.map(esc).join('<br>') + '</span></div><div class="no">' + rows + '</div></div>' +
+      (L.type && L.type !== 'كتاب رسمي' ? '<div class="ltype">' + esc(L.type) + '</div>' : '') +
+      '<div class="subj">م / ' + esc(L.subject || '') + '</div>' +
+      '<div class="body">' + (greet ? '<p class="greet">' + esc(greet) + '</p>' : '') + paras.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>' +
+      (regards ? '<div class="regards">' + esc(regards) + '</div>' : '') +
+      '<div class="ltr-sign"><div><div class="sig-line"></div><b>' + esc(L.signName || '') + '</b><small>' + esc(L.signTitle || '') + '</small></div></div>' +
+      (cc.length ? '<div class="cc"><b>نسخة منه إلى:</b><ul>' + cc.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<div class="grow"></div><div class="tail">' +
+      (qr ? '<div class="foot"><div class="verify"><div class="q">' + qr + '</div><div class="t"><b>للتحقق من صحة الكتاب</b><br>امسح الرمز أو أدخل الرقم ورمز التحقق<br><code>' + esc(L.verifyCode) + '</code></div></div></div>' : '') +
+      '<div class="contact"><span><i>☎</i><b class="ltr">' + esc(CO.phone || '+964 776 565 6559') + '</b></span><span><i>⌂</i>' + esc(addr) + '</span>' +
+      '<span><i>@</i><b class="ltr">' + esc(email) + '</b></span><span><i>◉</i><b class="ltr">' + esc(web) + '</b></span></div>' +
+      '<div class="band">' + LV2_BAND + '</div></div>';
+    return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><base href="' + location.origin + '/"><style>' + LV2_CSS + '</style></head><body>' +
+      '<div class="toolbar"><b>' + esc(title) + '</b><span class="hint">لحفظه PDF اختر «حفظ بصيغة PDF» في نافذة الطباعة</span><button class="pri" onclick="window.print()">طباعة / PDF</button><button onclick="window.close()">إغلاق</button></div>' +
+      '<div class="page">' + body + '</div>' +
+      (L.status === 'cancelled' ? '<div class="mark cx">مُلغى</div>' : (draft ? '<div class="mark">مسودة</div>' : '')) +
+      (opt.official ? '<script>window.onload=function(){setTimeout(function(){window.print()},450)}<\/script>' : '') +
+      '</body></html>';
+  }
+  // تسجيل الكتاب الصادر في البوابة (بعد تحقق البوابة نفسها منه في ERP) حتى تعمل صفحة التحقق العامة عند مسح الرمز
+  var LV2_REG = {};
+  function regLetter(L) {
+    if (!L || !L.number || !L.verifyCode || (L.status !== 'issued' && L.status !== 'cancelled')) return;
+    var k = L.number + '|' + L.verifyCode + '|' + L.status; if (LV2_REG[k]) return; LV2_REG[k] = 1;
+    var t = NE.getToken && NE.getToken(); if (!t) { delete LV2_REG[k]; return; }
+    fieldLogin().then(function () {
+      return fetch('/api/mobile/office/esign/letter-reg', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok(), 'X-ERP-Auth': t }, body: JSON.stringify({ number: L.number, code: L.verifyCode }) });
+    }).then(function (r) { if (!r || !r.ok) delete LV2_REG[k]; }, function () { delete LV2_REG[k]; });
+  }
   function hookLetterSign() {
     var P = window.NEPrint; if (!P || P.__neSign || !P.letterHtml) return;
-    var base = P.letterHtml;
+    var orig = P.letterHtml;
+    var base = function (L, opt) { try { return neLetterV2(L || {}, opt || {}); } catch (e) { return orig.apply(this, arguments); } };
     P.letterHtml = function (L, opt) {
       var html = base.apply(this, arguments);
+      try { regLetter(L); } catch (e) {}
       try { var d = L && L.id ? gwSync('/esign/letters/' + encodeURIComponent(L.id)) : null; if (d) html = injectSigns(html, L, d); } catch (e) {}
       return html;
     };
