@@ -486,11 +486,22 @@
       '<button type="button" data-a="edit" title="تعديل نص المستند مباشرة، وتحديد فقرة لحذفها">✏️ <span>تعديل / حذف فقرات</span></button>' +
       '<button type="button" data-a="del" title="حذف الفقرة المحددة" style="display:none">🗑 <span>حذف المحدد</span></button>' +
       '<button type="button" data-a="undo" title="تراجع عن آخر حذف أو تعديل" style="display:none">↶ <span>تراجع</span></button>' +
+      '<span class="ne-edfmt" style="display:none;align-items:center;gap:3px;flex-wrap:wrap">' +
+      '<button type="button" data-f="down" title="تصغير الخط (للنص المظلَّل أو للفقرة المحددة)">A−</button><button type="button" data-f="up" title="تكبير الخط (للنص المظلَّل أو للفقرة المحددة)">A+</button>' +
+      '<select data-f="size" title="حجم الخط" style="height:30px;border-radius:8px;border:1px solid #cfd9d4;font:inherit;font-size:13px"><option value="">الحجم</option>' + [12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36].map(function (z) { return '<option value="' + z + '">' + z + '</option>'; }).join('') + '</select>' +
+      '<button type="button" data-f="bold" title="عريض"><b>B</b></button><button type="button" data-f="italic" title="مائل"><i>I</i></button><button type="button" data-f="underline" title="تسطير"><u>U</u></button>' +
+      '<label title="لون الخط" style="display:inline-flex;align-items:center;gap:3px;padding:0 4px;cursor:pointer">لون<input type="color" data-f="color" value="#174138" style="width:22px;height:22px;border:0;padding:0;background:none"></label>' +
+      '<button type="button" data-f="right" title="محاذاة لليمين">⇥</button><button type="button" data-f="center" title="توسيط">≡</button><button type="button" data-f="left" title="محاذاة لليسار">⇤</button>' +
+      '</span>' +
       '<button type="button" data-a="land" title="تبديل اتجاه الورقة">⇄ <span>أفقي / عمودي</span></button>' +
       '<button type="button" class="pri" data-a="print" title="لحفظ المستند PDF اختر «حفظ بصيغة PDF» في نافذة الطباعة">🖨 <span>' + (ANDROID ? 'فتح للطباعة / PDF' : 'طباعة / PDF') + '</span></button></div>' +
       '<iframe id="ne-pvf" title="معاينة الطباعة"></iframe>';
     document.body.appendChild(pv);
+    pv.addEventListener('mousedown', function (ev) { if (ev.target.closest && ev.target.closest('button[data-f]')) ev.preventDefault(); });
+    pv.querySelector('select[data-f="size"]').addEventListener('change', function () { if (this.value) edFormat('px', +this.value); this.value = ''; });
+    pv.querySelector('input[data-f="color"]').addEventListener('input', function () { edFormat('color', this.value); });
     pv.addEventListener('click', function (ev) {
+      var fb = ev.target.closest && ev.target.closest('button[data-f]'); if (fb) return edFormat(fb.getAttribute('data-f'));
       var b = ev.target.closest && ev.target.closest('button[data-a]'); if (!b) return;
       var a = b.getAttribute('data-a');
       if (a === 'close') closePv(); else if (a === 'print') { edSel(null); doPrint(); } else if (a === 'land') toggleLand();
@@ -558,6 +569,7 @@
     var e = pv.querySelector('[data-a="edit"]'), d = pv.querySelector('[data-a="del"]'), u = pv.querySelector('[data-a="undo"]');
     if (e) { e.classList.toggle('pri', ED.on); e.querySelector('span').textContent = ED.on ? 'إنهاء التعديل' : 'تعديل / حذف فقرات'; }
     if (d) d.style.display = ED.on ? '' : 'none';
+    var fm = pv.querySelector('.ne-edfmt'); if (fm) fm.style.display = ED.on ? 'inline-flex' : 'none';
     if (u) u.style.display = ED.on || ED.stack.length ? '' : 'none';
   }
   function edSel(el) {
@@ -579,9 +591,10 @@
       var st = d.createElement('style'); st.id = 'ne-edcss';
       st.textContent = '.ne-sel{outline:2px dashed #c0392b!important;outline-offset:2px;background:rgba(192,57,43,.07)!important}body.ne-ed *:hover{outline:1px dotted #8fb5a6}@media print{.ne-sel{outline:none!important;background:none!important}body.ne-ed *:hover{outline:none!important}}';
       (d.head || d.documentElement).appendChild(st);
-      d.addEventListener('click', function (ev) { if (!ED.on) return; edSel(edPick(ev.target, d)); }, true);
+      d.addEventListener('click', function (ev) { if (!ED.on) return; try { if (!String(d.getSelection()).trim()) edRange = null; } catch (e) {} edSel(edPick(ev.target, d)); }, true);
       d.addEventListener('keydown', function (ev) { if (!ED.on) return; if ((ev.key === 'Delete') && ED.sel && !String(d.getSelection ? d.getSelection() : '').trim()) { ev.preventDefault(); edDelete(); } });
       d.addEventListener('input', function () { ED.stack.push({ typed: true }); edButtons(); });
+      d.addEventListener('selectionchange', function () { try { var sl = d.getSelection(); if (sl && sl.rangeCount && String(sl).trim()) edRange = sl.getRangeAt(0).cloneRange(); } catch (e) {} });
     }
     d.designMode = ED.on ? 'on' : 'off';
     d.body.classList.toggle('ne-ed', ED.on);
@@ -605,6 +618,40 @@
     if (x.node) { try { x.parent.insertBefore(x.node, x.next && x.next.parentNode === x.parent ? x.next : null); } catch (e) { x.parent.appendChild(x.node); } }
     else { var was = d.designMode; d.designMode = 'on'; d.execCommand('undo'); d.designMode = ED.on ? 'on' : was; }
     edButtons();
+  }
+  /* تنسيق قبل الطباعة (2026-12-16): حجم الخط ولونه وعريض/مائل/تسطير ومحاذاة — للنص المظلَّل، أو للفقرة المحددة بالنقر
+     (العنوان، الموضوع، الجهة، النص، التوقيع… كلها قابلة للتعديل) */
+  var edRange = null;
+  function edFormat(k, v) {
+    var d = edDoc(); if (!d || !ED.on) return toastNE('اضغط «تعديل / حذف فقرات» أولاً، ثم ظلّل النص أو انقر الفقرة', true);
+    var w = d.defaultView, sel = d.getSelection(), has = sel && sel.rangeCount && String(sel).trim();
+    if (!has && edRange) { try { sel.removeAllRanges(); sel.addRange(edRange); has = String(sel).trim(); } catch (e) {} }
+    var target = ED.sel;
+    function blockSize(el, px) { el.style.setProperty('font-size', px + 'px', 'important'); [].forEach.call(el.querySelectorAll('*'), function (x) { if (x.style && x.style.fontSize) x.style.fontSize = ''; }); }
+    function cur(el) { return parseFloat(w.getComputedStyle(el).fontSize) || 16; }
+    function wrapSize(px) {
+      d.execCommand('styleWithCSS', false, false); d.execCommand('fontSize', false, '7');
+      var made = [].slice.call(d.querySelectorAll('font[size="7"]')).map(function (f) { var sp = d.createElement('span'); sp.style.fontSize = px + 'px'; while (f.firstChild) sp.appendChild(f.firstChild); f.parentNode.replaceChild(sp, f); return sp; });
+      if (made.length) { var r = d.createRange(); r.setStartBefore(made[0]); r.setEndAfter(made[made.length - 1]); sel.removeAllRanges(); sel.addRange(r); edRange = r.cloneRange(); }
+    }
+    if (k === 'up' || k === 'down' || k === 'px') {
+      if (has) { var a = sel.anchorNode; a = a && a.nodeType === 3 ? a.parentNode : a; var base = a ? cur(a) : 16; wrapSize(k === 'px' ? v : Math.max(8, Math.round(base + (k === 'up' ? 2 : -2)))); }
+      else if (target) blockSize(target, k === 'px' ? v : Math.max(8, Math.round(cur(target) + (k === 'up' ? 2 : -2))));
+      else return toastNE('ظلّل النص أو انقر الفقرة التي تريد تغيير حجمها', true);
+    } else if (k === 'color') {
+      if (has) { d.execCommand('styleWithCSS', false, true); d.execCommand('foreColor', false, v); }
+      else if (target) target.style.setProperty('color', v, 'important');
+      else return toastNE('ظلّل النص أو انقر الفقرة أولاً', true);
+    } else if (k === 'bold' || k === 'italic' || k === 'underline') {
+      if (has) { d.execCommand('styleWithCSS', false, true); d.execCommand(k); }
+      else if (target) { var P = { bold: ['font-weight', '800', '400'], italic: ['font-style', 'italic', 'normal'], underline: ['text-decoration', 'underline', 'none'] }[k]; var on = w.getComputedStyle(target).getPropertyValue(P[0]).indexOf(P[1] === '800' ? '' : P[1]) >= 0 && (P[1] !== '800' || parseInt(w.getComputedStyle(target).fontWeight, 10) >= 600); target.style.setProperty(P[0], on ? P[2] : P[1], 'important'); }
+      else return toastNE('ظلّل النص أو انقر الفقرة أولاً', true);
+    } else if (k === 'right' || k === 'center' || k === 'left') {
+      var el = target || (has ? (function () { var n = sel.anchorNode; n = n && n.nodeType === 3 ? n.parentNode : n; return n && n.closest ? n.closest(BLOCK) : null; })() : null);
+      if (!el) return toastNE('انقر الفقرة أولاً', true);
+      el.style.setProperty('text-align', k, 'important'); if (getComputedStyle && /flex/.test(w.getComputedStyle(el).display)) el.style.setProperty('justify-content', k === 'center' ? 'center' : k === 'right' ? 'flex-start' : 'flex-end', 'important');
+    }
+    ED.stack.push({ typed: true }); edButtons();
   }
   function toggleLand() {
     try {
@@ -986,6 +1033,9 @@
     var paras = lines.join('\n').split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(Boolean);
     var addr = /الحلة|شارع/.test(CO.address || '') ? CO.address : 'الحلة – شارع 40 – قرب حلويات السموأل';
     var email = String(CO.email || 'info@altaka-alwatania.iq').toLowerCase(), web = String(CO.web || 'www.altaka-alwatania.iq').toLowerCase();
+    // اسم الجهة الطويل: يُصغَّر خطه ليبقى مع «إلى /» على سطر واحد (حتى 18px، وبعدها يلتف)
+    var toLen = 6 + party.reduce(function (m, x) { return Math.max(m, x.length); }, 0), toPx = Math.max(18, Math.min(26, Math.floor(460 / (toLen * 0.44))));
+    var toFit = toPx < 26 ? ' style="font-size:' + toPx + 'px"' : '';
     var rows = '<div><span>العدد</span><b>' + esc(L.number || 'يُرقَّم عند الاعتماد') + '</b></div><div><span>التاريخ</span><b>' + esc(dmy(L.date)).replace(/\//g, ' / ') + '</b></div>' +
       (L.refNumber ? '<div><span>إشارة</span><b>' + esc(L.refNumber) + (L.refDate ? ' · ' + esc(dmy(L.refDate)) : '') + '</b></div>' : '') +
       (opt.files ? '<div><span>المرفقات</span><b>' + esc(opt.files) + '</b></div>' : '');
@@ -996,7 +1046,7 @@
       '<div class="lg"><img src="' + location.origin + '/ext/img/mark.png" alt=""></div>' +
       '<div class="en"><b>' + esc(CO.en || 'ALTAKA-ALWATANIYAH') + '</b><span>' + esc(CO.enSub || 'General Contracting · Trading · Renewable Energy') + '</span></div></div>' +
       '<div class="sepx">' + LV2_SEP + '</div>' +
-      '<div class="top"><div class="to"><span class="l">' + (incoming ? 'من / ' : 'إلى / ') + '</span><span class="n">' + party.map(esc).join('<br>') + '</span></div><div class="no">' + rows + '</div></div>' +
+      '<div class="top"><div class="to"' + toFit + '><span class="l">' + (incoming ? 'من / ' : 'إلى / ') + '</span><span class="n">' + party.map(esc).join('<br>') + '</span></div><div class="no">' + rows + '</div></div>' +
       (L.type && L.type !== 'كتاب رسمي' ? '<div class="ltype">' + esc(L.type) + '</div>' : '') +
       '<div class="subj">م / ' + esc(L.subject || '') + '</div>' +
       (rich ? '<div class="body rich">' + rich + '</div>' : '<div class="body">' + (greet ? '<p class="greet">' + esc(greet) + '</p>' : '') + paras.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>' +
