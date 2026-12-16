@@ -954,13 +954,21 @@
     ".grow{flex:1}.tail{break-inside:avoid}" +
     ".foot{display:flex;align-items:flex-end;justify-content:flex-end;margin:0 0 3mm}" +
     ".verify{display:flex;align-items:center;gap:3mm;direction:ltr}.verify .q svg{width:19mm;height:19mm;display:block}" +
-    ".verify .t{direction:rtl;text-align:right;line-height:1.5;font-size:11.5px;color:#6b7a74}.verify .t b{color:#174138;font-size:12.5px}.verify code{font-family:inherit;color:#174138;font-weight:700;letter-spacing:1px}" +
-    ".contact{display:flex;justify-content:space-between;gap:3mm;white-space:nowrap;padding:2.6mm 0 3mm;font-size:11.5px;color:#174138;font-weight:700}" +
-    ".contact span{display:inline-flex;align-items:center;gap:1.6mm}.contact .ltr{direction:ltr;font-size:10.5px}" +
-    ".contact i{font-style:normal;width:4.6mm;height:4.6mm;background:#63C76D;color:#fff;transform:skewX(-18deg);display:inline-flex;align-items:center;justify-content:center;font-size:9px}" +
+    ".verify .t{direction:rtl;text-align:right;line-height:1.5;font-size:12.5px;color:#4C4C4C}.verify .t b{color:#174138;font-size:14px}.verify code{font-family:inherit;color:#174138;font-weight:700;letter-spacing:1px}" +
+    ".contact{display:flex;justify-content:space-between;align-items:center;gap:2.5mm;white-space:nowrap;padding:2.6mm 0 3mm;font-size:14px;color:#0f2e27;font-weight:700}" +
+    ".contact span{display:inline-flex;align-items:center;gap:1.8mm}.contact .ltr{direction:ltr;unicode-bidi:isolate;font-size:14px;font-weight:700;letter-spacing:.2px}" +
+    ".contact i{width:6.4mm;height:6.4mm;border-radius:1.6mm;background:#174138;display:inline-flex;align-items:center;justify-content:center;flex:none}.contact i svg{width:4.2mm;height:4.2mm;display:block}" +
     ".band{position:relative;height:11mm;margin:0 -15mm}.band svg{position:absolute;inset:0;width:100%;height:100%;display:block}" +
     ".mark{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-28deg);font-size:110px;font-weight:800;color:rgba(23,65,56,.07);pointer-events:none;white-space:nowrap}" +
     ".mark.cx{color:rgba(190,30,30,.16);border:6px solid rgba(190,30,30,.22);padding:0 30px;border-radius:14px}";
+  // أيقونات واضحة لمعلومات الاتصال أسفل الكتاب (أبيض على مربع أخضر داكن)
+  var LV2_SV = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
+  var LV2_IC = {
+    phone: LV2_SV('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
+    pin: LV2_SV('<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>'),
+    mail: LV2_SV('<rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 9 6.5L21 7"/>'),
+    web: LV2_SV('<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c2.6 2.7 3.9 5.9 3.9 9.5s-1.3 6.8-3.9 9.5c-2.6-2.7-3.9-5.9-3.9-9.5s1.3-6.8 3.9-9.5z"/>')
+  };
   function neLetterV2(L, opt) {
     var P = window.NEPrint || {}, esc = P.esc || hesc, dmy = P.dmy || function (x) { return x || ''; }, CO = P.company || {};
     var draft = !L.number || opt.draft || (L.status !== 'issued' && L.status !== 'cancelled');
@@ -997,8 +1005,8 @@
       (cc.length ? '<div class="cc"><b>نسخة منه إلى:</b><ul>' + cc.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>' : '') +
       '<div class="grow"></div><div class="tail">' +
       (qr ? '<div class="foot"><div class="verify"><div class="q">' + qr + '</div><div class="t"><b>للتحقق من صحة الكتاب</b><br>امسح الرمز أو أدخل الرقم ورمز التحقق<br><code>' + esc(L.verifyCode) + '</code></div></div></div>' : '') +
-      '<div class="contact"><span><i>☎</i><b class="ltr">' + esc(CO.phone || '+964 776 565 6559') + '</b></span><span><i>⌂</i>' + esc(addr) + '</span>' +
-      '<span><i>@</i><b class="ltr">' + esc(email) + '</b></span><span><i>◉</i><b class="ltr">' + esc(web) + '</b></span></div>' +
+      '<div class="contact"><span><i>' + LV2_IC.phone + '</i><b class="ltr">' + esc(CO.phone || '+964 776 565 6559') + '</b></span><span><i>' + LV2_IC.pin + '</i>' + esc(addr) + '</span>' +
+      '<span><i>' + LV2_IC.mail + '</i><b class="ltr">' + esc(email) + '</b></span><span><i>' + LV2_IC.web + '</i><b class="ltr">' + esc(web) + '</b></span></div>' +
       '<div class="band">' + LV2_BAND + '</div></div>';
     return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><base href="' + location.origin + '/"><style>' + LV2_CSS + '</style></head><body>' +
       '<div class="toolbar"><b>' + esc(title) + '</b><span class="hint">لحفظه PDF اختر «حفظ بصيغة PDF» في نافذة الطباعة</span><button class="pri" onclick="window.print()">طباعة / PDF</button><button onclick="window.close()">إغلاق</button></div>' +
