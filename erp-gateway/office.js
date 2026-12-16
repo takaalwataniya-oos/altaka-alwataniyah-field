@@ -1015,6 +1015,32 @@ module.exports = function office(ctx) {
     Object.entries(ES().letters).forEach(([id, L]) => (L.signs || []).forEach(x => { if (x.code === c) hit = { letterId: id, name: x.name, title: x.title, at: x.at, number: x.number, subject: x.subject }; }));
     send(res, hit ? 200 : 404, hit || { error: 'not_found', message: 'رمز التوقيع غير موجود' });
   });
+  /* ===== تنسيق نص الكتاب الرسمي (2026-12-16): يُحفظ HTML منقّح مربوطاً ببصمة النص العادي المحفوظ في ERP ===== */
+  if (!db().richBodies || typeof db().richBodies !== 'object') db().richBodies = {};
+  const richNorm = s => String(s || '').replace(/\r/g, '').replace(/ /g, ' ').split('\n').map(x => x.replace(/\s+$/, '')).join('\n').replace(/^\n+|\n+$/g, '');
+  function richHash(s) {
+    s = richNorm(s); let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return ('00000000' + (h2 >>> 0).toString(16)).slice(-8) + ('00000000' + (h1 >>> 0).toString(16)).slice(-8);
+  }
+  route('POST', '/api/mobile/office/esign/rich', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    let b; try { b = await readJson(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const text = richNorm(String(b.text || '').slice(0, 60000)); let html = String(b.html || '');
+    if (!text || html.length > 300000) return send(res, 400, { error: 'bad_request' });
+    const h = richHash(text); if (String(b.hash || '') !== h) return send(res, 400, { error: 'hash' });
+    html = html.replace(/<\s*(script|style|iframe|object|embed|link|meta)[\s\S]*?(<\/\s*\1\s*>|$)/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:|expression\s*\(|url\s*\(/gi, '');
+    db().richBodies[h] = { text, html, at: nowIso(), by: e.name };
+    const keys = Object.keys(db().richBodies); if (keys.length > 5000) keys.sort((a, c) => String(db().richBodies[a].at).localeCompare(String(db().richBodies[c].at))).slice(0, keys.length - 5000).forEach(k => delete db().richBodies[k]);
+    save(); send(res, 200, { ok: true, hash: h });
+  });
+  route('GET', '/api/mobile/office/esign/rich/:hash', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const r = db().richBodies[String(prm.hash || '')]; if (!r) return send(res, 404, { error: 'not_found' });
+    send(res, 200, { text: r.text, html: r.html });
+  });
   /* ===== التحقق العام من الكتب الصادرة برمز QR — 2026-12-16 =====
      الرمز المطبوع على الكتاب يحمل رابط /app/tools/verify.html?n=<العدد>&c=<رمز التحقق>.
      - التسجيل: عند طباعة كتاب صادر يرسل الجسر رقمه ورمزه مع رمز دخول الموظف في ERP (X-ERP-Auth)،
@@ -1054,39 +1080,7 @@ module.exports = function office(ctx) {
     const r = db().letterReg[n];
     if (!r) return send(res, 200, { outcome: 'not_found', number: n });
     if (!c || c.replace(/[\s-]/g, '') !== String(r.code).replace(/[\s-]/g, '')) return send(res, 200, { outcome: 'mismatch', number: r.number });
-    send(res, 200, { outcome: r.outcome, number: r.number, date: r.date, subject: r.subject, dept: r.dept, issuedBy: r.issuedBy, issuedAt: r.issuedAt, cancelReason: r.cancelReason || '', pdf: !!(r.outcome === 'valid' && letterPdf(n)) });
-  });
-  /* تحميل النسخة الرسمية PDF من صفحة التحقق (2026-12-16): بلا دخول، لكن فقط لمن يحمل العدد ورمز التحقق المطبوعين على الكتاب،
-     وللكتب السارية (غير الملغاة)، ومن النسخة المؤرشفة في البوابة (الأرشيف العام) */
-  function letterPdf(n) {
-    const it = db().arc && db().arc.items && db().arc.items['L:' + n]; if (!it) return null;
-    const f = (it.files || []).find(x => x.src === 'arc' && x.path && /\.pdf$/i.test(x.path)); if (!f) return null;
-    const fp = path.normalize(path.join(MEDIA, f.path)); if (!fp.startsWith(path.normalize(MEDIA))) return null;
-    try { return fs.statSync(fp).isFile() ? fp : null; } catch (_) { return null; }
-  }
-  route('GET', '/api/mobile/office/verify-letter-pdf', (req, res, url) => {
-    const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || ''), now = Date.now();
-    const h = (vHits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); vHits.set(ip, h);
-    if (h.length > 30) return send(res, 429, { error: 'busy', message: 'محاولات كثيرة، حاول بعد دقيقة' });
-    const n = String(url.searchParams.get('n') || '').trim().toUpperCase().slice(0, 60), c = String(url.searchParams.get('c') || '').trim().toUpperCase().slice(0, 40);
-    const r = n && db().letterReg[n];
-    if (!r || !c || c.replace(/[\s-]/g, '') !== String(r.code).replace(/[\s-]/g, '') || r.outcome !== 'valid') return send(res, 404, { error: 'not_found', message: 'لا توجد نسخة متاحة لهذا الكتاب' });
-    const fp = letterPdf(n); if (!fp) return send(res, 404, { error: 'not_found', message: 'النسخة الرسمية PDF غير متوفرة بعد لهذا الكتاب' });
-    const st = fs.statSync(fp), nm = 'كتاب ' + String(r.number).replace(/[\\/:*?"<>|\r\n]/g, '-') + '.pdf';
-    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
-      'Content-Disposition': "attachment; filename=\"letter.pdf\"; filename*=UTF-8''" + encodeURIComponent(nm) });
-    fs.createReadStream(fp).pipe(res);
-  });
-  // خط Dubai لصفحة التحقق العامة، من خطوط ويندوز المثبّتة على الحاسبة الأم
-  const PUB_FONTS = { regular: 'DUBAI-REGULAR.TTF', medium: 'DUBAI-MEDIUM.TTF', bold: 'DUBAI-BOLD.TTF' };
-  route('GET', '/api/mobile/office/pub-font/:w', (req, res, url, prm) => {
-    const f = PUB_FONTS[String(prm.w || '').toLowerCase()]; if (!f) return send(res, 404, {});
-    const fp = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', f);
-    fs.stat(fp, (err, st) => {
-      if (err || !st.isFile()) return send(res, 404, {});
-      res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': st.size, 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' });
-      fs.createReadStream(fp).pipe(res);
-    });
+    send(res, 200, { outcome: r.outcome, number: r.number, date: r.date, subject: r.subject, dept: r.dept, issuedBy: r.issuedBy, issuedAt: r.issuedAt, cancelReason: r.cancelReason || '' });
   });
   // توزيع نسخ الكتاب المعتمد على الأقسام المذكورة في «نسخة منه إلى»
   route('POST', '/api/mobile/office/esign/letters/:id/distribute', async (req, res, url, prm) => {
