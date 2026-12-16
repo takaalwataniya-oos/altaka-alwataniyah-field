@@ -1166,6 +1166,141 @@ module.exports = function office(ctx) {
     return sendStored(req, res, f.path);
   });
 
+  /* ===== الأرشيف العام للشركة — 2026-12-16 =====
+     كل ما اعتُمد من أي إدارة يُحفظ هنا ويستطيع أي موظف معاينته وتنزيله:
+     · الاستمارات والطلبات والأوامر المعتمدة من ERP (مع مرفقاتها المرفوعة إلى البوابة)
+     · الكتب الصادرة: النسخة الرسمية PDF (تُرفع عند أرشفة الكتاب بعد اعتماده)
+     الاستثناءات (بقرار المستخدم 2026-12-16):
+     · الرواتب والأمور المالية الشخصية ← صاحبها + الإدارة المالية + الإدارة العليا
+     · طلبات الموظفين الشخصية (إجازة، تغيّب، …) ← صاحبها + إدارته + الشؤون الإدارية + الإدارة العليا
+     · الشؤون القانونية ← الإدارة القانونية + الإدارة العليا
+     البيانات تُقرأ من ERP بالبوابة نفسها برمز دخول الموظف (X-ERP-Auth)، ولا تُحفظ رموز الدخول. */
+  if (!db().arc || typeof db().arc !== 'object') db().arc = {};
+  if (!db().arc.items || typeof db().arc.items !== 'object') db().arc.items = {};
+  if (!db().arc.syncAt || typeof db().arc.syncAt !== 'object') db().arc.syncAt = {};
+  const ARC = () => db().arc;
+  const PAY_RE = /راتب|رواتب|سلف|خصم|مكافأ|مكافا|استحقاق|مستحقات|أجور|اجور|مخصصات/;
+  const PERS_RE = /إجاز|اجاز|تغي[ّ]?ب|غياب|مغادرة|إذن مغادرة|زمنية|استقال|عقوب|إنذار|انذار|مخالف|تأديب|تاديب|تظلم|شكوى|ترقية|حركة عمل|شخصي|طبي|مرضي|تأخير|تاخير|إنهاء خدمة|انهاء خدمة/;
+  function erpGetJson(port, token, pth, extra) {
+    return new Promise(resolve => {
+      const r = http.request({ host: '127.0.0.1', port, method: 'GET', path: pth, headers: Object.assign({ Accept: 'application/json', Authorization: 'Bearer ' + token }, extra || {}), timeout: 60000 }, rs => {
+        const ch = []; rs.on('data', c => ch.push(c)); rs.on('end', () => { let j = null; try { j = JSON.parse(Buffer.concat(ch).toString('utf8')); } catch (_) {} resolve({ status: rs.statusCode, json: j }); });
+      });
+      r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', () => resolve({ status: 0, json: null })); r.end();
+    });
+  }
+  const normA = v => String(v || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  function deptKeyOfName(n) { const s = String(n || ''); for (const [k, re] of DEPT_RE) if (re.test(s)) return k; return ''; }
+  // الحماية: من يرى العنصر
+  function arcVisible(e, it) {
+    if (!it || !it.vis) return true;
+    if (isTop(e) || isSysAdmin(e)) return true;
+    const v = it.vis;
+    if ((v.depts || []).some(k => inDept(e, k))) return true;
+    if (v.ownerCode && String(e.code || '') === String(v.ownerCode)) return true;
+    if (v.ownerUser && String(e.erpUser || '').toLowerCase() === String(v.ownerUser).toLowerCase()) return true;
+    if (v.ownerName && normA(e.name) === normA(v.ownerName)) return true;
+    return false;
+  }
+  function visFor(deptKey, title, owner) {
+    if (deptKey === 'leg') return { kind: 'leg', depts: ['leg'] };
+    if (PAY_RE.test(title)) return Object.assign({ kind: 'pay', depts: ['fin'] }, owner);
+    if (PERS_RE.test(title)) return Object.assign({ kind: 'pers', depts: [...new Set(['adm', owner.ownerDept].filter(Boolean))] }, owner);
+    return null;
+  }
+  // مزامنة الاستمارات والطلبات المعتمدة من ERP
+  async function arcSync(e, token, port) {
+    const H = { 'X-NE-Client': 'g' + nodeCrypto.randomBytes(4).toString('hex') };
+    const [ld, tr] = await Promise.all([erpGetJson(port, token, '/api/hrms/load', H), erpGetJson(port, token, '/api/org/tree')]);
+    if (ld.status !== 200 || !ld.json) return { ok: false, status: ld.status };
+    let units = Array.isArray(tr.json) ? tr.json : (tr.json && (tr.json.units || tr.json.items || tr.json.data)) || [];
+    units = units.filter(u => u && u.id && !u.isArchived);
+    if (units.length) ARC().units = units.map(u => ({ id: u.id, parentId: u.parentId || null, nameAr: u.nameAr || u.name || '', code: u.code || '' }));
+    const U = ARC().units || [], byId = Object.fromEntries(U.map(u => [u.id, u])), byCode = {};
+    U.forEach(u => { if (u.code) byCode[u.code] = u; });
+    const root = U.find(u => !u.parentId || !byId[u.parentId]);
+    function deptUnit(id) { let u = byId[id], prev = null; while (u) { if (!u.parentId || !byId[u.parentId] || (root && u.parentId === root.id)) return root && u.id === root.id ? (prev || u) : u; prev = u; u = byId[u.parentId]; } return null; }
+    function keyOfUnit(id) { const d = deptUnit(id); if (!d) return ''; if (root && d.id === root.id) return 'top'; return CODE_DEPT[String(d.code || '').split('-')[0].toUpperCase()] || deptKeyOfName(d.nameAr) || ''; }
+    const PREFIX = { HR: 'HR', AD: 'ADM', ADM: 'ADM', FN: 'FIN', FIN: 'FIN', TR: 'TRN', TRN: 'TRN', PR: 'PRJ', PRJ: 'PRJ', EN: 'ENG', ENG: 'ENG', SA: 'SAL', SAL: 'SAL', PU: 'PUR', PUR: 'PUR', LEG: 'LEG', GM: 'GM' };
+    const C = ld.json.collections || {}, emps = C.employees || {}, defs = C.formdefs || {}, reqs = C.hrrequests || {};
+    let n = 0;
+    Object.keys(reqs).forEach(id => {
+      const q = reqs[id]; if (!q || q.status !== 'approved') return;
+      const def = (q.formId && defs[q.formId]) || {}, em = (q.empId && emps[q.empId]) || {};
+      let unitId = (em.orgUnitId && byId[em.orgUnitId]) ? em.orgUnitId : null;
+      if (!unitId && def.unitId && byId[def.unitId]) unitId = def.unitId;
+      if (!unitId) { const pre = PREFIX[String(q.code || def.code || '').split('-')[0].toUpperCase()]; if (pre && byCode[pre]) unitId = byCode[pre].id; }
+      const title = String(q.title || def.title || def.name || '');
+      let deptKey = unitId ? keyOfUnit(unitId) : '';
+      if (!deptKey) deptKey = CODE_DEPT[(PREFIX[String(q.code || def.code || '').split('-')[0].toUpperCase()] || '')] || deptKeyOfName(em.department || '') || 'top';
+      const formKey = String(q.code || def.code || '').split('-')[0].toUpperCase();
+      if (formKey === 'LEG') deptKey = 'leg';
+      const ownerName = q.empName || em.name || em.fullName || (q.createdBy && q.createdBy.name) || '';
+      const owner = { ownerName, ownerCode: em.code || em.number || em.empNo || '', ownerUser: em.userName || em.erpUser || '', ownerDept: unitId ? keyOfUnit(unitId) : deptKey };
+      const files = []; const seen = new Set();
+      JSON.stringify(q).replace(/([^¦;⟦⟧"\\]{0,160})¦(FF[A-Za-z0-9_-]{4,})¦(img|vid|file)/g, (m, nm, fid, ty) => { if (!seen.has(fid)) { seen.add(fid); const f = db().formFiles.find(x => x.id === fid); files.push({ id: fid, name: (f && f.name) || nm.replace(/^[\s؛:]+/, '').trim() || fid, type: ty, size: (f && f.size) || 0, src: 'ff' }); } return m; });
+      const du = unitId ? deptUnit(unitId) : null, un = unitId ? byId[unitId] : null;
+      const key = 'R:' + id, old = ARC().items[key];
+      ARC().items[key] = { id: key, kind: /^\s*أمر/.test(title) ? 'o' : 'f', ref: id, no: q.number || '', code: q.code || def.code || '', title,
+        date: String(q.decidedAt || q.createdAt || '').slice(0, 10), deptKey, deptName: DEPT_NAME[deptKey] || (du && du.nameAr) || '',
+        unitName: formKey !== 'LEG' && un && du && un.id !== du.id && keyOfUnit(unitId) === deptKey ? un.nameAr : '', who: ownerName, by: (q.decidedBy && q.decidedBy.name) || '', files,
+        vis: visFor(deptKey, title, owner), addedAt: (old && old.addedAt) || nowIso() };
+      if (!old) n++;
+    });
+    ARC().syncAt[e.id] = nowIso(); save();
+    return { ok: true, added: n, total: Object.keys(ARC().items).length };
+  }
+  route('POST', '/api/mobile/office/arc/sync', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const token = String(req.headers['x-erp-auth'] || '').trim(); if (!token || token.length > 4000) return send(res, 400, { error: 'bad_request' });
+    const b = await readJson(req).catch(() => ({}));
+    const last = Date.parse(ARC().syncAt[e.id] || 0);
+    if (!(b && b.force) && Date.now() - last < 10 * 60e3) return send(res, 200, { ok: true, skipped: true });
+    try { send(res, 200, await arcSync(e, token, req.socket.localPort || 8780)); } catch (err) { send(res, 200, { ok: false, error: String(err && err.message || err) }); }
+  });
+  // الكتاب الصادر: النسخة الرسمية PDF بعد الاعتماد (تتحقق البوابة من الكتاب في ERP قبل حفظه)
+  route('POST', '/api/mobile/office/arc/letter', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const token = String(req.headers['x-erp-auth'] || '').trim(); if (!token || token.length > 4000) return send(res, 400, { error: 'bad_request' });
+    let body; try { body = await readBody(req); } catch (_) { return send(res, 413, { error: 'too_large' }); }
+    const mp = parseMultipart(body, req.headers['content-type']), F = mp.fields || {};
+    const number = clip(F.number, 60).trim(), code = clip(F.code, 40).trim(), letterId = clip(F.letterId, 80);
+    if (!number || !code || !mp.files.length) return send(res, 400, { error: 'bad_request' });
+    const v = await erpVerify(req.socket.localPort || 8780, token, number + ' ' + code), j = v.json || {};
+    if (v.status !== 200 || !/^(valid|cancelled)$/.test(String(j.outcome || ''))) return send(res, 200, { ok: false, outcome: j.outcome || ('erp_' + v.status) });
+    const s = storeFile(mp.files[0], 'archive');
+    const key = 'L:' + number.toUpperCase(), old = ARC().items[key];
+    const fobj = { id: uid('AF'), name: clip(mp.files[0].filename, 160) || ('كتاب ' + number + '.pdf'), type: 'file', size: s.size, path: s.path, at: nowIso(), src: 'arc' };
+    let deptKey = deptKeyOfName(j.dept) || deptKeyOfName(F.unitName) || (CODE_DEPT[String(F.deptCode || '').split('-')[0].toUpperCase()] || '') || 'top';
+    if (/^LEG/i.test(String(F.deptCode || '')) || /قانون/.test(String(j.dept || ''))) deptKey = 'leg';
+    ARC().items[key] = { id: key, kind: 'l', ref: letterId, no: j.number || number, code: '', title: clip(j.subject, 300), date: clip(j.date, 20), deptKey, deptName: DEPT_NAME[deptKey] || clip(j.dept, 160),
+      unitName: clip(F.unitName, 160), who: clip(F.party, 200), by: clip(j.issuedBy, 160), status: j.outcome,
+      files: [fobj].concat(((old && old.files) || []).filter(x => x.src === 'arc')).slice(0, 5), vis: deptKey === 'leg' ? { kind: 'leg', depts: ['leg'] } : null, addedAt: (old && old.addedAt) || nowIso() };
+    save(); send(res, 200, { ok: true });
+  });
+  route('GET', '/api/mobile/office/arc/list', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const items = Object.values(ARC().items).filter(it => arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind, no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
+      unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
+    send(res, 200, { items, depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
+  });
+  route('GET', '/api/mobile/office/arc/file/:item/:fid', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    const it = ARC().items[prm.item]; if (!it || !arcVisible(e, it)) return send(res, 404, { error: 'not_found' });
+    const f = (it.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
+    const p = f.src === 'ff' ? ((db().formFiles.find(x => x.id === f.id) || {}).path) : f.path;
+    if (!p) return send(res, 404, { error: 'not_found', message: 'الملف غير موجود على الخادم' });
+    if (url.searchParams.get('dl') === '1') {
+      const fp = path.normalize(path.join(MEDIA, p)); if (!fp.startsWith(path.normalize(MEDIA))) return send(res, 403, {});
+      return fs.stat(fp, (err, st) => {
+        if (err || !st.isFile()) return send(res, 404, { error: 'not_found' });
+        const nm = String(f.name || 'file').replace(/[\r\n"]/g, '');
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename=\"file" + path.extname(fp) + "\"; filename*=UTF-8''" + encodeURIComponent(nm), 'Cache-Control': 'no-store' });
+        fs.createReadStream(fp).pipe(res);
+      });
+    }
+    return sendStored(req, res, p);
+  });
   /* ---------------- حذف مستخدم (ERP لا يدعم الحذف: يُعطَّل حسابه فيه، ويُخفى من القوائم، ويُعطَّل في البوابة) ---------------- */
   if (!Array.isArray(db().deletedUsers)) db().deletedUsers = [];
   route('GET', '/api/mobile/office/users/deleted', (req, res, url) => {
