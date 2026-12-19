@@ -1371,6 +1371,14 @@
     }).catch(function () { return null; });
   }
   window.__neArcSync = arcSync;
+  // أسماء الموظفين الحقيقية من ERP (للتقارير والاستمارات في المكتب) — البوابة تقرأها بنفسها برمز الدخول
+  var namesAt = 0;
+  setInterval(function () {
+    try {
+      var t = NE.getToken && NE.getToken(); if (!t || !signedIn() || !NE.field || Date.now() - namesAt < 30 * 60e3) return; namesAt = Date.now();
+      fieldLogin().then(function () { return fetch('/api/mobile/office/names-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gwTok(), 'X-ERP-Auth': t }, body: '{}' }); }).catch(function () { });
+    } catch (e) {}
+  }, 45e3);
   // الكتب المؤرشفة قبل 2026-12-16: تُضاف نسختها الرسمية إلى الأرشيف العام عند فتح الأرشيف ممن يملك صلاحية أرشيف ERP (8 كتب في كل مرة)
   var arcBfBusy = false;
   window.__neArcBackfill = function () {
