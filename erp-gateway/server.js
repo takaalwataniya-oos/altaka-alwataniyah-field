@@ -1031,11 +1031,12 @@ function employeeForErp(userName, me) {
   let e = db.employees.find(x => x.erpUser && String(x.erpUser).toLowerCase() === un)
     || (eid ? db.employees.find(x => x.id === String(eid) || x.erpEmployeeId === String(eid)) : null)
     || db.employees.find(x => String(x.code).toLowerCase() === un);
-  const name = (me && (me.displayName || me.name)) || userName;
+  // الاسم الحقيقي للموظف من ERP (fullNameAr) بدل اسم المستخدم — 2026-12-19
+  const name = String((me && (me.fullNameAr || me.fullNameEn || me.displayName || me.name)) || '').trim() || userName;
   if (!e) {
     e = { id: uid('E'), code: 'erp:' + userName, name, department: unitName(me), jobTitle: jobOf(me), phone: '', email: (me && me.email) || '', active: true, source: 'erp', createdAt: nowIso() };
     db.employees.push(e);
-  } else if (e.source === 'erp') { e.name = name; e.department = unitName(me) || e.department; e.jobTitle = jobOf(me) || e.jobTitle; }
+  } else if (e.source === 'erp') { if (name !== userName || !e.name || String(e.name).toLowerCase() === un) e.name = name; e.department = unitName(me) || e.department; e.jobTitle = jobOf(me) || e.jobTitle; }
   e.erpUser = userName; if (eid) e.erpEmployeeId = String(eid); e.updatedAt = nowIso();
   if (me && Array.isArray(me.deptCodes)) e.deptCodes = me.deptCodes.map(String).slice(0, 60);
   if (me && Array.isArray(me.roles)) e.erpRoles = me.roles.map(x => typeof x === 'string' ? x : x ? [x.code, x.key, x.name, x.nameAr].filter(Boolean).join(' ') : '').filter(Boolean).slice(0, 30);

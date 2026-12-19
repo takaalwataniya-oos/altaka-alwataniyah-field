@@ -1359,6 +1359,52 @@ module.exports = function office(ctx) {
     }
     return sendStored(req, res, p);
   });
+  /* ===== أسماء الموظفين الحقيقية بدل أسماء المستخدمين (2026-12-19) =====
+     · names-sync: البوابة تقرأ قائمة مستخدمي ERP (fullNameAr) برمز دخول موظف له صلاحية عرض المستخدمين، وتحدّث أسماء موظفيها
+     · fixNames: يستبدل في كل السجلات المحفوظة (التقارير، المحاضر، الاستمارات…) أي اسم يساوي اسم مستخدم ERP باسمه الحقيقي */
+  const NAME_KEY = /name|^by$|who|author|owner|employee|submit|approv|manager|creator|writer|sender|signer|reviewer|mgr/i;
+  function fixNames() {
+    const map = {};
+    (db().employees || []).forEach(e => { const u = String(e.erpUser || '').trim().toLowerCase(), n = String(e.name || '').trim(); if (u && n && n.toLowerCase() !== u) map[u] = n; });
+    if (!Object.keys(map).length) return 0;
+    let n = 0; const SKIP = { employees: 1, sessions: 1, formFiles: 1, richBodies: 1, letterReg: 1, attLog: 1 };
+    (function walk(o, depth) {
+      if (!o || typeof o !== 'object' || depth > 8) return;
+      if (Array.isArray(o)) { o.forEach(x => walk(x, depth + 1)); return; }
+      Object.keys(o).forEach(k => {
+        if (depth === 0 && SKIP[k]) return;
+        const v = o[k];
+        if (typeof v === 'string') { if (NAME_KEY.test(k) && v.length < 40) { const r = map[v.trim().toLowerCase()]; if (r) { o[k] = r; n++; } } }
+        else if (v && typeof v === 'object') walk(v, depth + 1);
+      });
+    })(db(), 0);
+    if (n) save();
+    return n;
+  }
+  try { fixNames(); } catch (_) {}
+  route('POST', '/api/mobile/office/names-sync', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    const token = String(req.headers['x-erp-auth'] || '').trim(); if (!token || token.length > 4000) return send(res, 400, { error: 'bad_request' });
+    const st = db().namesSyncAt || (db().namesSyncAt = {});
+    if (Date.now() - Date.parse(st[e.id] || 0) < 30 * 60e3) return send(res, 200, { ok: true, skipped: true, fixed: fixNames() });
+    st[e.id] = nowIso();
+    const port = req.socket.localPort || 8780;
+    let users = [];
+    for (const q of ['/api/users?pageSize=1000', '/api/users?limit=1000', '/api/users']) {
+      const r = await erpGetJson(port, token, q); const j = r.json;
+      const list = Array.isArray(j) ? j : j && (j.items || j.data || j.users || j.rows);
+      if (r.status === 200 && Array.isArray(list)) { users = list; break; }
+      if (r.status === 401 || r.status === 403) break;
+    }
+    let upd = 0;
+    users.forEach(u => {
+      const un = String(u.userName || u.username || '').trim().toLowerCase(), nm = String(u.fullNameAr || u.fullNameEn || u.displayName || '').trim();
+      if (!un || !nm || nm.toLowerCase() === un) return;
+      (db().employees || []).forEach(x => { if (String(x.erpUser || '').toLowerCase() === un && x.name !== nm) { x.name = nm; upd++; } });
+    });
+    if (upd) save();
+    send(res, 200, { ok: true, users: users.length, updated: upd, fixed: fixNames() });
+  });
   /* ---------------- حذف مستخدم (ERP لا يدعم الحذف: يُعطَّل حسابه فيه، ويُخفى من القوائم، ويُعطَّل في البوابة) ---------------- */
   if (!Array.isArray(db().deletedUsers)) db().deletedUsers = [];
   route('GET', '/api/mobile/office/users/deleted', (req, res, url) => {
