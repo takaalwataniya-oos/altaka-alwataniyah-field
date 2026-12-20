@@ -83,6 +83,8 @@ module.exports = function office(ctx) {
   const ROLE_TOP = /general[-_ ]?manager|top[-_ ]?(management|manager)|authori[sz]ed[-_ ]?manager|مدير الإدارة العليا|\bceo\b|director|deputy|المدير العام|المدير المفو|مدير الأقسام|مدير عام/i;
   const ROLE_MGR = /manager|head|مدير|رئيس قسم/i;
   function isTop(e) { return !!e && (isSysAdmin(e) || inDept(e, 'top') || (e.erpRoles || []).some(r => ROLE_TOP.test(r))); }
+  /* (2026-12-20) أرشيف المشاريع: الإدارة العليا ومنتسبو العمليات والمبيعات والتسويق والهندسية فقط */
+  function canProjArc(e) { return !!e && (isTop(e) || isSysAdmin(e) || ['ops', 'sales', 'eng'].some(k => inDept(e, k))); }
   function isMgr(e) { return !!e && (isTop(e) || (e.erpRoles || []).some(r => ROLE_MGR.test(r)) || /^مدير|\sمدير|رئيس قسم/.test(' ' + String(e.jobTitle || ''))); }
   // الجداول (اتصالات الزبائن، بيانات الزبائن، المقابلات…): للموظفين الإداريين والاستقبال
   const RECEPTION_RE = /استقبال|الاستعلامات|رسبشن|reception|سكرتار/i;
@@ -90,7 +92,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -234,6 +236,7 @@ module.exports = function office(ctx) {
   route('GET', '/api/mobile/office/projects', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const scope = url.searchParams.get('scope') || 'active';
+    if (scope === 'archive' && !canProjArc(e)) return send(res, 403, { error: 'forbidden', message: 'أرشيف المشاريع متاح للإدارة العليا وإدارة العمليات وإدارة المبيعات والتسويق والإدارة الهندسية' });
     const list = db().projects.filter(p => {
       const arch = !!stageOf(p).archived;
       if (scope === 'archive' && !arch) return false;
@@ -1503,15 +1506,16 @@ module.exports = function office(ctx) {
     Object.values(ARC().items).forEach(it => { if (!it.projectId && !it.pjChk) { it.pjChk = 1; it.projectId = arcProjectOf((it.title || '') + ' ' + (it.who || '')); relinked++; } });
     if (relinked) save();
     const onlyExec = url.searchParams.get('kind') === 'exec';
-    const items = Object.values(ARC().items).filter(it => arcVisible(e, it) && (!onlyExec || it.exec || EXEC_RE.test(it.title || ''))).map(it => ({ id: it.id, kind: it.kind,
+    const isExec = it => !!(it.exec || EXEC_RE.test(it.title || ''));
+    const items = Object.values(ARC().items).filter(it => onlyExec ? (isExec(it) && (canProjArc(e) || arcVisible(e, it))) : arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind,
       exec: !!it.exec, cust: it.cust || {}, info: onlyExec ? (it.info || []) : undefined,
       projectId: it.projectId || '', projectNo: (PJ[it.projectId] && PJ[it.projectId].no) || '', no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
       unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
-    send(res, 200, { items, access: (isTop(e) || isSysAdmin(e)) ? 'all' : (isMgr(e) ? 'dept' : 'none'), depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
+    send(res, 200, { items, access: (isTop(e) || isSysAdmin(e)) ? 'all' : (onlyExec && canProjArc(e)) ? 'proj' : (isMgr(e) ? 'dept' : 'none'), depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
   });
   route('GET', '/api/mobile/office/arc/file/:item/:fid', (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
-    const it = ARC().items[prm.item]; if (!it || !arcVisible(e, it)) return send(res, 404, { error: 'not_found' });
+    const it = ARC().items[prm.item]; if (!it || !(arcVisible(e, it) || ((it.exec || EXEC_RE.test(it.title || '')) && canProjArc(e)))) return send(res, 404, { error: 'not_found' });
     const f = (it.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
     const p = f.src === 'ff' ? ((db().formFiles.find(x => x.id === f.id) || {}).path) : f.path;
     if (!p) return send(res, 404, { error: 'not_found', message: 'الملف غير موجود على الخادم' });
