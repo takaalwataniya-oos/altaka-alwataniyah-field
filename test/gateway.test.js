@@ -162,4 +162,14 @@ test('PDF rendering cannot read local files', { skip: !BROWSER && 'no Chrome/Chr
   assert.ok(!text.includes('TOP-SECRET-MARKER'), 'local file content leaked into the PDF');
 });
 
+test('PDF rendering is capped at 3 concurrent browsers and recovers', { skip: !BROWSER && 'no Chrome/Chromium on this machine' }, async () => {
+  const html = '<html><head></head><body><p>x</p></body></html>';
+  const rs = await Promise.all(Array.from({ length: 6 }, () => gw.req('POST', '/api/mobile/office/esign/pdf', { headers: { Authorization: 'Bearer ' + empToken }, body: { html } })));
+  const codes = rs.map(r => r.status);
+  assert.equal(codes.filter(c => c === 200).length, 3, String(codes));
+  assert.equal(codes.filter(c => c === 503).length, 3, String(codes));
+  const again = await gw.req('POST', '/api/mobile/office/esign/pdf', { headers: { Authorization: 'Bearer ' + empToken }, body: { html } });
+  assert.equal(again.status, 200, 'slots are released after each render');
+});
+
 test('server is still alive after all tests', () => assert.ok(gw.alive(), gw.log()));
