@@ -18,11 +18,20 @@ function multipart(meta, files) {
   parts.push(Buffer.from(`--${b}--\r\n`));
   return { body: Buffer.concat(parts), headers: { 'Content-Type': 'multipart/form-data; boundary=' + b } };
 }
-async function employee(code, name, department, jobTitle, extraDepartments) {
-  const body = { code, name, department, jobTitle, pin: '4321' };
-  if (extraDepartments) body.extraDepartments = extraDepartments;
-  const r = await gw.req('POST', '/api/admin/employees', { headers: A(), body });
+// وحدات ERP كما تُختار من لوحة «المستخدمون» ← «وحدات تنظيمية إضافية»
+const UNIT = {
+  sales: { unitId: 'U-SAL', code: 'SAL', nameAr: 'إدارة المبيعات والتسويق' },
+  field: { unitId: 'U-PRJ-FLD', code: 'PRJ-FLD', nameAr: 'قسم التنفيذ الميداني' }
+};
+let topToken;
+async function employee(code, name, department, jobTitle, units) {
+  const r = await gw.req('POST', '/api/admin/employees', { headers: A(), body: { code, name, department, jobTitle, pin: '4321', erpUser: 'U' + code } });
   assert.equal(r.status, 200, r.body.toString());
+  if (units) {
+    // الإضافة من لوحة «المستخدمون» (يحفظها مدير النظام أو الإدارة العليا)
+    const u = await gw.req('POST', '/api/mobile/office/users/units', { headers: B(topToken), body: { userName: 'U' + code, units } });
+    assert.equal(u.status, 200, u.body.toString());
+  }
   const l = await gw.req('POST', '/api/mobile/login', { body: { user: code, pass: '4321', deviceId: 'd-' + code } });
   assert.equal(l.status, 200, l.body.toString());
   return { id: r.json.item.id, item: r.json.item, token: l.json.token, boot: l.json };
@@ -32,35 +41,36 @@ const office = (method, p, t, body) => gw.req(method, '/api/mobile/office' + p, 
 test.before(async () => {
   gw = await startServer(SCRIPT, 'ALTAKA_DATA_DIR', '/api/mobile/ping');
   admin = (await gw.req('POST', '/api/admin/login', { body: { user: 'admin', pass: 'admin123' } })).json.token;
+  topToken = (await employee('5000', 'المدير العام', 'الإدارة العليا', 'المدير العام')).token;
 });
 test.after(async () => { if (gw) await gw.stop(); });
 
-test('employee can belong to more than one department', async () => {
+test('user can belong to more than one department (added from the Users panel)', async () => {
   const plain = await employee('5001', 'محاسب فقط', 'الإدارة المالية والحسابات', 'محاسب');
-  const multi = await employee('5002', 'محاسب ومسوّق', 'الإدارة المالية والحسابات', 'محاسب', ['إدارة المبيعات والتسويق', 'قسم التنفيذ الميداني', 'الإدارة المالية والحسابات', 'إدارة المبيعات والتسويق']);
-  // الأساسي لا يتكرر في الإضافية، والمكرر يُحذف
-  assert.deepEqual(multi.item.extraDepartments, ['إدارة المبيعات والتسويق', 'قسم التنفيذ الميداني']);
+  const multi = await employee('5002', 'محاسب ومسوّق', 'الإدارة المالية والحسابات', 'محاسب', [UNIT.sales, UNIT.field]);
+  // لوحة الموظفين لا تحمل أقساماً إضافية
+  assert.equal(multi.item.extraDepartments, undefined);
   const mePlain = (await office('GET', '/me', plain.token)).json;
   const meMulti = (await office('GET', '/me', multi.token)).json;
   assert.deepEqual(mePlain.depts, ['fin']);
-  assert.deepEqual(meMulti.depts.sort(), ['fin', 'ops', 'sales']);
+  assert.deepEqual(meMulti.depts.slice().sort(), ['fin', 'ops', 'sales']);
   assert.equal(meMulti.dept, 'fin', 'primary department unchanged');
   assert.equal(meMulti.canCreate, true, 'sales membership allows adding projects');
   assert.equal(mePlain.canCreate, false);
-  // الصلاحيات التلقائية تجمع صلاحيات كل الأقسام
+  // الصلاحيات التلقائية تجمع صلاحيات كل الوحدات
   assert.ok(!plain.boot.perms.includes('execution'));
-  assert.ok(multi.boot.perms.includes('execution'), 'field execution department grants execution app');
-  // تعديل الموظف دون إرسال الحقل يُبقي الأقسام الإضافية، وإرسال مصفوفة فارغة يزيلها
-  const keep = await gw.req('POST', '/api/admin/employees', { headers: A(), body: { id: multi.id, code: '5002', name: 'محاسب ومسوّق', department: 'الإدارة المالية والحسابات', jobTitle: 'محاسب' } });
-  assert.deepEqual(keep.json.item.extraDepartments, ['إدارة المبيعات والتسويق', 'قسم التنفيذ الميداني']);
-  const clear = await gw.req('POST', '/api/admin/employees', { headers: A(), body: { id: plain.id, code: '5001', name: 'محاسب فقط', department: 'الإدارة المالية والحسابات', jobTitle: 'محاسب', extraDepartments: [] } });
-  assert.equal((clear.json.item.extraDepartments || []).length, 0, 'cleared');
-  // التبليغ لإدارة يصل لمن ينتمي إليها كقسم إضافي
-  const top = await employee('5003', 'المدير العام', 'الإدارة العليا', 'المدير العام');
-  const n = await office('POST', '/notices', top.token, { title: 'للمبيعات', body: 'x', mode: 'depts', depts: ['sales'] });
+  assert.ok(multi.boot.perms.includes('execution'), 'field execution unit grants the execution app');
+  // غير المخوَّل لا يعدّل وحدات المستخدم
+  assert.equal((await office('POST', '/users/units', plain.token, { userName: 'U5001', units: [UNIT.sales] })).status, 403);
+  assert.deepEqual((await office('GET', '/users/units?user=U5002', plain.token)).json.units.map(u => u.code), ['SAL', 'PRJ-FLD']);
+  // التبليغ لإدارة يصل لمن ينتمي إليها كوحدة إضافية
+  const n = await office('POST', '/notices', topToken, { title: 'للمبيعات', body: 'x', mode: 'depts', depts: ['sales'] });
   assert.equal(n.status, 200, n.body.toString());
   const inbox = (await gw.req('GET', '/api/mobile/notifications', { headers: B(multi.token) })).json.notifications;
   assert.ok(inbox.some(x => x.title === 'للمبيعات'));
+  // إزالة الوحدات من لوحة «المستخدمون» تعيده لقسمه الأساسي
+  assert.equal((await office('POST', '/users/units', topToken, { userName: 'U5002', units: [] })).status, 200);
+  assert.deepEqual((await office('GET', '/me', multi.token)).json.depts, ['fin']);
 });
 
 test('execution forms are archived after quality approval and opened to sales & marketing', async () => {
@@ -70,7 +80,7 @@ test('execution forms are archived after quality approval and opened to sales & 
   const ops = await employee('5104', 'منفذ', 'قسم التنفيذ الميداني', 'فني كهربائي');
   const qa = await employee('5105', 'مراقب جودة', 'قسم الجودة', 'مهندس جودة');
   const pur = await employee('5106', 'مشتريات', 'إدارة المشتريات والتجارة العامة', 'موظف');
-  const finMkt = await employee('5107', 'محاسب ومسوّق', 'الإدارة المالية والحسابات', 'محاسب', ['إدارة المبيعات والتسويق']);
+  const finMkt = await employee('5107', 'محاسب ومسوّق', 'الإدارة المالية والحسابات', 'محاسب', [UNIT.sales]);
 
   const c = await office('POST', '/projects', sales.token, { type: 'زراعي', customer: { name: 'مزرعة النخيل', phone: '07701234567', address: 'الحلة', gps: '32.48,44.42' }, capacity: '20kW' });
   assert.equal(c.status, 200, c.body.toString());

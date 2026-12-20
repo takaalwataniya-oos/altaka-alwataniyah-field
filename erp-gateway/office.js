@@ -77,8 +77,6 @@ module.exports = function office(ctx) {
     if (!e) return [];
     const out = [deptOf(e)];
     extraUnits(e).forEach(u => { const k = deptFromCodes([u.code]) || deptOfName(u.nameAr); if (k) out.push(k); });
-    // أقسام إضافية محددة للموظف من لوحة الإدارة (2026-12-20)
-    (Array.isArray(e.extraDepartments) ? e.extraDepartments : []).forEach(n => { const k = DEPT_NAME[n] && n !== 'top' ? n : deptOfName(n); if (k) out.push(k); });
     return [...new Set(out.filter(Boolean))];
   }
   function inDept(e, k) { return !!k && deptsOf(e).includes(k); }
