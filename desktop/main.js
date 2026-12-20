@@ -4,6 +4,9 @@ const path = require('path');
 
 // نطاقات الشركة التي تُفتح داخل التطبيق (منظومة ERP والبوابة عبر Cloudflare)
 const COMPANY = /^https:\/\/([a-z0-9-]+\.)*(altaka-field\.com|altaka-alwatania\.iq)(:\d+)?(\/|$)/i;
+// الروابط الخارجية تُفتح في المتصفح بمخططات آمنة فقط (http/https/mailto/tel/whatsapp)؛
+// غيرها (file:، ms-msdt:، search-ms: …) قد يشغّل برامج على ويندوز فيُتجاهل
+function openSafe(u) { if (/^(https?|mailto|tel|whatsapp):/i.test(String(u || ''))) shell.openExternal(u); }
 let erpWin = null;
 function openErp(url) {
   if (erpWin && !erpWin.isDestroyed()) { erpWin.loadURL(url); erpWin.focus(); return; }
@@ -15,9 +18,9 @@ function openErp(url) {
   erpWin.loadURL(url);
   erpWin.webContents.setWindowOpenHandler(({ url: u }) => {
     if (u.startsWith('blob:') || COMPANY.test(u)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true } };
-    shell.openExternal(u); return { action: 'deny' };
+    openSafe(u); return { action: 'deny' };
   });
-  erpWin.webContents.on('will-navigate', (e, u) => { if (!COMPANY.test(u) && !u.startsWith('blob:')) { e.preventDefault(); shell.openExternal(u); } });
+  erpWin.webContents.on('will-navigate', (e, u) => { if (!COMPANY.test(u) && !u.startsWith('blob:')) { e.preventDefault(); openSafe(u); } });
   erpWin.on('closed', () => { erpWin = null; });
 }
 
@@ -40,10 +43,10 @@ function createWindow() {
     // فتح تقارير PDF (تطبيقا الكشف والتنفيذ) داخل نافذة التطبيق
     if (url.startsWith('blob:')) return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 1000, autoHideMenuBar: true } };
     if (COMPANY.test(url)) { openErp(url); return { action: 'deny' }; }
-    shell.openExternal(url); return { action: 'deny' };
+    openSafe(url); return { action: 'deny' };
   });
   // التطبيق الموحد ينتقل إلى نسخته على خادم الشركة (https://app.altaka-field.com/app/) فتظهر منظومة ERP داخل النافذة نفسها
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://') && !url.startsWith('blob:') && !COMPANY.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://') && !url.startsWith('blob:') && !COMPANY.test(url)) { e.preventDefault(); openSafe(url); } });
   // بلا إنترنت عند التشغيل: تبقى النسخة المضمّنة تعمل للأدوات الميدانية
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && COMPANY.test(url)) win.loadFile(path.join(__dirname, 'app', 'index.html')); });
 }
