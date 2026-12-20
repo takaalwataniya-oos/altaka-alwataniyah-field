@@ -245,6 +245,7 @@ var IC={
 };
 function tabs(cur){
   var t=[['projects','المشاريع'],['archive','أرشيف المشاريع'],['reports','التقارير الدورية'],['docs','البروتوكول وخطة العمل']];
+  if(S.me.projArc===false)t=t.filter(function(x){return x[0]!=='archive'});
   if(S.me.canSerials)t.push(['serials','سجل الأرقام التسلسلية']);
   if(S.me.sheets)t.push(['sheets','الجداول']);
   t.splice(3,0,['minutes','محاضر الاجتماعات']);
@@ -367,7 +368,7 @@ function openForm(p,key){
 async function viewArchive(){
   var j=await api('/projects?scope=archive'),all=j.projects;
   var list=all.filter(function(p){return (!F.ast||p.stage===F.ast)&&(!F.aq||(p.no+' '+p.customer.name+' '+p.customer.phone+' '+p.type).indexOf(F.aq)>=0)});
-  render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة — متاح لجميع الموظفين للاطلاع'+(S.me.mkt?'. ملفات التنفيذ المؤرشفة بعد موافقة الجودة متاحة لإدارة المبيعات والتسويق':''),S.me.mkt?'<button class="ne-btn" id="mkCsv">⬇ تصدير بيانات المشاريع المنفّذة للتسويق</button>':'')+tabs('archive')+
+  render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة واستمارات التنفيذ — للإدارة العليا وإدارة العمليات وإدارة المبيعات والتسويق والإدارة الهندسية'+(S.me.mkt?'. ملفات التنفيذ المؤرشفة بعد موافقة الجودة متاحة لإدارة المبيعات والتسويق':''),S.me.mkt?'<button class="ne-btn" id="mkCsv">⬇ تصدير بيانات المشاريع المنفّذة للتسويق</button>':'')+tabs('archive')+
    '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(!F.ast?' pri':'')+'" data-a="">الكل ('+all.length+')</button><button class="ne-btn sm'+(F.ast==='done'?' pri':'')+'" data-a="done">منفّذ</button><button class="ne-btn sm'+(F.ast==='cancelled'?' pri':'')+'" data-a="cancelled">ملغى</button></div><input class="ne-input" id="aQ" placeholder="بحث" value="'+esc(F.aq||'')+'" style="max-width:260px"></header>'+
    (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>الحالة</th><th>السعر</th><th class="hide-sm">التاريخ</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'</td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+(p.execArchived?' <span class="ne-chip" title="ملف التنفيذ مؤرشف بعد موافقة الجودة">🗄 ملف التنفيذ</span>':'')+'</td><td>'+(p.total?money(p.total):'—')+'</td><td class="hide-sm">'+dmy(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>الأرشيف فارغ</b></div>')+'</div>');
   if($('#mkCsv'))$('#mkCsv').onclick=function(){downloadAuth('/marketing/archive?format=csv','بيانات-المشاريع-المنفذة.csv')};
