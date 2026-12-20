@@ -54,3 +54,12 @@
 - تطبيق آيفون أصلي من App Store يتطلب حساب Apple Developer (99$ سنوياً) وجهاز Mac.
 
 تفاصيل الربط مع ERP في [`erp-gateway/API.md`](erp-gateway/API.md).
+
+## التطوير والاختبارات
+- المتطلبات: Node.js 22.13+ (برنامج الحسابات يستعمل `node:sqlite`). لا توجد مكتبات تحتاج تثبيتاً للبوابة أو الحسابات.
+- `npm run check` — فحص صياغة ملفات الخادم والجسر.
+- `npm test` — اختبارات التكامل (تشغّل البوابة وبرنامج الحسابات على مجلدات بيانات مؤقتة، ولا تلمس `data/`).
+- تعمل الاختبارات تلقائياً في GitHub Actions قبل تجهيز حزمة الخادم.
+- متغيرات اختيارية: `ALTAKA_DATA_DIR` (مجلد بيانات البوابة)، `ACC_DATA_DIR` (مجلد بيانات الحسابات)، `PORT`.
+- توقيع APK: `ANDROID_KEYSTORE_FILE`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD` (تُستعمل القيم الحالية إن لم تُحدَّد).
+- تقرير التدقيق: [`AUDIT_REPORT.md`](AUDIT_REPORT.md) · الأعمال المتبقية: [`IMPROVEMENT_PLAN.md`](IMPROVEMENT_PLAN.md).
