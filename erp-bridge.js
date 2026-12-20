@@ -1090,14 +1090,15 @@
   var RICH_TAGS = { P: 1, DIV: 1, BR: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, SPAN: 1, UL: 1, OL: 1, LI: 1, FONT: 1, S: 1, STRIKE: 1, SUB: 1, SUP: 1 };
   var RICH_CSS = ['color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align'];
   function richClean(html) {
-    var box = document.createElement('div'); box.innerHTML = String(html || '');
+    // يُحلَّل في مستند خامل (لا يحمّل الصور ولا ينفّذ onerror)، لا في الصفحة الحية
+    var idoc = document.implementation.createHTMLDocument(''), box = idoc.createElement('div'); box.innerHTML = String(html || '');
     (function walk(n) {
       [].slice.call(n.childNodes).forEach(function (c) {
         if (c.nodeType === 3) return;
         if (c.nodeType !== 1 || !RICH_TAGS[c.tagName]) { if (c.nodeType === 1 && !/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|LINK|META)$/.test(c.tagName)) { walk(c); while (c.firstChild) n.insertBefore(c.firstChild, c); } n.removeChild(c); return; }
         var keep = [];
         if (c.style) RICH_CSS.forEach(function (k) { var v = c.style.getPropertyValue(k); if (v && !/url|expression|javascript/i.test(v)) keep.push(k + ':' + v); });
-        if (c.tagName === 'FONT') { var col = c.getAttribute('color'); if (col && /^#?[\w(),.\s%]+$/.test(col)) keep.push('color:' + col); var sp = document.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); n.replaceChild(sp, c); c = sp; }
+        if (c.tagName === 'FONT') { var col = c.getAttribute('color'); if (col && /^#?[\w(),.\s%]+$/.test(col)) keep.push('color:' + col); var sp = idoc.createElement('span'); while (c.firstChild) sp.appendChild(c.firstChild); n.replaceChild(sp, c); c = sp; }
         [].slice.call(c.attributes).forEach(function (a) { c.removeAttribute(a.name); });
         if (keep.length) c.setAttribute('style', keep.join(';'));
         walk(c);
