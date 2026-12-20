@@ -1,0 +1,10 @@
+{
+  "name": "altaka-alwataniyah-field-repo",
+  "private": true,
+  "description": "Repository-level scripts (tests) — the gateway and accounting servers have no npm dependencies",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check erp-gateway/server.js && node --check erp-gateway/office.js && node --check erp-gateway/sanitize.js && node --check accounting/server.js && node --check erp-bridge.js"
+  },
+  "engines": { "node": ">=22.13" }
+}

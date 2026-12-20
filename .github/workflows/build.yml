@@ -55,6 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Syntax check + tests (gateway, accounting, letter sanitizer)
+        run: npm run check && npm test
       - name: Package Windows server (gateway + admin + web app + installer)
         run: |
           node --check erp-gateway/server.js

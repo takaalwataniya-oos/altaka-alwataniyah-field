@@ -12,10 +12,12 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file('release.keystore')
-            storePassword 'nationalenergy'
-            keyAlias 'ne'
-            keyPassword 'nationalenergy'
+            // يُفضَّل تمرير بيانات التوقيع من أسرار GitHub (ANDROID_KEYSTORE_PASSWORD ...)؛ القيم الحالية تبقى احتياطاً
+            // حتى لا يتغيّر مفتاح التوقيع (تغييره يمنع تحديث التطبيق المثبّت على هواتف الموظفين)
+            storeFile file(System.getenv('ANDROID_KEYSTORE_FILE') ?: 'release.keystore')
+            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: 'nationalenergy'
+            keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'ne'
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: 'nationalenergy'
         }
     }
     buildTypes {
