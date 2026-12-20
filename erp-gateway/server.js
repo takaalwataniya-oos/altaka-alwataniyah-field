@@ -509,7 +509,8 @@ function inside(dir, f) { const d = path.normalize(dir); return f === d || f.sta
 
 /* ---------------- CSV ---------------- */
 function csv(rows) {
-  const esc = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  // حماية من حقن الصيغ في Excel: نص يبدأ بـ = + - @ (وليس رقماً) يُسبق بـ ' فلا يُنفَّذ كصيغة
+  const esc = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return '﻿' + rows.map(r => r.map(esc).join(',')).join('\r\n');
 }
 function attendanceRows() {

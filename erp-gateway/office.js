@@ -1000,10 +1000,13 @@ module.exports = function office(ctx) {
   const BROWSERS = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
   const PDF_CSP = local => "default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; " +
     "img-src data: blob: " + local + " https:; style-src 'unsafe-inline' " + local + " https:; font-src data: " + local + " https:";
+  // كل طلب يشغّل متصفحاً كاملاً (~200MB): حدّ أقصى للتحويلات المتزامنة حتى لا تُستنزف ذاكرة الحاسبة الأم
+  const PDF_MAX = 3; let pdfBusy = 0;
   route('POST', '/api/mobile/office/esign/pdf', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const b = await readJson(req); let html = String(b.html || '');
     if (!html || html.length > 8e6) return send(res, 400, { error: 'html' });
+    if (pdfBusy >= PDF_MAX) return send(res, 503, { error: 'busy', message: 'الخادم يُنشئ ملفات PDF أخرى الآن — حاول بعد لحظات' }, { 'Retry-After': '5' });
     const exe = BROWSERS.find(x => { try { return fs.existsSync(x); } catch (_) { return false; } });
     if (!exe) return send(res, 501, { error: 'no_browser', message: 'لا يوجد متصفح على الخادم لإنشاء PDF' });
     const local = 'http://127.0.0.1:' + (req.socket.localPort || 8780);
@@ -1018,7 +1021,9 @@ module.exports = function office(ctx) {
     const cp = require('child_process');
     const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-pdf-header-footer', '--run-all-compositor-stages-before-draw', '--virtual-time-budget=4000', '--user-data-dir=' + path.join(dir, 'p'), '--print-to-pdf=' + pf, 'file:///' + hf.replace(/\\/g, '/')];
     if (process.platform !== 'win32') args.unshift('--no-sandbox');
+    pdfBusy++;
     cp.execFile(exe, args, { timeout: 45000, windowsHide: true }, () => {
+      pdfBusy--;
       let buf = null; try { buf = fs.readFileSync(pf); } catch (_) {}
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
       if (!buf || buf.length < 500) return send(res, 500, { error: 'pdf_failed', message: 'تعذّر إنشاء PDF' });

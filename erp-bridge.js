@@ -2584,7 +2584,7 @@
   }
   function csv() {
     var L = rowsNow(), H = ['الموظف', 'القسم', 'أيام الحضور', 'مرات التأخير', 'مجموع التأخير (دقيقة)', 'مرات الغياب', 'أيام غير مسجّلة', 'الإجازات', 'ساعات العمل الفعلية', 'الساعات المقررة'];
-    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var txt = '﻿' + [H].concat(L.map(function (o) { return [o.name, o.unit, o.present, o.late, o.lateMin, absOf(o), o.unrec, o.leave, (o.worked / 60).toFixed(2), (o.expected / 60).toFixed(2)]; })).map(function (r) { return r.map(q).join(','); }).join('\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = 'ملخص-التأخير-والغياب-' + ST.month + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000);
   }
