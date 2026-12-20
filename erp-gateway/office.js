@@ -70,12 +70,15 @@ module.exports = function office(ctx) {
     for (const [k, re] of DEPT_RE) if (k !== 'top' && re.test(j)) return k;
     return '';
   }
+  function deptOfName(n) { n = String(n || ''); for (const [k, re] of DEPT_RE) if (re.test(n)) return k; return ''; }
   // الانتماء لأكثر من وحدة تنظيمية (2026-12-06): وحدات إضافية للمستخدم تُحفظ في البوابة (ERP يقبل وحدة واحدة)
   function extraUnits(e) { const m = db().extraUnits || {}; return (e && e.erpUser && m[String(e.erpUser).toLowerCase()]) || []; }
   function deptsOf(e) {
     if (!e) return [];
     const out = [deptOf(e)];
-    extraUnits(e).forEach(u => { const k = deptFromCodes([u.code]) || (() => { for (const [k2, re] of DEPT_RE) if (re.test(String(u.nameAr || ''))) return k2; return ''; })(); if (k) out.push(k); });
+    extraUnits(e).forEach(u => { const k = deptFromCodes([u.code]) || deptOfName(u.nameAr); if (k) out.push(k); });
+    // أقسام إضافية محددة للموظف من لوحة الإدارة (2026-12-20)
+    (Array.isArray(e.extraDepartments) ? e.extraDepartments : []).forEach(n => { const k = DEPT_NAME[n] && n !== 'top' ? n : deptOfName(n); if (k) out.push(k); });
     return [...new Set(out.filter(Boolean))];
   }
   function inDept(e, k) { return !!k && deptsOf(e).includes(k); }
@@ -169,7 +172,7 @@ module.exports = function office(ctx) {
     return {
       id: p.id, no: p.no, type: p.type, customer: p.customer, capacity: p.capacity || '', stage: p.stage, stageName: s.t, archived: !!s.archived,
       assignee: p.assignee || '', assigneeName: p.assigneeName || '', needDesign: p.needDesign, createdAt: p.createdAt, updatedAt: p.updatedAt,
-      createdByName: p.createdByName, total: ((p.forms.offer || {}).data || {}).total || '', mine: !!e && canAct(e, p)
+      createdByName: p.createdByName, total: ((p.forms.offer || {}).data || {}).total || '', mine: !!e && canAct(e, p), execArchived: !!archiveOf(p)
     };
   }
   function full(p, e) {
@@ -178,8 +181,10 @@ module.exports = function office(ctx) {
       can: {
         act: canAct(e, p), route: canRoute(e) || false,
         forms: Object.fromEntries(Object.keys(FORM_STAGE).map(k => [k, canEditForm(e, p, k)])),
-        upload: canAct(e, p) || canRoute(e)
-      }
+        upload: canAct(e, p) || canRoute(e),
+        dossier: canDossier(e, p), marketing: canMarketing(e)
+      },
+      execArchive: archiveMeta(p)
     });
   }
   function nextNo() {
@@ -314,7 +319,7 @@ module.exports = function office(ctx) {
     if (b.action === 'survey_done') p.needDesign = !!b.needDesign;
     if (b.action === 'priced') { const t = ((p.forms.offer || {}).data || {}).total; if (!String(t || '').trim()) return send(res, 400, { error: 'form', message: 'اكتب السعر الإجمالي في استمارة العرض' }); }
     if (b.action === 'exec_done') p.executedAt = p.executedAt || nowIso();
-    if (b.action === 'qa_pass') p.doneAt = nowIso();
+    if (b.action === 'qa_pass') { p.doneAt = nowIso(); archiveExec(p, e, note); }
     moveTo(p, e, A.to(b), b.action, note, b.assignee);
     save(); send(res, 200, { ok: true, project: full(p, e) });
   });
@@ -369,6 +374,97 @@ module.exports = function office(ctx) {
     const { p } = getP(req, res, url, prm.id); if (!p) return;
     const f = (p.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
     return sendStored(req, res, f.path);
+  });
+
+  /* ---------------- أرشفة ملف التنفيذ بعد موافقة الجودة (2026-12-20) ----------------
+     عند «موافقة الجودة» تُحفظ نسخة ثابتة من استمارات التنفيذ والمتابعة (قائمة التجهيز، فحص ما قبل التشغيل، الاستلام النهائي)
+     ومرفقات مرحلتي التنفيذ والجودة، واستمارات/تقارير التنفيذ الميدانية من التطبيق (المهمة التي «رقم العقد» فيها = رقم المشروع).
+     ثم يطّلع عليها موظفو إدارة المبيعات والتسويق ويصدّرون بياناتها لاستخدامها في التسويق. */
+  const EXEC_FORMS = ['equip', 'precheck', 'handover'];
+  const EXEC_STAGES = ['execution', 'quality', 'opsreview'];
+  const FIELD_COLLS = { forms: 'formType', reports: 'reportType' };
+  const copy = v => JSON.parse(JSON.stringify(v));
+  function fieldExecFor(p) {
+    const no = String(p.no || '').trim(); if (!no) return [];
+    const tids = new Set((db().tasks || []).filter(t => String(t.contractNo || '').trim() === no).map(t => t.id));
+    const out = [];
+    Object.keys(FIELD_COLLS).forEach(c => (db()[c] || []).forEach(x => {
+      if (x[FIELD_COLLS[c]] !== 'execution') return;
+      if ((x.taskId && tids.has(x.taskId)) || String(x.projectNo || '').trim() === no) out.push({ coll: c, id: x.id });
+    }));
+    return out;
+  }
+  function archiveExec(p, e, note) {
+    p.execArchive = {
+      at: nowIso(), by: e.id, byName: e.name, byDept: DEPT_NAME[deptOf(e)] || e.department || '', note: note || '',
+      forms: Object.fromEntries(EXEC_FORMS.filter(k => p.forms[k]).map(k => [k, copy(p.forms[k])])),
+      files: (p.files || []).filter(f => EXEC_STAGES.includes(f.stage)).map(f => f.id),
+      field: fieldExecFor(p)
+    };
+  }
+  // المشاريع التي اعتُمدت قبل هذه الخاصية: يُبنى الملف من سجل موافقة الجودة دون تعديل البيانات المخزّنة
+  function archiveOf(p) {
+    if (p.stage !== 'done') return null;
+    if (p.execArchive) return p.execArchive;
+    const qa = (p.log || []).slice().reverse().find(l => l.action === 'qa_pass');
+    if (!qa) return null;
+    return { at: qa.at, by: qa.by, byName: qa.byName, byDept: qa.byDept || '', note: qa.note || '', legacy: true,
+      forms: Object.fromEntries(EXEC_FORMS.filter(k => p.forms[k]).map(k => [k, p.forms[k]])),
+      files: (p.files || []).filter(f => EXEC_STAGES.includes(f.stage)).map(f => f.id), field: fieldExecFor(p) };
+  }
+  function archiveMeta(p) { const a = archiveOf(p); return a ? { at: a.at, byName: a.byName, byDept: a.byDept, note: a.note, forms: Object.keys(a.forms), files: a.files.length, field: a.field.length } : null; }
+  // ملف التنفيذ المؤرشف: المبيعات والتسويق، الإدارة العليا، العمليات والهندسية (التنفيذ والجودة)، والمشاركون في المشروع
+  function canMarketing(e) { return !!e && (isTop(e) || inDept(e, 'sales')); }
+  function canDossier(e, p) { return !!archiveOf(p) && (canMarketing(e) || inDept(e, 'ops') || inDept(e, 'eng') || involved(e, p)); }
+  function fieldRec(ref) { const x = (db()[ref.coll] || []).find(r => r.id === ref.id); return x ? { ref, x } : null; }
+  function dossierOf(p) {
+    const a = archiveOf(p);
+    const files = (p.files || []).filter(f => a.files.includes(f.id)).map(f => ({ id: f.id, name: f.name, label: f.label || '', type: f.type, stage: f.stage, stageName: stageOf({ stage: f.stage }).t, byName: f.byName, at: f.at }));
+    const field = a.field.map(fieldRec).filter(Boolean).map(({ ref, x }) => ({
+      coll: ref.coll, id: x.id, kind: ref.coll === 'forms' ? 'استمارة تنفيذ' : 'تقرير تنفيذ', title: x.title || x.kind || '', employeeName: x.employeeName || '',
+      at: x.correctedTime || x.deviceTime || x.receivedAt, notes: x.notes || '', values: x.values || null, gps: x.gps || null,
+      files: (x.files || []).map((f, i) => ({ i, name: (x.photoCats || {})[f.original] || f.original || ('ملف ' + (i + 1)), type: f.type }))
+    }));
+    return { approval: { at: a.at, byName: a.byName, byDept: a.byDept, note: a.note }, forms: a.forms, formNames: FORM_NAME, files, field };
+  }
+  route('GET', '/api/mobile/office/projects/:id/dossier', (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    if (!archiveOf(p)) return send(res, 404, { error: 'not_archived', message: 'لم يُؤرشف ملف التنفيذ بعد — يُؤرشف بعد موافقة قسم الجودة' });
+    if (!canDossier(e, p)) return send(res, 403, { error: 'forbidden', message: 'ملف التنفيذ المؤرشف لإدارة المبيعات والتسويق والإدارة العليا وأقسام التنفيذ والجودة' });
+    send(res, 200, { project: full(p, e), dossier: dossierOf(p) });
+  });
+  route('GET', '/api/mobile/office/projects/:id/field/:coll/:rid/:i', (req, res, url, prm) => {
+    const { e, p } = getP(req, res, url, prm.id); if (!p) return;
+    const a = archiveOf(p);
+    if (!a || !canDossier(e, p)) return send(res, 403, { error: 'forbidden' });
+    if (!a.field.some(r => r.coll === prm.coll && r.id === prm.rid)) return send(res, 404, { error: 'not_found' });
+    const x = (db()[prm.coll] || []).find(r => r.id === prm.rid), f = x && (x.files || [])[Number(prm.i)];
+    if (!f || !f.path) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
+  });
+  // بيانات المشاريع المنفّذة للتسويق (عرض + تصدير CSV)
+  function equipText(p, a) { const rows = (((a.forms.equip || {}).data || {}).rows) || []; return rows.filter(r => r && (r.count || r.model)).map(r => [r.item, r.model, r.count ? '×' + r.count : ''].filter(Boolean).join(' ')).join(' | '); }
+  function marketingRow(p) {
+    const a = archiveOf(p), of = ((p.forms.offer || {}).data) || {}, ho = ((a.forms.handover || {}).data) || {};
+    return {
+      id: p.id, no: p.no, type: p.type, capacity: p.capacity || '', total: of.total || '',
+      customer: { name: p.customer.name, phone: p.customer.phone || '', address: p.customer.address || '', gps: p.customer.gps || '' },
+      createdAt: p.createdAt, executedAt: p.executedAt || '', handoverDate: ho.date || '', approvedAt: a.at, approvedBy: a.byName,
+      equipment: equipText(p, a), forms: Object.keys(a.forms).map(k => FORM_NAME[k]), files: a.files.length, fieldRecords: a.field.length,
+      photos: a.field.map(fieldRec).filter(Boolean).reduce((n, r) => n + (r.x.files || []).length, 0) + (p.files || []).filter(f => a.files.includes(f.id) && /^image\//.test(f.type || '')).length
+    };
+  }
+  function csvCell(v) { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }
+  route('GET', '/api/mobile/office/marketing/archive', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canMarketing(e)) return send(res, 403, { error: 'forbidden', message: 'بيانات المشاريع المؤرشفة للتسويق لإدارة المبيعات والتسويق والإدارة العليا' });
+    const rows = db().projects.filter(p => archiveOf(p)).map(marketingRow).sort((x, y) => String(y.approvedAt).localeCompare(String(x.approvedAt)));
+    if (url.searchParams.get('format') !== 'csv') return send(res, 200, { rows });
+    const H = ['رقم المشروع', 'الزبون', 'الهاتف', 'العنوان', 'الموقع', 'نوع المشروع', 'السعة', 'السعر الإجمالي', 'تاريخ الإضافة', 'تاريخ التنفيذ', 'تاريخ الاستلام', 'تاريخ موافقة الجودة', 'وافق عليه', 'المعدات', 'الاستمارات', 'المرفقات', 'السجلات الميدانية', 'الصور'];
+    const L = rows.map(r => [r.no, r.customer.name, r.customer.phone, r.customer.address, r.customer.gps, r.type, r.capacity, r.total, String(r.createdAt).slice(0, 10), String(r.executedAt).slice(0, 10), r.handoverDate, String(r.approvedAt).slice(0, 10), r.approvedBy, r.equipment, r.forms.join('، '), r.files, r.fieldRecords, r.photos]);
+    const body = '\ufeff' + [H].concat(L).map(l => l.map(csvCell).join(',')).join('\r\n');
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="projects-archive-marketing.csv"', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+    res.end(body);
   });
 
   // سجل الأرقام التسلسلية (من قوائم التجهيز + ضمانات العرض)
@@ -689,8 +785,8 @@ module.exports = function office(ctx) {
     const e = auth(req, res, url); if (!e) return;
     if (!canNotice(e)) return send(res, 403, { error: 'forbidden', message: 'إرسال التبليغات للمخوَّلين فقط' });
     const list = db().notifications.filter(n => n.source === 'notice' && (canNoticeAdmin(e) || n.sentBy === e.id)).slice(-200).reverse().map(n => noticeView(n, e));
-    const people = staff().map(x => ({ id: x.id, name: x.name, dept: deptOf(x), unit: x.department || '', jobTitle: x.jobTitle || '' })).sort((a, b) => String(a.name).localeCompare(b.name, 'ar'));
-    const depts = Object.keys(DEPT_NAME).filter(k => people.some(p => p.dept === k)).map(k => ({ k, t: DEPT_NAME[k] }));
+    const people = staff().map(x => ({ id: x.id, name: x.name, dept: deptOf(x), depts: deptsOf(x), unit: x.department || '', jobTitle: x.jobTitle || '' })).sort((a, b) => String(a.name).localeCompare(b.name, 'ar'));
+    const depts = Object.keys(DEPT_NAME).filter(k => people.some(p => p.depts.includes(k))).map(k => ({ k, t: DEPT_NAME[k] }));
     send(res, 200, { notices: list, people, depts, admin: canNoticeAdmin(e), senders: canNoticeAdmin(e) ? noticeSenders() : undefined });
   });
   route('POST', '/api/mobile/office/notices', async (req, res, url) => {

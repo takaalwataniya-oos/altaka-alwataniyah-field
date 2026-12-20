@@ -266,9 +266,21 @@ function autoProfile(e) {
   return 'office';
 }
 function profileOf(e) { return PROFILES[e.profile] ? e.profile : autoProfile(e); }
+// الانتماء لأكثر من قسم/إدارة (2026-12-20): أقسام إضافية للموظف بجانب قسمه الأساسي
+function cleanDepts(v, primary) {
+  const p = String(primary || '').trim(), seen = new Set();
+  return (Array.isArray(v) ? v : []).map(x => String(x == null ? '' : x).trim().slice(0, 120))
+    .filter(x => x && x !== p && !seen.has(x) && seen.add(x)).slice(0, 8);
+}
 function permsOf(e) {
   const pr = profileOf(e);
-  const list = pr === 'custom' ? (e.perms || []) : PROFILES[pr].perms;
+  let list = pr === 'custom' ? (e.perms || []) : PROFILES[pr].perms;
+  // الملف التلقائي: صلاحيات كل قسم ينتمي إليه الموظف (الأساسي والإضافية)
+  if (!PROFILES[e.profile] && Array.isArray(e.extraDepartments) && e.extraDepartments.length) {
+    const set = new Set(list);
+    e.extraDepartments.forEach(d => PROFILES[autoProfile(Object.assign({}, e, { department: d }))].perms.forEach(k => set.add(k)));
+    list = Object.keys(PERMS).filter(k => set.has(k));
+  }
   const out = list.filter(k => PERMS[k]);
   if (e.erpUser && !out.includes('erp')) out.push('erp');
   (e.extraPerms || []).forEach(k => { if (EXTRA_PERMS.includes(k) && !out.includes(k)) out.push(k); });
@@ -286,7 +298,7 @@ function cleanPerms(b, it) {
   if (it.profile !== 'custom') delete it.perms;
   if (Array.isArray(b.extraPerms)) it.extraPerms = b.extraPerms.filter(k => EXTRA_PERMS.includes(k));
 }
-function pubEmployee(e) { return { id: e.id, code: e.code, name: e.name, department: e.department, jobTitle: e.jobTitle, phone: e.phone, email: e.email || '', erpUser: e.erpUser || '', source: e.source || '', profile: profileOf(e), profileAuto: !PROFILES[e.profile], perms: permsOf(e), extraPerms: e.extraPerms || [], sysAdmin: isSysAdmin(e) }; }
+function pubEmployee(e) { return { id: e.id, code: e.code, name: e.name, department: e.department, extraDepartments: e.extraDepartments || [], jobTitle: e.jobTitle, phone: e.phone, email: e.email || '', erpUser: e.erpUser || '', source: e.source || '', profile: profileOf(e), profileAuto: !PROFILES[e.profile], perms: permsOf(e), extraPerms: e.extraPerms || [], sysAdmin: isSysAdmin(e) }; }
 
 /* ---------------- الإشعارات (من الإدارة الهندسية / الإدارة العليا عبر ERP) ---------------- */
 function noticeFor(n, emp) { return n.active !== false && (n.audience === 'all' || (n.codes || []).includes(String(emp.code))); }
@@ -886,6 +898,7 @@ crud('employees', 'E', (it, b, isNew) => {
   if (isNew && !b.pin) return 'الرمز السري مطلوب للموظف الجديد';
   Object.assign(it, { code: String(b.code).trim(), name: b.name.trim(), department: b.department || '', jobTitle: b.jobTitle || '', phone: b.phone || '', email: String(b.email || '').trim(), active: b.active !== false });
   if (b.erpUser !== undefined) it.erpUser = String(b.erpUser || '').trim() || undefined;
+  if (b.extraDepartments !== undefined || it.extraDepartments) { const xd = cleanDepts(b.extraDepartments !== undefined ? b.extraDepartments : it.extraDepartments, it.department); if (xd.length) it.extraDepartments = xd; else delete it.extraDepartments; }
   cleanPerms(b, it);
   if (b.pin) { if (String(b.pin).length < 4) return 'الرمز السري 4 أرقام على الأقل'; it.pinHash = hashPin(b.pin); db.sessions = db.sessions.filter(s => s.employeeId !== it.id); }
 });
