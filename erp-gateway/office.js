@@ -1388,6 +1388,32 @@ module.exports = function office(ctx) {
     return null;
   }
   // مزامنة الاستمارات والطلبات المعتمدة من ERP
+  /* (2026-12-20) أرشيف المشاريع يعرض استمارات التنفيذ ومتابعة أعمال التنفيذ فقط، بكل بياناتها */
+  const EXEC_RE = /متابعة\s*أعمال\s*التنفيذ|استمارة\s*(ال)?تنفيذ|معلومات\s*التنفيذ|تقرير\s*(ال)?تنفيذ/;
+  function execInfo(q, def) {
+    const data = q.data || {}, out = [], cust = {};
+    (def.fields || []).forEach(fd => {
+      if (!fd || !fd.k || /^(files|emp|sig|signature)$/.test(String(fd.t || ''))) return;
+      const v = data[fd.k], lb = clip(fd.l || fd.label || fd.k, 120);
+      if (v == null || v === '' || (Array.isArray(v) && !v.length)) return;
+      if (Array.isArray(v)) {
+        const rows = v.filter(r => Array.isArray(r) ? r.some(c => String(c || '').trim()) : String(r || '').trim()).slice(0, 60)
+          .map(r => (Array.isArray(r) ? r : [r]).map(c => clip(String(c == null ? '' : c), 300)));
+        if (rows.length) out.push({ l: lb, cols: (fd.cols || []).map(c => clip(c, 80)), rows });
+      } else {
+        const t = clip(typeof v === 'object' ? JSON.stringify(v) : String(v), 2000).replace(/¦FF[A-Za-z0-9_-]+¦(img|vid|file)/g, '').trim();
+        if (!t) return;
+        out.push({ l: lb, v: t });
+        if (!cust.name && /اسم\s*(ال)?(زبون|عميل)/.test(lb)) cust.name = t;
+        else if (!cust.phone && /(رقم|هاتف)\s*(ال)?(زبون|عميل)|^الهاتف/.test(lb)) cust.phone = t;
+        else if (!cust.addr && /موقع|عنوان/.test(lb)) cust.addr = t;
+        else if (!cust.lead && /اسم\s*المسؤول/.test(lb)) cust.lead = t;
+        else if (!cust.rate && /تقييم/.test(lb)) cust.rate = t;
+        else if (!cust.size && /حجم\s*المنظومة|سعة/.test(lb)) cust.size = t;
+      }
+    });
+    return { info: out, cust };
+  }
   /* ربط ملف الأرشيف بمشروعه: رقم المشروع أو اسم الزبون (4 أحرف فأكثر) داخل نص الطلب أو الكتاب */
   function arcProjectOf(text) {
     const t = String(text || ''); if (!t) return '';
@@ -1435,6 +1461,7 @@ module.exports = function office(ctx) {
         date: String(q.decidedAt || q.createdAt || '').slice(0, 10), deptKey, deptName: DEPT_NAME[deptKey] || (du && du.nameAr) || '',
         unitName: formKey !== 'LEG' && un && du && un.id !== du.id && keyOfUnit(unitId) === deptKey ? un.nameAr : '', who: ownerName, by: (q.decidedBy && q.decidedBy.name) || '', files,
         vis: visFor(deptKey, title, owner), projectId: arcProjectOf(JSON.stringify(q.data || q.values || q.fields || q)) || (old && old.projectId) || '', addedAt: (old && old.addedAt) || nowIso() };
+      if (EXEC_RE.test(title)) { const x = execInfo(q, def); ARC().items[key].exec = 1; ARC().items[key].info = x.info; ARC().items[key].cust = x.cust; }
       if (!old) n++;
     });
     ARC().syncAt[e.id] = nowIso(); save();
@@ -1475,7 +1502,9 @@ module.exports = function office(ctx) {
     let relinked = 0;
     Object.values(ARC().items).forEach(it => { if (!it.projectId && !it.pjChk) { it.pjChk = 1; it.projectId = arcProjectOf((it.title || '') + ' ' + (it.who || '')); relinked++; } });
     if (relinked) save();
-    const items = Object.values(ARC().items).filter(it => arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind,
+    const onlyExec = url.searchParams.get('kind') === 'exec';
+    const items = Object.values(ARC().items).filter(it => arcVisible(e, it) && (!onlyExec || it.exec || EXEC_RE.test(it.title || ''))).map(it => ({ id: it.id, kind: it.kind,
+      exec: !!it.exec, cust: it.cust || {}, info: onlyExec ? (it.info || []) : undefined,
       projectId: it.projectId || '', projectNo: (PJ[it.projectId] && PJ[it.projectId].no) || '', no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
       unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
     send(res, 200, { items, access: (isTop(e) || isSysAdmin(e)) ? 'all' : (isMgr(e) ? 'dept' : 'none'), depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
