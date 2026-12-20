@@ -1367,9 +1367,13 @@ module.exports = function office(ctx) {
   const normA = v => String(v || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
   function deptKeyOfName(n) { const s = String(n || ''); for (const [k, re] of DEPT_RE) if (re.test(s)) return k; return ''; }
   // الحماية: من يرى العنصر
+  /* (2026-12-20) أُغلق الأرشيف العام: الإدارة العليا ومدير النظام يرون كل الملفات، ومدير كل إدارة يرى ملفات إدارته فقط،
+     وبقية الموظفين لا يرون شيئاً. الملفات صارت تُعرض داخل «أرشيف المشاريع» في المكتب. */
   function arcVisible(e, it) {
-    if (!it || !it.vis) return true;
+    if (!e || !it) return false;
     if (isTop(e) || isSysAdmin(e)) return true;
+    if (!isMgr(e) || !inDept(e, it.deptKey)) return false;
+    if (!it.vis) return true;
     const v = it.vis;
     if ((v.depts || []).some(k => inDept(e, k))) return true;
     if (v.ownerCode && String(e.code || '') === String(v.ownerCode)) return true;
@@ -1384,6 +1388,17 @@ module.exports = function office(ctx) {
     return null;
   }
   // مزامنة الاستمارات والطلبات المعتمدة من ERP
+  /* ربط ملف الأرشيف بمشروعه: رقم المشروع أو اسم الزبون (4 أحرف فأكثر) داخل نص الطلب أو الكتاب */
+  function arcProjectOf(text) {
+    const t = String(text || ''); if (!t) return '';
+    let hit = '';
+    for (const p of db().projects || []) {
+      if (p.no && String(p.no).length >= 3 && t.includes(String(p.no))) return p.id;
+      const cn = String((p.customer && p.customer.name) || '').trim();
+      if (!hit && cn.length >= 4 && t.includes(cn)) hit = p.id;
+    }
+    return hit;
+  }
   async function arcSync(e, token, port) {
     const H = { 'X-NE-Client': 'g' + nodeCrypto.randomBytes(4).toString('hex') };
     const [ld, tr] = await Promise.all([erpGetJson(port, token, '/api/hrms/load', H), erpGetJson(port, token, '/api/org/tree')]);
@@ -1419,7 +1434,7 @@ module.exports = function office(ctx) {
       ARC().items[key] = { id: key, kind: /^\s*أمر/.test(title) ? 'o' : 'f', ref: id, no: q.number || '', code: q.code || def.code || '', title,
         date: String(q.decidedAt || q.createdAt || '').slice(0, 10), deptKey, deptName: DEPT_NAME[deptKey] || (du && du.nameAr) || '',
         unitName: formKey !== 'LEG' && un && du && un.id !== du.id && keyOfUnit(unitId) === deptKey ? un.nameAr : '', who: ownerName, by: (q.decidedBy && q.decidedBy.name) || '', files,
-        vis: visFor(deptKey, title, owner), addedAt: (old && old.addedAt) || nowIso() };
+        vis: visFor(deptKey, title, owner), projectId: arcProjectOf(JSON.stringify(q.data || q.values || q.fields || q)) || (old && old.projectId) || '', addedAt: (old && old.addedAt) || nowIso() };
       if (!old) n++;
     });
     ARC().syncAt[e.id] = nowIso(); save();
@@ -1450,14 +1465,20 @@ module.exports = function office(ctx) {
     if (/^LEG/i.test(String(F.deptCode || '')) || /قانون/.test(String(j.dept || ''))) deptKey = 'leg';
     ARC().items[key] = { id: key, kind: 'l', ref: letterId, no: j.number || number, code: '', title: clip(j.subject, 300), date: clip(j.date, 20), deptKey, deptName: DEPT_NAME[deptKey] || clip(j.dept, 160),
       unitName: clip(F.unitName, 160), who: clip(F.party, 200), by: clip(j.issuedBy, 160), status: j.outcome,
-      files: [fobj].concat(((old && old.files) || []).filter(x => x.src === 'arc')).slice(0, 5), vis: deptKey === 'leg' ? { kind: 'leg', depts: ['leg'] } : null, addedAt: (old && old.addedAt) || nowIso() };
+      files: [fobj].concat(((old && old.files) || []).filter(x => x.src === 'arc')).slice(0, 5), vis: deptKey === 'leg' ? { kind: 'leg', depts: ['leg'] } : null,
+      projectId: arcProjectOf(clip(j.subject, 300) + ' ' + clip(F.party, 200)) || (old && old.projectId) || '', addedAt: (old && old.addedAt) || nowIso() };
     save(); send(res, 200, { ok: true });
   });
   route('GET', '/api/mobile/office/arc/list', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
-    const items = Object.values(ARC().items).filter(it => arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind, no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
+    const PJ = Object.fromEntries((db().projects || []).map(p => [p.id, p]));
+    let relinked = 0;
+    Object.values(ARC().items).forEach(it => { if (!it.projectId && !it.pjChk) { it.pjChk = 1; it.projectId = arcProjectOf((it.title || '') + ' ' + (it.who || '')); relinked++; } });
+    if (relinked) save();
+    const items = Object.values(ARC().items).filter(it => arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind,
+      projectId: it.projectId || '', projectNo: (PJ[it.projectId] && PJ[it.projectId].no) || '', no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
       unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
-    send(res, 200, { items, depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
+    send(res, 200, { items, access: (isTop(e) || isSysAdmin(e)) ? 'all' : (isMgr(e) ? 'dept' : 'none'), depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
   });
   route('GET', '/api/mobile/office/arc/file/:item/:fid', (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
