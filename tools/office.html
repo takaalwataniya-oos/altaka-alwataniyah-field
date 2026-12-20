@@ -365,15 +365,36 @@ function openForm(p,key){
   if(ed)$('[data-sv]',bg).onclick=async function(){var b=this;b.disabled=true;try{var j=await api('/projects/'+p.id+'/form',{json:{key:key,data:readForm(box,data)}});toast('حُفظت '+FORMS[key].t);bg.remove();viewProject(j.project.id)}catch(e){toast(e.message,true);b.disabled=false}};
 }
 async function viewArchive(){
+  if(F.ast==='docs')return viewArcDocs();
   var j=await api('/projects?scope=archive'),all=j.projects;
   var list=all.filter(function(p){return (!F.ast||p.stage===F.ast)&&(!F.aq||(p.no+' '+p.customer.name+' '+p.customer.phone+' '+p.type).indexOf(F.aq)>=0)});
   render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة — متاح لجميع الموظفين للاطلاع'+(S.me.mkt?'. ملفات التنفيذ المؤرشفة بعد موافقة الجودة متاحة لإدارة المبيعات والتسويق':''),S.me.mkt?'<button class="ne-btn" id="mkCsv">⬇ تصدير بيانات المشاريع المنفّذة للتسويق</button>':'')+tabs('archive')+
-   '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(!F.ast?' pri':'')+'" data-a="">الكل ('+all.length+')</button><button class="ne-btn sm'+(F.ast==='done'?' pri':'')+'" data-a="done">منفّذ</button><button class="ne-btn sm'+(F.ast==='cancelled'?' pri':'')+'" data-a="cancelled">ملغى</button></div><input class="ne-input" id="aQ" placeholder="بحث" value="'+esc(F.aq||'')+'" style="max-width:260px"></header>'+
+   '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(!F.ast?' pri':'')+'" data-a="">الكل ('+all.length+')</button><button class="ne-btn sm'+(F.ast==='done'?' pri':'')+'" data-a="done">منفّذ</button><button class="ne-btn sm'+(F.ast==='cancelled'?' pri':'')+'" data-a="cancelled">ملغى</button><button class="ne-btn sm" data-a="docs">📂 استمارات وكتب المشاريع</button></div><input class="ne-input" id="aQ" placeholder="بحث" value="'+esc(F.aq||'')+'" style="max-width:260px"></header>'+
    (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>الحالة</th><th>السعر</th><th class="hide-sm">التاريخ</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'</td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+(p.execArchived?' <span class="ne-chip" title="ملف التنفيذ مؤرشف بعد موافقة الجودة">🗄 ملف التنفيذ</span>':'')+'</td><td>'+(p.total?money(p.total):'—')+'</td><td class="hide-sm">'+dmy(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>الأرشيف فارغ</b></div>')+'</div>');
   if($('#mkCsv'))$('#mkCsv').onclick=function(){downloadAuth('/marketing/archive?format=csv','بيانات-المشاريع-المنفذة.csv')};
   $$('[data-a]').forEach(function(b){b.onclick=function(){F.ast=b.dataset.a;viewArchive()}});
   $('#aQ').oninput=function(){F.aq=this.value.trim();clearTimeout(F.t);F.t=setTimeout(function(){viewArchive().then(function(){var q=$('#aQ');q.focus();q.setSelectionRange(q.value.length,q.value.length)})},350)};
   $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
+}
+
+// (2026-12-20) استمارات وطلبات وأوامر وكتب المشاريع المعتمدة (انتقلت من الأرشيف العام) — لكل الموظفين
+var ARK={l:['كتاب','blue'],f:['استمارة / طلب','green'],o:['أمر','amber']};
+function arcFile(it,f,dl){return fileUrl('/api/mobile/office/arc/file/'+encodeURIComponent(it.id)+'/'+encodeURIComponent(f.id))+(dl?'&dl=1':'')}
+async function viewArcDocs(){
+  if(!F.adSync&&PW&&PW.__neArcSync){F.adSync=1;try{await Promise.race([PW.__neArcSync(),new Promise(function(r){setTimeout(r,8000)})])}catch(e){}}
+  var j=await api('/arc/list?scope=proj'),all=j.items||[],q=(F.aq||'');
+  var list=all.filter(function(it){return (!F.adk||it.deptKey===F.adk)&&(!q||[it.no,it.title,it.who,it.by,it.code,it.deptName,it.unitName].join(' ').indexOf(q)>=0)}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
+  var dks={};all.forEach(function(it){dks[it.deptKey]=it.deptName});
+  render(head('arch','أرشيف المشاريع','الاستمارات والطلبات والأوامر والكتب المعتمدة لإدارات العمليات والهندسية والمبيعات والمشتريات — متاحة لجميع الموظفين للاطلاع')+tabs('archive')+
+   '<div class="ne-card"><header><div class="row"><button class="ne-btn sm" data-a="">المشاريع</button><button class="ne-btn sm pri" data-a="docs">📂 استمارات وكتب المشاريع ('+all.length+')</button><select class="ne-input" id="adK" style="max-width:220px"><option value="">كل الإدارات</option>'+Object.keys(dks).map(function(k){return '<option value="'+esc(k)+'"'+(F.adk===k?' selected':'')+'>'+esc(dks[k])+'</option>'}).join('')+'</select></div><input class="ne-input" id="aQ" placeholder="بحث بالرقم أو الموضوع أو الاسم" value="'+esc(q)+'" style="max-width:260px"></header>'+
+   (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>النوع</th><th>الرقم</th><th>العنوان / الموضوع</th><th class="hide-sm">الإدارة / القسم</th><th>التاريخ</th><th class="hide-sm">مقدّم / الجهة</th><th>الملفات</th></tr></thead><tbody>'+list.map(function(it){var k=ARK[it.kind]||['وثيقة','blue'];return '<tr class="clk" data-ad="'+esc(it.id)+'"><td><span class="ne-chip '+k[1]+'">'+k[0]+'</span></td><td><bdi>'+esc(it.no)+'</bdi></td><td>'+esc(it.title)+(it.code?'<div class="ne-small muted">'+esc(it.code)+'</div>':'')+'</td><td class="hide-sm">'+esc(it.deptName)+(it.unitName?' — '+esc(it.unitName):'')+'</td><td>'+dmy(it.date)+'</td><td class="hide-sm">'+esc(it.who)+'</td><td>'+(it.files.length?'📎 '+it.files.length:'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>لا توجد وثائق</b>'+(q||F.adk?'لا نتائج لهذه التصفية':'تظهر هنا الوثائق المعتمدة الخاصة بالمشاريع')+'</div>')+'</div>');
+  $$('[data-a]').forEach(function(b){b.onclick=function(){F.ast=b.dataset.a;viewArchive()}});
+  $('#adK').onchange=function(){F.adk=this.value;viewArcDocs()};
+  $('#aQ').oninput=function(){F.aq=this.value.trim();clearTimeout(F.t);F.t=setTimeout(function(){viewArcDocs().then(function(){var x=$('#aQ');x.focus();x.setSelectionRange(x.value.length,x.value.length)})},350)};
+  $$('[data-ad]').forEach(function(r){r.onclick=function(){var it=all.filter(function(x){return x.id===r.dataset.ad})[0];if(!it)return;
+    var row=function(k,v){return v?'<div><span>'+k+': </span><b>'+esc(v)+'</b></div>':''};
+    var fl=it.files.length?it.files.map(function(f){return '<div class="row" style="border:1px solid #e3ebe7;border-radius:10px;padding:8px 10px;margin-top:8px"><span style="flex:1">'+(f.type==='img'?'🖼 ':f.type==='vid'?'🎬 ':'📄 ')+esc(f.name)+'</span><a class="ne-btn sm" target="_blank" rel="noopener" href="'+arcFile(it,f)+'">معاينة</a><a class="ne-btn sm pri" href="'+arcFile(it,f,1)+'">تنزيل</a></div>'}).join(''):'<div class="ne-small muted">لا توجد مرفقات</div>';
+    dialog((ARK[it.kind]||['وثيقة'])[0]+(it.no?' \u2066'+it.no+'\u2069':''),'<div class="kv">'+row('العنوان',it.title)+row('الرمز',it.code)+row('الإدارة',it.deptName)+row('القسم',it.unitName)+row('التاريخ',dmy(it.date))+row(it.kind==='l'?'الجهة':'مقدّم الطلب',it.who)+row('اعتمده',it.by)+'</div><h3 class="mt">الملفات</h3>'+fl,'')}});
 }
 
 async function downloadAuth(p,name){

@@ -90,7 +90,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e), generalArc: canGeneralArc(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -1383,6 +1383,13 @@ module.exports = function office(ctx) {
     if (PERS_RE.test(title)) return Object.assign({ kind: 'pers', depts: [...new Set(['adm', owner.ownerDept].filter(Boolean))] }, owner);
     return null;
   }
+  /* (2026-12-20) بقرار المستخدم:
+     · ما يخص المشاريع في الأرشيف العام (استمارات وطلبات وأوامر وكتب إدارات العمليات والهندسية والمبيعات والمشتريات، غير المقيّدة)
+       يُعرض في «أرشيف المشاريع» لكل الموظفين بدل الأرشيف العام. التصنيف يُحسب عند العرض، ولا تُعدَّل البيانات المحفوظة.
+     · الأرشيف العام (الباقي) للإدارة العليا ومدير النظام ومدراء الأقسام فقط. */
+  const PROJ_DEPTS = ['ops', 'eng', 'sales', 'pur'];
+  function isProjDoc(it) { return !!it && !it.vis && PROJ_DEPTS.includes(it.deptKey); }
+  function canGeneralArc(e) { return !!e && (isTop(e) || isSysAdmin(e) || isMgr(e)); }
   // مزامنة الاستمارات والطلبات المعتمدة من ERP
   async function arcSync(e, token, port) {
     const H = { 'X-NE-Client': 'g' + nodeCrypto.randomBytes(4).toString('hex') };
@@ -1455,13 +1462,17 @@ module.exports = function office(ctx) {
   });
   route('GET', '/api/mobile/office/arc/list', (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
-    const items = Object.values(ARC().items).filter(it => arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind, no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
-      unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
-    send(res, 200, { items, depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
+    // scope: general (الأرشيف العام، الافتراضي) · proj (وثائق المشاريع لكل الموظفين) · all (الاثنان، للمخوَّلين — يستعمله استكمال الكتب القديمة)
+    const scope = ['proj', 'all'].includes(url.searchParams.get('scope')) ? url.searchParams.get('scope') : 'general';
+    if (scope !== 'proj' && !canGeneralArc(e)) return send(res, 403, { error: 'forbidden', message: 'الأرشيف العام للإدارة العليا ومدراء الأقسام فقط. وثائق المشاريع في «أرشيف المشاريع».' });
+    const inScope = it => scope === 'all' || (scope === 'proj' ? isProjDoc(it) : !isProjDoc(it));
+    const items = Object.values(ARC().items).filter(it => inScope(it) && arcVisible(e, it)).map(it => ({ id: it.id, kind: it.kind, no: it.no, code: it.code, title: it.title, date: it.date, deptKey: it.deptKey, deptName: it.deptName,
+      unitName: it.unitName, who: it.who, by: it.by, status: it.status || '', restricted: !!it.vis, proj: isProjDoc(it), files: (it.files || []).map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size || 0 })) }));
+    send(res, 200, { items, scope, depts: [['top', 'الإدارة العليا']].concat(DEPTS.map(d => [d.k, d.t])), syncAt: ARC().syncAt[e.id] || '' });
   });
   route('GET', '/api/mobile/office/arc/file/:item/:fid', (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
-    const it = ARC().items[prm.item]; if (!it || !arcVisible(e, it)) return send(res, 404, { error: 'not_found' });
+    const it = ARC().items[prm.item]; if (!it || !arcVisible(e, it) || !(isProjDoc(it) || canGeneralArc(e))) return send(res, 404, { error: 'not_found' });
     const f = (it.files || []).find(x => x.id === prm.fid); if (!f) return send(res, 404, { error: 'not_found' });
     const p = f.src === 'ff' ? ((db().formFiles.find(x => x.id === f.id) || {}).path) : f.path;
     if (!p) return send(res, 404, { error: 'not_found', message: 'الملف غير موجود على الخادم' });

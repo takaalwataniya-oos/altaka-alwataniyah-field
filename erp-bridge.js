@@ -138,14 +138,14 @@
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
     { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' },
     { h: 'notices', t: 'إرسال إشعار / تبليغ', i: ICO.bell, need: 'notice' },
-    { h: 'pubarc', t: 'الأرشيف العام', i: ICO.arch, fn: function () { if (window.neArchiveByDept) window.neArchiveByDept(); } }
+    { h: 'pubarc', t: 'الأرشيف العام', i: ICO.arch, need: 'generalArc', fn: function () { if (window.neArchiveByDept) window.neArchiveByDept(); } }
   ];
   function org() { return (NE.field && NE.field.org) || null; }
   function fieldPerms() { return (NE.field && NE.field.perms) || []; }
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : x.need === 'generalArc' ? !!o.generalArc : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
@@ -1385,7 +1385,7 @@
   window.__neArcBackfill = function () {
     if (arcBfBusy || !(NE.getToken && NE.getToken()) || !window.NEPrint || !window.NEPrint.letterHtml) return Promise.resolve(0);
     arcBfBusy = true;
-    return fieldLogin().then(function () { return gw('GET', '/arc/list'); }).then(function (j) {
+    return fieldLogin().then(function () { return gw('GET', '/arc/list?scope=all'); }).then(function (j) {
       var have = {}; (j.items || []).forEach(function (it) { if (it.kind === 'l') have[String(it.no).toUpperCase()] = 1; });
       return erpGet('/api/archive?page=1&pageSize=100').then(function (a) {
         var todo = ((a && a.items) || []).filter(function (x) { return x.letterId && x.letterNumber && !have[String(x.letterNumber).toUpperCase()]; }).slice(0, 8), n = 0;
@@ -2657,7 +2657,8 @@
     document.head.appendChild(s);
   }
 
-  /* (2026-12-16) المصدر صار الأرشيف العام في البوابة: كل موظف يرى ما اعتُمد من كل الإدارات ويعاين المرفقات وينزّلها،
+  /* (2026-12-20) الأرشيف العام للإدارة العليا ومدير النظام ومدراء الأقسام فقط؛ وثائق المشاريع انتقلت إلى «أرشيف المشاريع» في المكتب.
+     (2026-12-16) المصدر صار الأرشيف العام في البوابة: كل موظف يرى ما اعتُمد من كل الإدارات ويعاين المرفقات وينزّلها،
      عدا المستثنى (الرواتب والأمور المالية الشخصية، وطلبات الموظفين الشخصية، والشؤون القانونية) فيراه أصحابه فقط. */
   function gtok() { return window.__NE && window.__NE.field && window.__NE.field.token; }
   function gget(p) { return fetch('/api/mobile/office' + p, { headers: { Authorization: 'Bearer ' + gtok() } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'تعذّر جلب الأرشيف'); return j; }); }); }
@@ -2720,7 +2721,9 @@
     dv.querySelector('[data-k="cx"]').onclick = function () { dv.remove(); };
     dv.onclick = function (ev) { if (ev.target === dv) dv.remove(); };
   }
+  function arcAllowed() { var o = window.__NE && window.__NE.field && window.__NE.field.org; return !o || !!o.generalArc; }
   function open() {
+    if (!arcAllowed()) { alert('الأرشيف العام للإدارة العليا ومدراء الأقسام فقط.\nوثائق المشاريع المعتمدة تجدها في «أرشيف المشاريع» ضمن المكتب.'); return; }
     css(); if (document.getElementById('ne-ad')) return;
     var b = document.createElement('div'); b.id = 'ne-ad';
     b.innerHTML = '<div class="bx"><div class="hd"><b>🗂 الأرشيف العام — كل الإدارات والأقسام</b><button type="button" data-k="x">✕ إغلاق</button></div><div class="bd"><div class="tr"></div><div class="mn">' +
@@ -2737,7 +2740,7 @@
   }
   window.neArchiveByDept = open;
   function tabBtn() {
-    if (!/^#\/archive(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-ad-btn')) return;
+    if (!/^#\/archive(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-ad-btn') || !arcAllowed()) return;
     var main = document.querySelector('#root main'); if (!main) return;
     var h = main.querySelector('h1, h2'); if (!h) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-ad-btn';

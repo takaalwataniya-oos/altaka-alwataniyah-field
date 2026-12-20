@@ -30,8 +30,14 @@ function request(port, method, p, { body, headers } = {}) {
   });
 }
 
-async function startServer(script, envKey, readyPath) {
+// files: { 'db.json': '...', 'media/x/y.pdf': Buffer } تُكتب في مجلد البيانات قبل تشغيل الخادم (لبيانات تأتي من ERP في الواقع)
+async function startServer(script, envKey, readyPath, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'altaka-test-'));
+  for (const [rel, data] of Object.entries(files || {})) {
+    const fp = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    fs.writeFileSync(fp, data);
+  }
   const port = await freePort();
   const child = spawn(process.execPath, [script], { env: Object.assign({}, process.env, { [envKey]: dir, PORT: String(port) }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
