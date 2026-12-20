@@ -332,6 +332,7 @@ async function viewProject(id){
   render(head('proj','مشروع \u2066'+p.no+'\u2069 — '+p.customer.name,chipStage(p)+' &nbsp; '+esc(p.type),'<button class="ne-btn" id="pAll">🖨 طباعة ملف المشروع</button><a class="ne-btn" href="#'+(arch?'archive':'projects')+'">→ رجوع</a>')+stp+act+
    '<div class="ne-card"><header><h2>بيانات المشروع</h2></header><div class="bd">'+info+'</div></div>'+
    '<div class="ne-card"><header><h2>الاستمارات</h2><small>تُملأ في مرحلتها وتُطبع على ورق الشركة</small></header><div class="bd">'+forms+'</div></div>'+
+   (p.execArchive?'<div class="ne-card"><header><h2>🗄 ملف التنفيذ المؤرشف</h2><small>أُرشف بعد موافقة قسم الجودة</small>'+(p.can.dossier?'<button class="ne-btn sm pri" id="pDos">فتح ملف التنفيذ</button>':'')+'</header><div class="bd"><div class="kv"><div><span>موافقة الجودة: </span><b>'+esc(p.execArchive.byName)+'</b> <small>('+esc(p.execArchive.byDept||'')+')</small> · '+when(p.execArchive.at)+'</div><div><span>الاستمارات: </span>'+(p.execArchive.forms.length?p.execArchive.forms.map(function(k){return esc((FORMS[k]||{}).t||k)}).join('، '):'—')+'</div><div><span>المرفقات: </span>'+p.execArchive.files+'</div><div><span>استمارات/تقارير التنفيذ الميدانية: </span>'+p.execArchive.field+'</div>'+(p.execArchive.note?'<div><span>ملاحظة الجودة: </span>'+esc(p.execArchive.note)+'</div>':'')+'</div>'+(p.can.dossier?'':'<div class="ne-small muted mt">تفاصيل ملف التنفيذ متاحة لإدارة المبيعات والتسويق والإدارة العليا وأقسام التنفيذ والجودة.</div>')+'</div></div>':'')+
    '<div class="ne-card"><header><h2>الملفات والتقارير المرفقة</h2>'+(p.can.upload?'<label class="ne-btn sm pri">+ إرفاق ملفات<input type="file" id="pUp" multiple hidden></label>':'')+'</header><div class="bd">'+files+'</div></div>'+
    rt+
    '<div class="ne-card"><header><h2>السجل والملاحظات</h2></header><div class="bd"><div class="row mb"><input class="ne-input" id="cNote" placeholder="أضف ملاحظة أو تواصلاً حول المشروع" style="flex:1"><button class="ne-btn" id="cGo">إضافة</button></div>'+log+'</div></div>');
@@ -344,6 +345,7 @@ async function viewProject(id){
     if(a==='survey_done'){var r=$('input[name=nd]:checked');if(!r)return toast('حدّد هل يحتاج المشروع إلى تصميم',true);body.needDesign=r.value==='1'}
     if(a==='reject'&&!confirm('تأكيد: رفض الزبون ونقل المشروع إلى الأرشيف كمشروع ملغى؟'))return;
     b.disabled=true;try{await api('/projects/'+p.id+'/action',{json:body});toast('تم');viewProject(p.id)}catch(e){toast(e.message,true);b.disabled=false}}});
+  if($('#pDos'))$('#pDos').onclick=function(){openDossier(p.id)};
   $$('[data-form]').forEach(function(b){b.onclick=function(){openForm(p,b.dataset.form)}});
   $$('[data-pform]').forEach(function(b){b.onclick=function(){printForm(b.dataset.pform,p)}});
   $('#pAll').onclick=function(){var ks=Object.keys(FORMS).filter(function(k){return p.forms[k]});var body='<div class="ttl">ملف المشروع '+esc(p.no)+'</div>'+'<table class="ft"><tr><td class="l">الزبون</td><td>'+esc(p.customer.name)+' · '+esc(p.customer.phone||'')+'</td></tr><tr><td class="l">العنوان</td><td>'+esc(p.customer.address||'')+'</td></tr><tr><td class="l">نوع المشروع</td><td>'+esc(p.type)+'</td></tr><tr><td class="l">المرحلة</td><td>'+esc(p.stageName)+'</td></tr></table>'+
@@ -365,12 +367,47 @@ function openForm(p,key){
 async function viewArchive(){
   var j=await api('/projects?scope=archive'),all=j.projects;
   var list=all.filter(function(p){return (!F.ast||p.stage===F.ast)&&(!F.aq||(p.no+' '+p.customer.name+' '+p.customer.phone+' '+p.type).indexOf(F.aq)>=0)});
-  render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة — متاح لجميع الموظفين للاطلاع')+tabs('archive')+
+  render(head('arch','أرشيف المشاريع','المشاريع المنفّذة والملغاة — متاح لجميع الموظفين للاطلاع'+(S.me.mkt?'. ملفات التنفيذ المؤرشفة بعد موافقة الجودة متاحة لإدارة المبيعات والتسويق':''),S.me.mkt?'<button class="ne-btn" id="mkCsv">⬇ تصدير بيانات المشاريع المنفّذة للتسويق</button>':'')+tabs('archive')+
    '<div class="ne-card"><header><div class="row"><button class="ne-btn sm'+(!F.ast?' pri':'')+'" data-a="">الكل ('+all.length+')</button><button class="ne-btn sm'+(F.ast==='done'?' pri':'')+'" data-a="done">منفّذ</button><button class="ne-btn sm'+(F.ast==='cancelled'?' pri':'')+'" data-a="cancelled">ملغى</button></div><input class="ne-input" id="aQ" placeholder="بحث" value="'+esc(F.aq||'')+'" style="max-width:260px"></header>'+
-   (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>الحالة</th><th>السعر</th><th class="hide-sm">التاريخ</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'</td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+'</td><td>'+(p.total?money(p.total):'—')+'</td><td class="hide-sm">'+dmy(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>الأرشيف فارغ</b></div>')+'</div>');
+   (list.length?'<div style="overflow-x:auto"><table class="ne-table"><thead><tr><th>الرقم</th><th>الزبون</th><th>النوع</th><th>الحالة</th><th>السعر</th><th class="hide-sm">التاريخ</th></tr></thead><tbody>'+list.map(function(p){return '<tr class="clk" data-p="'+p.id+'"><td><b><bdi>'+esc(p.no)+'</bdi></b></td><td>'+esc(p.customer.name)+'</td><td>'+esc(p.type)+'</td><td>'+chipStage(p)+(p.execArchived?' <span class="ne-chip" title="ملف التنفيذ مؤرشف بعد موافقة الجودة">🗄 ملف التنفيذ</span>':'')+'</td><td>'+(p.total?money(p.total):'—')+'</td><td class="hide-sm">'+dmy(p.updatedAt)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="ne-empty"><b>الأرشيف فارغ</b></div>')+'</div>');
+  if($('#mkCsv'))$('#mkCsv').onclick=function(){downloadAuth('/marketing/archive?format=csv','بيانات-المشاريع-المنفذة.csv')};
   $$('[data-a]').forEach(function(b){b.onclick=function(){F.ast=b.dataset.a;viewArchive()}});
   $('#aQ').oninput=function(){F.aq=this.value.trim();clearTimeout(F.t);F.t=setTimeout(function(){viewArchive().then(function(){var q=$('#aQ');q.focus();q.setSelectionRange(q.value.length,q.value.length)})},350)};
   $$('[data-p]').forEach(function(r){r.onclick=function(){location.hash='#p/'+r.dataset.p}});
+}
+
+async function downloadAuth(p,name){
+  try{var r=await fetch('/api/mobile/office'+p,{headers:{Authorization:'Bearer '+S.token}});if(!r.ok){var j={};try{j=await r.json()}catch(e){}throw new Error(j.message||('خطأ '+r.status))}
+   var b=await r.blob(),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},4000)}catch(e){toast(e.message,true)}
+}
+// ملف التنفيذ المؤرشف (بعد موافقة الجودة): للاطلاع والنسخ والطباعة لأغراض التسويق
+function dosVal(v){if(v==null||v==='')return '—';if(typeof v==='boolean')return v?'نعم':'لا';if(typeof v==='object')return esc(JSON.stringify(v));return esc(v)}
+function dosText(p,d){
+  var L=['مشروع '+p.no+' — '+p.customer.name,'نوع المشروع: '+p.type,'السعة: '+(p.capacity||'—'),'السعر الإجمالي: '+(p.total||'—'),'الهاتف: '+(p.customer.phone||'—'),'العنوان: '+(p.customer.address||'—')];
+  if(p.customer.gps)L.push('الموقع: '+p.customer.gps);
+  L.push('موافقة الجودة: '+d.approval.byName+' · '+when(d.approval.at));
+  var eq=(((d.forms.equip||{}).data||{}).rows)||[];eq=eq.filter(function(r){return r&&(r.count||r.model)});
+  if(eq.length){L.push('المعدات:');eq.forEach(function(r){L.push('  - '+[r.item,r.model,r.count?'×'+r.count:''].filter(Boolean).join(' '))})}
+  d.field.forEach(function(x){L.push(x.kind+': '+(x.title||'')+' — '+x.employeeName+' · '+when(x.at));if(x.values&&typeof x.values==='object')Object.keys(x.values).forEach(function(k){var v=x.values[k];if(v!==''&&v!=null&&typeof v!=='object')L.push('  '+k+': '+v)})});
+  return L.join('\n');
+}
+async function openDossier(id){
+  var j;try{j=await api('/projects/'+id+'/dossier')}catch(e){return toast(e.message,true)}
+  var p=j.project,d=j.dossier;
+  var fm=Object.keys(d.forms).map(function(k){return '<div class="it"><b>'+esc((FORMS[k]||{}).t||d.formNames[k]||k)+'</b><div class="ne-small muted">'+esc(d.forms[k].byName||'')+' · '+when(d.forms[k].at)+'</div><div class="row mt"><button class="ne-btn sm" data-dv="'+k+'">عرض</button><button class="ne-btn sm" data-dp="'+k+'">🖨 طباعة</button></div></div>'}).join('');
+  var fl=d.files.length?'<div class="files">'+d.files.map(function(f){return '<a target="_blank" rel="noopener" href="'+fileUrl('/api/mobile/office/projects/'+p.id+'/files/'+f.id)+'" title="'+esc(f.stageName)+' · '+esc(f.byName)+' · '+when(f.at)+'">📎 '+esc(f.label||f.name)+'</a>'}).join('')+'</div>':'<div class="ne-small muted">لا مرفقات في مرحلتي التنفيذ والجودة</div>';
+  var fd=d.field.length?d.field.map(function(x){
+    var vals=x.values&&typeof x.values==='object'?'<table class="ne-table"><tbody>'+Object.keys(x.values).map(function(k){return '<tr><td style="width:35%"><b>'+esc(k)+'</b></td><td>'+dosVal(x.values[k])+'</td></tr>'}).join('')+'</tbody></table>':'';
+    var ph=x.files.length?'<div class="files mt">'+x.files.map(function(f){var u=fileUrl('/api/mobile/office/projects/'+p.id+'/field/'+x.coll+'/'+x.id+'/'+f.i);return /^image\//.test(f.type||'')?'<a target="_blank" rel="noopener" href="'+u+'" title="'+esc(f.name)+'"><img src="'+u+'" alt="'+esc(f.name)+'" loading="lazy" style="width:110px;height:82px;object-fit:cover;border-radius:8px;border:1px solid #dde6e2"></a>':'<a target="_blank" rel="noopener" href="'+u+'">📎 '+esc(f.name)+'</a>'}).join('')+'</div>':'';
+    return '<div class="ne-card" style="margin:8px 0"><header><h2>'+esc(x.kind)+': '+esc(x.title)+'</h2><small>'+esc(x.employeeName)+' · '+when(x.at)+'</small></header><div class="bd">'+vals+(x.notes?'<div class="mt">'+esc(x.notes)+'</div>':'')+ph+'</div></div>'}).join(''):'<div class="ne-small muted">لا توجد استمارات تنفيذ ميدانية مرتبطة. تُربط تلقائياً عندما يكون «رقم العقد» في المهمة الميدانية = رقم المشروع ('+esc(p.no)+').</div>';
+  var body='<div class="kv"><div><span>الزبون: </span><b>'+esc(p.customer.name)+'</b></div><div><span>الهاتف: </span>'+esc(p.customer.phone||'—')+'</div><div><span>العنوان: </span>'+esc(p.customer.address||'—')+'</div><div><span>نوع المشروع: </span>'+esc(p.type)+'</div><div><span>السعة: </span>'+esc(p.capacity||'—')+'</div><div><span>السعر: </span>'+(p.total?money(p.total)+' د.ع':'—')+'</div><div><span>موافقة الجودة: </span><b>'+esc(d.approval.byName)+'</b> · '+when(d.approval.at)+'</div>'+(d.approval.note?'<div><span>ملاحظة الجودة: </span>'+esc(d.approval.note)+'</div>':'')+'</div>'+
+   '<h3 class="mt">استمارات التنفيذ والمتابعة</h3><div class="fl">'+(fm||'<div class="ne-small muted">—</div>')+'</div>'+
+   '<h3 class="mt">مرفقات التنفيذ والجودة</h3>'+fl+
+   '<h3 class="mt">استمارات وتقارير التنفيذ الميدانية</h3>'+fd;
+  var bg=dialog('ملف التنفيذ المؤرشف — \u2066'+p.no+'\u2069',body,'<button class="ne-btn sm" data-cp>📋 نسخ المعلومات</button>');
+  $('[data-cp]',bg).onclick=function(){var t=dosText(p,d);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('نُسخت معلومات المشروع')},function(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('نُسخت معلومات المشروع')}catch(e){toast('تعذّر النسخ',true)}document.body.removeChild(a)})};
+  $$('[data-dv]',bg).forEach(function(b){b.onclick=function(){var k=b.dataset.dv;var g=dialog(FORMS[k].t+' — \u2066'+p.no+'\u2069',formHtml(k,d.forms[k].data,true),'');wireForm($('.frm',g))}});
+  $$('[data-dp]',bg).forEach(function(b){b.onclick=function(){var k=b.dataset.dp;printHtml(FORMS[k].t+' — '+p.no,formPrintBody(k,d.forms[k].data),{unit:FORMS[k].unit,footNo:p.no,footLabel:'رقم المشروع'})}});
 }
 
 /* ---------- التقارير الدورية ---------- */
@@ -379,7 +416,7 @@ var RST={submitted:['بانتظار الاعتماد','amber'],approved:['معت
 async function viewReports(team){
   var j=await api('/reports?scope='+(team?'dept':'mine')),L=j.reports;S.kinds=j.kinds;
   var DRS=[];if(!team){try{DRS=((await api('/formdrafts')).drafts||[]).filter(function(x){return /^report:/.test(x.formId)})}catch(e){}}
-  var canTeam=S.me.isMgr,auto=S.me.dept==='sales';
+  var canTeam=S.me.isMgr,auto=(S.me.depts||[S.me.dept]).indexOf('sales')>=0;
   render(head('rep','التقارير الدورية',auto?'يكتب كل موظف تقريره اليومي فقط، ويُجمع الأسبوعي والشهري تلقائياً ويُرسل إلى مدير القسم':'يكتب كل موظف تقاريره اليومية والأسبوعية والشهرية بنفسه ويرسلها إلى مدير القسم',
    '<a class="ne-btn pri" href="#report/new/daily">+ تقرير يومي</a>'+(auto?'':'<a class="ne-btn pri" href="#report/new/weekly">+ تقرير أسبوعي</a><a class="ne-btn pri" href="#report/new/monthly">+ تقرير شهري</a>'))+tabs('reports')+
    (auto?'<div class="ne-note mb">🕓 <b>التقرير الأسبوعي</b> يُجمع تلقائياً من تقاريرك اليومية كل <b>خميس الساعة 4 مساءً</b>، و<b>التقرير الشهري</b> يُجمع من التقارير الأسبوعية واليومية <b>آخر يوم في الشهر الساعة 4 مساءً</b>، ويُرسلان إلى مدير القسم دون أي إجراء منك.</div>':'<div class="ne-note mb">✍️ التقارير <b>اليومية والأسبوعية والشهرية</b> تُملأ يدوياً: اختر نوع التقرير من الأزرار أعلاه واكتبه ثم أرسله إلى مدير القسم.</div>')+
@@ -861,7 +898,7 @@ async function viewNotices(){
   var P=j.people,D=j.depts;
   function rcpt(){
     if(NT.mode==='all')return '<div class="ne-small muted">يصل التبليغ إلى كل الموظفين ('+P.length+' موظفاً).</div>';
-    if(NT.mode==='depts')return '<div class="row" style="flex-wrap:wrap;gap:8px">'+D.map(function(d){var n=P.filter(function(p){return p.dept===d.k}).length;return '<label class="ne-chip" style="cursor:pointer;padding:6px 12px"><input type="checkbox" data-nd="'+d.k+'"'+(NT.depts[d.k]?' checked':'')+'> '+esc(d.t)+' <span class="muted">('+n+')</span></label>'}).join('')+'</div>';
+    if(NT.mode==='depts')return '<div class="row" style="flex-wrap:wrap;gap:8px">'+D.map(function(d){var n=P.filter(function(p){return (p.depts||[p.dept]).indexOf(d.k)>=0}).length;return '<label class="ne-chip" style="cursor:pointer;padding:6px 12px"><input type="checkbox" data-nd="'+d.k+'"'+(NT.depts[d.k]?' checked':'')+'> '+esc(d.t)+' <span class="muted">('+n+')</span></label>'}).join('')+'</div>';
     var q=NT.q.trim(),L=P.filter(function(p){return !q||(p.name+' '+p.unit+' '+p.jobTitle).indexOf(q)>=0});
     var sel=Object.keys(NT.ids).filter(function(k){return NT.ids[k]}).length;
     return '<div class="row mb" style="gap:8px;flex-wrap:wrap"><input class="ne-input" id="ntQ" placeholder="بحث بالاسم أو القسم" value="'+esc(NT.q)+'" style="max-width:260px"><button type="button" class="ne-btn sm" id="ntAll">تحديد الظاهرين</button><button type="button" class="ne-btn sm" id="ntNone">إلغاء التحديد</button><span class="ne-small muted">المحدَّدون: <b id="ntCnt">'+sel+'</b></span></div>'+

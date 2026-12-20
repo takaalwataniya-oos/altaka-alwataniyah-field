@@ -1671,7 +1671,7 @@
     if (old) old.remove();
     var card = document.createElement('div'); card.id = 'ne-xunits'; card.dataset.id = id;
     card.style.cssText = 'border:1px solid #d6e4de;border-radius:12px;padding:12px;margin:10px 0;background:#f7fbf9';
-    card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#194239">وحدات تنظيمية إضافية</b><span style="font-size:12px;color:#5b6b66">ينتمي المستخدم إليها إضافةً إلى وحدته الأساسية</span></div><div class="nx-l" style="font-size:13px;color:#5b6b66">جارٍ التحميل…</div>' +
+    card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="color:#194239">وحدات تنظيمية إضافية</b><span style="font-size:12px;color:#5b6b66">ينتمي المستخدم إليها إضافةً إلى وحدته الأساسية — يرى أعمال كل إداراته ويأخذ صلاحياتها (مثلاً إضافة «المبيعات والتسويق» تتيح له ملفات التنفيذ المؤرشفة)</span></div><div class="nx-l" style="font-size:13px;color:#5b6b66">جارٍ التحميل…</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><select class="input nx-s" style="flex:1;min-width:180px"></select><label style="display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap"><input type="checkbox" class="nx-m"> مدير هذه الوحدة</label><button type="button" class="nx-a" style="border:1px solid #194239;color:#194239;border-radius:10px;padding:6px 12px;font-weight:700;background:#fff">＋ إضافة</button></div>';
     field.insertAdjacentElement('afterend', card);
     var L = card.querySelector('.nx-l'), S = card.querySelector('.nx-s');

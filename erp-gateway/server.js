@@ -266,9 +266,18 @@ function autoProfile(e) {
   return 'office';
 }
 function profileOf(e) { return PROFILES[e.profile] ? e.profile : autoProfile(e); }
+// الانتماء لأكثر من وحدة تنظيمية: الوحدات الإضافية المحددة من لوحة «المستخدمون» في ERP (تُحفظ في db.extraUnits)
+function extraUnitNames(e) { const m = db.extraUnits || {}; const l = (e && e.erpUser && m[String(e.erpUser).toLowerCase()]) || []; return l.map(u => String(u.nameAr || '')).filter(Boolean); }
 function permsOf(e) {
   const pr = profileOf(e);
-  const list = pr === 'custom' ? (e.perms || []) : PROFILES[pr].perms;
+  let list = pr === 'custom' ? (e.perms || []) : PROFILES[pr].perms;
+  // الملف التلقائي: صلاحيات كل وحدة ينتمي إليها المستخدم (الأساسية والإضافية)
+  const xu = PROFILES[e.profile] ? [] : extraUnitNames(e);
+  if (xu.length) {
+    const set = new Set(list);
+    xu.forEach(d => PROFILES[autoProfile(Object.assign({}, e, { department: d }))].perms.forEach(k => set.add(k)));
+    list = Object.keys(PERMS).filter(k => set.has(k));
+  }
   const out = list.filter(k => PERMS[k]);
   if (e.erpUser && !out.includes('erp')) out.push('erp');
   (e.extraPerms || []).forEach(k => { if (EXTRA_PERMS.includes(k) && !out.includes(k)) out.push(k); });
