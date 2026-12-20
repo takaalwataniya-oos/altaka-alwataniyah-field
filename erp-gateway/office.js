@@ -8,6 +8,17 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { sanitizeRich } = require('./sanitize');
+
+// هل المسار داخل المجلد؟ (يمنع الخروج منه ومن مجلد مجاور يبدأ بالاسم نفسه)
+function inside(dir, f) { const d = path.normalize(dir); return f.startsWith(d.endsWith(path.sep) ? d : d + path.sep); }
+// إرسال ملف بتدفّق آمن: خطأ القراءة لا يوقف الخادم
+function pipeFile(fp, res) {
+  const rs = fs.createReadStream(fp);
+  rs.on('error', () => res.destroy());
+  res.on('close', () => rs.destroy());
+  rs.pipe(res);
+}
 
 module.exports = function office(ctx) {
   const { route, send, readJson, readBody, parseMultipart, storeFile, mobileAuth, can, isSysAdmin, serveFile, uid, nowIso, MEDIA, DATA } = ctx;
@@ -351,8 +362,8 @@ module.exports = function office(ctx) {
   });
   function sendStored(req, res, rel) {
     const fp = path.normalize(path.join(MEDIA, rel));
-    if (!fp.startsWith(path.normalize(MEDIA))) return send(res, 403, { error: 'forbidden' });
-    return serveFile(req, res, fp);
+    if (!inside(MEDIA, fp)) return send(res, 403, { error: 'forbidden' });
+    return serveFile(req, res, fp, { untrusted: true });
   }
   route('GET', '/api/mobile/office/projects/:id/files/:fid', (req, res, url, prm) => {
     const { p } = getP(req, res, url, prm.id); if (!p) return;
@@ -987,6 +998,8 @@ module.exports = function office(ctx) {
   });
   // تحويل الكتاب (HTML على ورق الشركة) إلى PDF بمتصفح Edge/Chrome الموجود على الحاسبة الأم
   const BROWSERS = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+  const PDF_CSP = local => "default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; " +
+    "img-src data: blob: " + local + " https:; style-src 'unsafe-inline' " + local + " https:; font-src data: " + local + " https:";
   route('POST', '/api/mobile/office/esign/pdf', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;
     const b = await readJson(req); let html = String(b.html || '');
@@ -996,6 +1009,10 @@ module.exports = function office(ctx) {
     const local = 'http://127.0.0.1:' + (req.socket.localPort || 8780);
     html = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<base href="[^"]*">/i, '<base href="' + local + '/">').replace(/https?:\/\/[^/"'\s)]+\/(ext|app)\//g, local + '/$1/')
       .replace('</head>', '<style>.toolbar{display:none!important}body{background:#fff!important}.sheet{box-shadow:none!important;margin:0 auto!important}</style></head>');
+    // الصفحة تُفتح من file:// على الحاسبة الأم: يُمنع أي إطار أو كائن أو سكربت أو رابط file:// حتى لا تُقرأ ملفات الخادم
+    // (سياسة CSP أولاً في المستند فتنطبق على كل ما بعدها، مع حذف الوسوم الخطرة احتياطاً)
+    html = html.replace(/<\s*\/?\s*(iframe|frame|frameset|object|embed|applet|portal|meta|link\b[^>]*\brel\s*=\s*["']?import)[^>]*>/gi, '').replace(/<!doctype[^>]*>/i, '');
+    html = '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + PDF_CSP(local) + '">' + html;
     const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-pdf-')), hf = path.join(dir, 'l.html'), pf = path.join(dir, 'l.pdf');
     fs.writeFileSync(hf, html, 'utf8');
     const cp = require('child_process');
@@ -1031,7 +1048,8 @@ module.exports = function office(ctx) {
     const text = richNorm(String(b.text || '').slice(0, 60000)); let html = String(b.html || '');
     if (!text || html.length > 300000) return send(res, 400, { error: 'bad_request' });
     const h = richHash(text); if (String(b.hash || '') !== h) return send(res, 400, { error: 'hash' });
-    html = html.replace(/<\s*(script|style|iframe|object|embed|link|meta)[\s\S]*?(<\/\s*\1\s*>|$)/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:|expression\s*\(|url\s*\(/gi, '');
+    // تنقية بقائمة سماح (sanitize.js) بدل حذف الأنماط الخطرة بالتعابير النمطية (كان يمكن تجاوزه مثل <svg/onload=…>)
+    html = sanitizeRich(html);
     db().richBodies[h] = { text, html, at: nowIso(), by: e.name };
     const keys = Object.keys(db().richBodies); if (keys.length > 5000) keys.sort((a, c) => String(db().richBodies[a].at).localeCompare(String(db().richBodies[c].at))).slice(0, keys.length - 5000).forEach(k => delete db().richBodies[k]);
     save(); send(res, 200, { ok: true, hash: h });
@@ -1039,7 +1057,7 @@ module.exports = function office(ctx) {
   route('GET', '/api/mobile/office/esign/rich/:hash', (req, res, url, prm) => {
     const e = auth(req, res, url); if (!e) return;
     const r = db().richBodies[String(prm.hash || '')]; if (!r) return send(res, 404, { error: 'not_found' });
-    send(res, 200, { text: r.text, html: r.html });
+    send(res, 200, { text: r.text, html: sanitizeRich(r.html) });
   });
   /* ===== التحقق العام من الكتب الصادرة برمز QR — 2026-12-16 =====
      الرمز المطبوع على الكتاب يحمل رابط /app/tools/verify.html?n=<العدد>&c=<رمز التحقق>.
@@ -1087,7 +1105,7 @@ module.exports = function office(ctx) {
   function letterPdf(n) {
     const it = db().arc && db().arc.items && db().arc.items['L:' + n]; if (!it) return null;
     const f = (it.files || []).find(x => x.src === 'arc' && x.path && /\.pdf$/i.test(x.path)); if (!f) return null;
-    const fp = path.normalize(path.join(MEDIA, f.path)); if (!fp.startsWith(path.normalize(MEDIA))) return null;
+    const fp = path.normalize(path.join(MEDIA, f.path)); if (!inside(MEDIA, fp)) return null;
     try { return fs.statSync(fp).isFile() ? fp : null; } catch (_) { return null; }
   }
   route('GET', '/api/mobile/office/verify-letter-pdf', (req, res, url) => {
@@ -1100,8 +1118,8 @@ module.exports = function office(ctx) {
     const fp = letterPdf(n); if (!fp) return send(res, 404, { error: 'not_found', message: 'النسخة الرسمية PDF غير متوفرة بعد لهذا الكتاب' });
     const st = fs.statSync(fp), nm = 'كتاب ' + String(r.number).replace(/[\\/:*?"<>|\r\n]/g, '-') + '.pdf';
     res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
-      'Content-Disposition': "attachment; filename=\"letter.pdf\"; filename*=UTF-8''" + encodeURIComponent(nm) });
-    fs.createReadStream(fp).pipe(res);
+      'Content-Disposition': "attachment; filename=\"letter.pdf\"; filename*=UTF-8''" + encodeURIComponent(nm), 'X-Content-Type-Options': 'nosniff' });
+    pipeFile(fp, res);
   });
   // خط Dubai لصفحة التحقق العامة، من خطوط ويندوز المثبّتة على الحاسبة الأم
   const PUB_FONTS = { regular: 'DUBAI-REGULAR.TTF', medium: 'DUBAI-MEDIUM.TTF', bold: 'DUBAI-BOLD.TTF' };
@@ -1111,7 +1129,7 @@ module.exports = function office(ctx) {
     fs.stat(fp, (err, st) => {
       if (err || !st.isFile()) return send(res, 404, {});
       res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': st.size, 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' });
-      fs.createReadStream(fp).pipe(res);
+      pipeFile(fp, res);
     });
   });
   // توزيع نسخ الكتاب المعتمد على الأقسام المذكورة في «نسخة منه إلى»
@@ -1349,12 +1367,12 @@ module.exports = function office(ctx) {
     const p = f.src === 'ff' ? ((db().formFiles.find(x => x.id === f.id) || {}).path) : f.path;
     if (!p) return send(res, 404, { error: 'not_found', message: 'الملف غير موجود على الخادم' });
     if (url.searchParams.get('dl') === '1') {
-      const fp = path.normalize(path.join(MEDIA, p)); if (!fp.startsWith(path.normalize(MEDIA))) return send(res, 403, {});
+      const fp = path.normalize(path.join(MEDIA, p)); if (!inside(MEDIA, fp)) return send(res, 403, {});
       return fs.stat(fp, (err, st) => {
         if (err || !st.isFile()) return send(res, 404, { error: 'not_found' });
         const nm = String(f.name || 'file').replace(/[\r\n"]/g, '');
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename=\"file" + path.extname(fp) + "\"; filename*=UTF-8''" + encodeURIComponent(nm), 'Cache-Control': 'no-store' });
-        fs.createReadStream(fp).pipe(res);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename=\"file" + path.extname(fp) + "\"; filename*=UTF-8''" + encodeURIComponent(nm), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        pipeFile(fp, res);
       });
     }
     return sendStored(req, res, p);

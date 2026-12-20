@@ -81,17 +81,24 @@ db.tasks.forEach(t => { if (!t.no) t.no = nextNo(db.tasks, 1001); });
 if (!Array.isArray(db.notifications)) db.notifications = [];
 ['attSchedules', 'attSessions', 'attScans'].forEach(k => { if (!Array.isArray(db[k])) db[k] = []; });
 
+// الحفظ: كتابة ذرّية (ملف مؤقت ثم إعادة تسمية). خطأ القرص (امتلاء/قفل) يُسجَّل ويُعاد المحاولة ولا يوقف الخادم
+function writeDb() {
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+  fs.renameSync(tmp, DB_FILE);
+}
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
-    fs.renameSync(tmp, DB_FILE);
+    try { writeDb(); } catch (e) { console.error('db save failed (retry in 5s):', e.message); saveTimer = setTimeout(save, 5000); }
   }, 50);
 }
-function saveNow() { clearTimeout(saveTimer); const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db, null, 1)); fs.renameSync(tmp, DB_FILE); }
+function saveNow() { clearTimeout(saveTimer); try { writeDb(); } catch (e) { console.error('db save failed:', e.message); } }
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });
+// وعد مرفوض بلا معالج: يُسجَّل ولا يوقف الخادم. استثناء غير معالج: تُحفظ البيانات ثم يخرج ليعيد سكربت التشغيل تشغيله
+process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
+process.on('uncaughtException', e => { console.error('uncaught exception:', e); saveNow(); process.exit(1); });
 
 function uid(p) { return p + '_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'); }
 function nowIso() { return new Date().toISOString(); }
@@ -133,19 +140,25 @@ function send(res, code, obj, headers) {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Api-Key',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Private-Network': 'true',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
   }, headers || {}));
   res.end(body);
 }
-function readBody(req) {
+const MAX_JSON = 32 * 1024 * 1024; // طلبات JSON (تشمل صور التوقيع والختم وHTML الكتب)
+const MAX_LOGIN = 64 * 1024;       // طلبات الدخول (بلا مصادقة): صغيرة دائماً
+function tooLarge() { const e = new Error('too_large'); e.status = 413; return e; }
+function readBody(req, limit) {
+  const max = limit || MAX_BODY;
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
-    req.on('data', c => { size += c.length; if (size > MAX_BODY) { reject(new Error('too_large')); req.destroy(); } else chunks.push(c); });
+    if (Number(req.headers['content-length']) > max) { reject(tooLarge()); req.resume(); return; }
+    req.on('data', c => { size += c.length; if (size > max) { reject(tooLarge()); req.destroy(); } else chunks.push(c); });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
-async function readJson(req) { const b = await readBody(req); try { return JSON.parse(b.toString('utf8') || '{}'); } catch (_) { return {}; } }
+async function readJson(req, limit) { const b = await readBody(req, limit || MAX_JSON); try { return JSON.parse(b.toString('utf8') || '{}'); } catch (_) { return {}; } }
 
 // محلل multipart/form-data بسيط
 function parseMultipart(buf, contentType) {
@@ -203,9 +216,13 @@ function adminAuth(req, url) {
   const t = bearer(req) || url.searchParams.get('t');
   return !!(t && db.adminSessions.find(x => x.token === t && Date.parse(x.expires) > Date.now()));
 }
+function safeEq(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
 function erpAuth(req, url) {
   const k = req.headers['x-api-key'] || url.searchParams.get('key');
-  return k && k === config.erpApiKey;
+  return !!(k && config.erpApiKey && safeEq(k, config.erpApiKey));
 }
 /* ---------------- الصلاحيات حسب الاختصاص ---------------- */
 // كل خاصية في التطبيق الموحد لها صلاحية، ويتحقق منها الخادم (لا الواجهة فقط)
@@ -366,11 +383,22 @@ const STEPS = [
   { k: 'site_done', t: 'إتمام العمل عند الزبون', code: 'T' },
   { k: 'wh_return', t: 'إرجاع المعدات إلى المخزن – الانصراف', code: 'W' }
 ];
-function taskForMobile(t) {
+// تقدّم المهام: فهرس الأحداث حسب المهمة في مرور واحد (بدل مسح كل الأحداث لكل مهمة)
+function progressIndex(taskIds) {
+  const idx = new Map(); taskIds.forEach(id => idx.set(id, []));
+  db.events.forEach(e => { const l = e.employeeId && idx.get(e.taskId); if (l) l.push({ step: e.step, employeeId: e.employeeId, at: e.deviceTime, serverAt: e.receivedAt }); });
+  return idx;
+}
+function taskForMobile(t, idx) {
   return Object.assign({}, t, {
     siteCode: makeCode('T', taskKey(t)),
-    progress: db.events.filter(e => e.taskId === t.id && e.employeeId).map(e => ({ step: e.step, employeeId: e.employeeId, at: e.deviceTime, serverAt: e.receivedAt }))
+    progress: (idx || progressIndex([t.id])).get(t.id) || []
   });
+}
+function tasksForMobile(emp) {
+  const list = db.tasks.filter(t => t.status !== 'cancelled' && t.status !== 'closed' && (t.assignees || []).includes(emp.id));
+  const idx = progressIndex(list.map(t => t.id));
+  return list.map(t => taskForMobile(t, idx));
 }
 function bootstrapFor(emp) {
   return {
@@ -380,7 +408,7 @@ function bootstrapFor(emp) {
     steps: STEPS,
     warehouses: db.warehouses.filter(w => w.active !== false).map(w => ({ id: w.id, name: w.name, lat: w.lat, lng: w.lng, radiusM: w.radiusM || config.defaultRadiusM, code: makeCode('W', w.id) })),
     equipment: db.equipment.filter(x => x.active !== false),
-    tasks: can(emp, 'attendance') ? db.tasks.filter(t => t.status !== 'cancelled' && t.status !== 'closed' && (t.assignees || []).includes(emp.id)).map(taskForMobile) : [],
+    tasks: can(emp, 'attendance') ? tasksForMobile(emp) : [],
     perms: permsOf(emp), permNames: PERMS, erpUrl: config.erpPublicUrl || '', erpUser: emp.erpUser || '', erpPath: '/erp/',
     notifications: noticesFor(emp),
     att: attFor(emp),
@@ -435,22 +463,49 @@ function evaluateEvent(ev, emp) {
 
 /* ---------------- الملفات الثابتة ---------------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webm': 'video/webm', '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
-function serveFile(req, res, file) {
+// أنواع تُعرض داخل المتصفح بأمان من ملفات رفعها المستخدمون؛ غيرها (HTML/SVG/…) يُنزَّل كملف فلا يُنفَّذ على أصل البوابة
+const INLINE_SAFE = /^(image\/(jpeg|png|webp|gif)|video\/(webm|mp4)|audio\/|application\/pdf)/;
+function serveFile(req, res, file, opts) {
+  opts = opts || {};
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, { error: 'not_found' });
-    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    let type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const base = { 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' };
+    if (opts.untrusted && !INLINE_SAFE.test(type)) {
+      // HTML أو SVG أو غيرها مرفوعة من مستخدم: تُنزَّل ولا تُعرض، ومعزولة إن فُتحت
+      type = 'application/octet-stream'; base['Content-Disposition'] = 'attachment';
+      base['Content-Security-Policy'] = "sandbox; default-src 'none'";
+    }
+    base['Content-Type'] = type;
+    const stream = (o) => {
+      const rs = fs.createReadStream(file, o);
+      rs.on('error', () => { if (!res.headersSent) send(res, 500, { error: 'read_failed' }); else res.destroy(); });
+      res.on('close', () => rs.destroy());
+      rs.pipe(res);
+    };
     const range = req.headers.range;
-    if (range && /^bytes=/.test(range)) {
-      let [s, e] = range.replace('bytes=', '').split('-').map(Number);
-      if (isNaN(e) || !e) e = st.size - 1; if (isNaN(s)) s = 0;
-      res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': e - s + 1, 'Access-Control-Allow-Origin': '*' });
-      fs.createReadStream(file, { start: s, end: e }).pipe(res);
+    const m = range && /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+    if (m && (m[1] || m[2])) {
+      // bytes=S-E · bytes=S- · bytes=-N (آخر N بايت)
+      let s, e;
+      if (m[1]) { s = Number(m[1]); e = m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1; }
+      else { s = Math.max(0, st.size - Number(m[2])); e = st.size - 1; }
+      if (!st.size || s >= st.size || s > e) {
+        res.writeHead(416, Object.assign(base, { 'Content-Range': 'bytes */' + st.size }));
+        return res.end();
+      }
+      res.writeHead(206, Object.assign(base, { 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Content-Length': e - s + 1 }));
+      if (req.method === 'HEAD') return res.end();
+      stream({ start: s, end: e });
     } else {
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', 'Cache-Control': /\.(html|js|css|json|webmanifest)$/.test(file) ? 'no-cache' : 'max-age=86400' });
-      fs.createReadStream(file).pipe(res);
+      res.writeHead(200, Object.assign(base, { 'Content-Length': st.size, 'Cache-Control': /\.(html|js|css|json|webmanifest)$/.test(file) ? 'no-cache' : 'max-age=86400' }));
+      if (req.method === 'HEAD') return res.end();
+      stream();
     }
   });
 }
+// هل المسار داخل المجلد (بلا خروج منه ولا مجلد مجاور يبدأ بالاسم نفسه)؟
+function inside(dir, f) { const d = path.normalize(dir); return f === d || f.startsWith(d.endsWith(path.sep) ? d : d + path.sep); }
 
 /* ---------------- CSV ---------------- */
 function csv(rows) {
@@ -498,7 +553,7 @@ setInterval(() => { const now = Date.now(); for (const [k, f] of fails) if (now 
 
 route('POST', '/api/mobile/login', async (req, res) => {
   // دخول واحد: الرقم الوظيفي + الرمز السري (الميدان) أو اسم مستخدم ERP + كلمة المرور (المنظومة + الميدان)
-  const b = await readJson(req);
+  const b = await readJson(req, MAX_LOGIN);
   const user = String(b.user || b.code || '').trim(), pass = String(b.pass || b.pin || ''), ip = 'ip:' + clientIp(req);
   if (!user || !pass) return send(res, 400, { error: 'missing', message: 'اكتب اسم المستخدم وكلمة المرور' });
   const fk = 'emp:' + user.toLowerCase();
@@ -518,6 +573,8 @@ route('POST', '/api/mobile/login', async (req, res) => {
     via = 'erp'; sso = newSso(r.resp);
   }
   fails.delete(fk);
+  // إعادة الدخول من الجهاز نفسه تستبدل جلسته السابقة (كانت الجلسات تتراكم بلا حد مع كل دخول)
+  if (b.deviceId) db.sessions = db.sessions.filter(x => !(x.employeeId === e.id && x.via === via && x.deviceId === b.deviceId));
   const token = crypto.randomBytes(24).toString('hex');
   db.sessions.push({ token, employeeId: e.id, via, deviceId: b.deviceId || null, device: b.device || null, createdAt: nowIso(), lastSeen: nowIso() });
   save();
@@ -527,7 +584,7 @@ route('POST', '/api/mobile/login', async (req, res) => {
 // الدخول من داخل منظومة ERP: صفحة «العمل الميداني» داخل ERP ترسل رمز جلسة ERP الحالية،
 // فتتحقق البوابة منه لدى خادم ERP وتربط المستخدم بموظفه وصلاحياته الميدانية (بلا كلمة مرور ثانية)
 route('POST', '/api/mobile/login-erp-token', async (req, res) => {
-  const b = await readJson(req); const tok = String(b.erpToken || '');
+  const b = await readJson(req, MAX_LOGIN); const tok = String(b.erpToken || '');
   if (!tok || tok.length > 4096) return send(res, 400, { error: 'missing', message: 'افتح العمل الميداني من داخل منظومة ERP' });
   const me = await erpCall('GET', '/api/auth/me', null, tok);
   if (me.status === 0) return send(res, 502, { error: 'erp_unreachable', message: 'تعذّر الوصول إلى خادم منظومة ERP' });
@@ -708,8 +765,8 @@ route('POST', '/api/mobile/attadm/grant', async (req, res) => {
 route('GET', '/api/mobile/attadm/selfie/:id', (req, res, url, p) => {
   const a = attAdm(req, res); if (!a) return;
   const x = db.attScans.find(y => y.id === p.id), f = x && (x.files || []).find(y => y.field === 'selfie'); if (!f) return send(res, 404, { error: 'not_found' });
-  const fp = path.normalize(path.join(MEDIA, f.path)); if (!fp.startsWith(MEDIA)) return send(res, 403, { error: 'forbidden' });
-  return serveFile(req, res, fp);
+  const fp = path.normalize(path.join(MEDIA, f.path)); if (!inside(MEDIA, fp)) return send(res, 403, { error: 'forbidden' });
+  return serveFile(req, res, fp, { untrusted: true });
 });
 route('GET', '/api/mobile/attadm/csv', (req, res) => { const a = attAdm(req, res); if (!a) return; send(res, 200, csv(attScanRows()), { 'Content-Type': 'text/csv; charset=utf-8' }); });
 route('POST', '/api/mobile/forms', mobileUpload('forms', 'forms'));
@@ -755,10 +812,10 @@ const officeApi = require('./office')({
 
 /* ===== لوحة الإدارة ===== */
 route('POST', '/api/admin/login', async (req, res) => {
-  const b = await readJson(req);
+  const b = await readJson(req, MAX_LOGIN);
   const ip = 'admin:' + clientIp(req);
   if (tooMany(ip, 5)) return send(res, 429, { error: 'locked', message: 'محاولات خاطئة كثيرة — حاول بعد 15 دقيقة' });
-  if (b.user !== config.adminUser || !checkPin(b.pass || '', config.adminPassHash)) { failed(ip); return send(res, 401, { error: 'invalid' }); }
+  if (String(b.user || '') !== config.adminUser || !checkPin(String(b.pass || ''), config.adminPassHash)) { failed(ip); return send(res, 401, { error: 'invalid' }); }
   fails.delete(ip);
   const token = crypto.randomBytes(24).toString('hex');
   db.adminSessions = db.adminSessions.filter(s => Date.parse(s.expires) > Date.now());
@@ -916,7 +973,8 @@ route('GET', '/api/admin/attendance.csv', (req, res, url) => {
 route('POST', '/api/admin/review', async (req, res, url) => {
   if (!adminAuth(req, url)) return send(res, 401, { error: 'unauthorized' });
   const b = await readJson(req);
-  const it = (db[b.coll] || []).find(x => x.id === b.id);
+  if (!['events', 'forms', 'obstacles', 'reports', 'attScans'].includes(b.coll)) return send(res, 400, { error: 'bad_coll' });
+  const it = db[b.coll].find(x => x.id === b.id);
   if (!it) return send(res, 404, { error: 'not_found' });
   it.review = { status: b.status, note: b.note || '', at: nowIso() };
   save(); send(res, 200, { ok: true });
@@ -1092,7 +1150,7 @@ async function handleErp(req, res, p) {
   if (ERP_BLOCK.test(p) || (p.startsWith('/api/setup/') && req.method !== 'GET')) return send(res, 403, { error: 'forbidden' });
   // دخول واحد: واجهة ERP ترسل رمز sso بدل كلمة المرور فتُعطى جلسة البوابة الجاهزة
   if (req.method === 'POST' && p === '/api/auth/login') {
-    const buf = await readBody(req); let j = {}; try { j = JSON.parse(buf.toString('utf8') || '{}'); } catch (_) {}
+    const buf = await readBody(req, MAX_LOGIN); let j = {}; try { j = JSON.parse(buf.toString('utf8') || '{}'); } catch (_) {}
     if (j.userName === '__sso__') { const resp = takeSso(j.password); return resp ? send(res, 200, resp) : send(res, 401, { code: 'sso_expired', message: 'انتهت صلاحية رمز الدخول — سجّل الدخول مجدداً' }); }
     return proxyErp(req, res, p, buf);
   }
@@ -1103,7 +1161,8 @@ async function handleErp(req, res, p) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    const p = decodeURIComponent(url.pathname);
+    let p; try { p = decodeURIComponent(url.pathname); } catch (_) { return send(res, 400, { error: 'bad_url' }); }
+    if (p.includes('\0')) return send(res, 400, { error: 'bad_url' });
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (viaTunnel(req) && !config.remoteAdmin) {
       // من الإنترنت: التطبيق وواجهاته فقط
@@ -1122,8 +1181,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p.startsWith('/media/')) {
       if (!adminAuth(req, url) && !erpAuth(req, url)) return send(res, 401, { error: 'unauthorized' });
       const f = path.normalize(path.join(MEDIA, p.slice(7)));
-      if (!f.startsWith(MEDIA)) return send(res, 403, { error: 'forbidden' });
-      return serveFile(req, res, f);
+      if (!inside(MEDIA, f)) return send(res, 403, { error: 'forbidden' });
+      return serveFile(req, res, f, { untrusted: true });
     }
     if (req.method === 'GET' && (p === '/' || p === '/admin' || p === '/admin/')) return serveFile(req, res, path.join(ROOT, 'public', 'admin.html'));
     // نسخة الويب من تطبيق الموظف (للآيفون والويندوز): http(s)://<الخادم>:8780/app
@@ -1131,18 +1190,20 @@ const server = http.createServer(async (req, res) => {
       let rel = p.replace(/^\/app\/?/, '') || 'index.html';
       const base = path.join(ROOT, 'public', 'app');
       const f = path.normalize(path.join(base, rel));
-      if (!f.startsWith(base)) return send(res, 403, {});
+      if (!inside(base, f)) return send(res, 403, {});
       if (p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
       return serveFile(req, res, f);
     }
     if (req.method === 'GET' && p.startsWith('/public/')) {
-      const f = path.normalize(path.join(ROOT, p)); if (!f.startsWith(path.join(ROOT, 'public'))) return send(res, 403, {});
+      const f = path.normalize(path.join(ROOT, p)); if (!inside(path.join(ROOT, 'public'), f)) return send(res, 403, {});
       return serveFile(req, res, f);
     }
     send(res, 404, { error: 'not_found' });
   } catch (e) {
-    console.error(e);
-    send(res, 500, { error: 'server_error', message: String(e.message || e) });
+    if (e && e.status === 413) { if (!res.headersSent) send(res, 413, { error: 'too_large', message: 'حجم الطلب كبير جداً' }); return; }
+    console.error(req.method, req.url && req.url.split('?')[0], e);
+    // لا تُعرض تفاصيل الخطأ الداخلية للعميل
+    if (!res.headersSent) send(res, 500, { error: 'server_error', message: 'حدث خطأ في الخادم — حاول مجدداً' }); else res.end();
   }
 });
 
