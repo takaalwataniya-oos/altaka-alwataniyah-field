@@ -152,6 +152,11 @@ const fails = new Map();
 const tooMany = k => { const f = fails.get(k); return f && f.n >= 5 && Date.now() < f.until; };
 const fail = k => { const f = fails.get(k); fails.set(k, { n: f && Date.now() < f.until ? f.n + 1 : 1, until: Date.now() + 15 * 60e3 }); };
 const SESSION_IDLE_H = 12;
+// تنظيف دوري: عدّادات المحاولات المنتهية (كانت تتراكم في الذاكرة بلا حد) والجلسات الخاملة المنتهية
+setInterval(() => {
+  const n = Date.now(); for (const [k, f] of fails) if (n > f.until) fails.delete(k);
+  try { run('DELETE FROM sessions WHERE last_seen < ?', new Date(n - SESSION_IDLE_H * 3600e3).toISOString()); } catch (e) { console.error('session purge failed', e.message); }
+}, 10 * 60e3).unref();
 
 /* الأدوار والصلاحيات (يطبّقها الخادم) */
 /* المهام (الصلاحيات) المتاحة لإسنادها إلى الأدوار */
@@ -1713,9 +1718,11 @@ function serveStatic(res, p) {
   });
 }
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const p = decodeURIComponent(url.pathname);
   try {
+    // عنوان مشوّه (مثل %E0%A4%A) كان يرمي استثناءً خارج try فيوقف البرنامج كله — يُرد عليه بـ 400
+    let url, p;
+    try { url = new URL(req.url, 'http://x'); p = decodeURIComponent(url.pathname); } catch (_) { return send(res, 400, { error: 'bad_url' }); }
+    if (p.includes('\0')) return send(res, 400, { error: 'bad_url' });
     if (p.startsWith('/api/')) {
       for (const r of routes) {
         if (r.method !== req.method) continue;
@@ -1724,7 +1731,7 @@ const server = http.createServer(async (req, res) => {
         let u = null;
         if (r.perm) { u = authUser(req); if (!u) return send(res, 401, { error: 'unauthorized', message: 'انتهت الجلسة — سجّل الدخول مجدداً' }); need(u, r.perm); }
         const out = await r.handler(req, u, url, params);
-        if (out && out.__raw) { res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); return res.end(out.__raw); }
+        if (out && out.__raw) { res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'" }); return res.end(out.__raw); }
         return send(res, 200, out === undefined ? { ok: true } : out);
       }
       return send(res, 404, { error: 'not_found' });
@@ -1733,10 +1740,17 @@ const server = http.createServer(async (req, res) => {
     return serveStatic(res, p);
   } catch (e) {
     if (e instanceof Bad) return send(res, e.status, { error: 'bad', message: e.message });
-    console.error(e);
-    return send(res, 500, { error: 'server_error', message: 'خطأ في الخادم: ' + (e.message || e) });
+    // أخطاء قيود قاعدة البيانات: رسالة مفهومة بدل نص SQL
+    const msg = String(e && e.message || '');
+    if (/UNIQUE constraint failed/i.test(msg)) return send(res, 409, { error: 'duplicate', message: 'القيمة مستخدمة مسبقاً (رمز أو اسم مكرر)' });
+    if (/FOREIGN KEY constraint failed/i.test(msg)) return send(res, 409, { error: 'in_use', message: 'لا يمكن تنفيذ العملية: السجل مرتبط بسجلات أخرى' });
+    console.error(req.method, String(req.url || '').split('?')[0], e);
+    // التفاصيل الداخلية (SQL، المسارات) تُسجَّل في سجل الخادم ولا تُرسل للمتصفح
+    if (res.headersSent) return res.end();
+    return send(res, 500, { error: 'server_error', message: 'حدث خطأ في الخادم — حاول مجدداً أو راجع مدير النظام' });
   }
 });
+process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
 if (require.main === module) {
   server.listen(config.port, '0.0.0.0', () => {
     const os = require('os');
