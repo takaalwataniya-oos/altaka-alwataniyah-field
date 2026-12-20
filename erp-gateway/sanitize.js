@@ -42,12 +42,15 @@ function attrsOf(src) {
 function sanitizeRich(html) {
   html = String(html == null ? '' : html);
   let out = '', i = 0, drop = null;
-  const TAG = /^<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/;
+  // أسماء الخصائص وقيمها لا تحوي «<»، والوسم يُفحص في أول 4000 حرف فقط: زمن خطي مهما كان المدخل
+  // (بدون ذلك كان «<a x » مكرراً يستغرق أكثر من 100 ثانية ويوقف الخادم)
+  const TAG = /^<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'=<>`]+))?)*)\s*\/?>/;
+  const MAX_TAG = 4000;
   while (i < html.length) {
     const lt = html.indexOf('<', i);
     if (lt < 0) { if (!drop) out += html.slice(i).replace(/>/g, '&gt;'); break; }
     if (!drop) out += html.slice(i, lt).replace(/>/g, '&gt;');
-    const rest = html.slice(lt);
+    const rest = html.slice(lt, lt + MAX_TAG);
     if (rest.startsWith('<!--')) { const end = html.indexOf('-->', lt + 4); i = end < 0 ? html.length : end + 3; continue; }
     if (/^<[!?]/.test(rest)) { const end = html.indexOf('>', lt); i = end < 0 ? html.length : end + 1; continue; }
     const m = TAG.exec(rest);

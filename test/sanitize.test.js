@@ -35,3 +35,10 @@ test('handles empty and non-string input', () => {
   assert.equal(sanitizeRich(undefined), '');
   assert.equal(sanitizeRich(42), '42');
 });
+
+test('runs in linear time on hostile input (no event-loop freeze)', () => {
+  for (const s of ['<a x '.repeat(60000), '<p ' + 'a '.repeat(150000), '<'.repeat(300000), '<p style="'.repeat(30000)]) {
+    const t = Date.now(); sanitizeRich(s.slice(0, 300000));
+    assert.ok(Date.now() - t < 2000, 'sanitizer took ' + (Date.now() - t) + ' ms');
+  }
+});
