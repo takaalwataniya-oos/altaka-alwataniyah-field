@@ -128,7 +128,7 @@
   ];
   var OFFICE = [
     { h: 'projects', t: 'المشاريع', i: ICO.proj },
-    { h: 'archive', t: 'أرشيف المشاريع', i: ICO.arch },
+    { h: 'archive', t: 'أرشيف المشاريع', i: ICO.arch, need: 'projArc' },
     { h: 'reports', t: 'التقارير الدورية', i: ICO.rep },
     { h: 'docs', t: 'البروتوكول وخطة العمل', i: ICO.doc },
     { h: 'minutes', t: 'محاضر الاجتماعات', i: ICO.users },
@@ -145,7 +145,7 @@
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : x.need === 'mgr' ? !!(o.isTop || o.isMgr) : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : x.need === 'mgr' ? !!(o.isTop || o.isMgr) : x.need === 'projArc' ? o.projArc !== false : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
