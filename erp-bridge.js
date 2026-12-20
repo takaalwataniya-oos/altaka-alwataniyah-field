@@ -138,14 +138,14 @@
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
     { h: 'sheets', t: 'الجداول', i: ICO.grid, need: 'sheets' },
     { h: 'notices', t: 'إرسال إشعار / تبليغ', i: ICO.bell, need: 'notice' },
-    { h: 'pubarc', t: 'الأرشيف العام', i: ICO.arch, fn: function () { if (window.neArchiveByDept) window.neArchiveByDept(); } }
+    { h: 'pubarc', t: 'أرشيف الإدارة', i: ICO.arch, need: 'mgr', fn: function () { if (window.neArchiveByDept) window.neArchiveByDept(); } }
   ];
   function org() { return (NE.field && NE.field.org) || null; }
   function fieldPerms() { return (NE.field && NE.field.perms) || []; }
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'notice' ? !!o.notice : x.need === 'mgr' ? !!(o.isTop || o.isMgr) : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
@@ -1859,7 +1859,27 @@
     (function boot() { if (!patchForm() && tries++ < 300) return setTimeout(boot, 100);
       // إعادة رسم الشاشة الحالية حتى تظهر الاستمارة بإعداداتها الجديدة
       try { if (typeof render === 'function') render(); } catch (e) {}
-      setInterval(function () { try { wrapDb(); fixOld(); } catch (e) {} }, 1500); try { wrapDb(); fixOld(); } catch (e) {}
+      /* (2026-12-20) إلغاء مرحلة «القسم المختص»: الاعتماد يجري من المسؤول المباشر فقط، ويُعدّ اعتماده نهائياً
+         (فتعمل آثار الاعتماد كاملة، مثل تسجيل الإجازة). تبقى مرحلة القسم إذا كان القسم المعتمِد هو «قسم إدارة الجودة»،
+         وتبقى مرحلة «المدير المفوّض» حيث هي مضبوطة في الاستمارة. الطلب الذي لا مسؤول مباشر له يبقى للقسم المختص. */
+      function isQualityReq(r) {
+        try {
+          var fx = window.neFx; if (!fx) return false;
+          var cf = (fx.customForms() || []).filter(function (f) { return f.id === r.formId; })[0]; if (!cf || !cf.raw) return false;
+          var by = (fx.ORG && fx.ORG.byId) || {}, ap = (cf.raw.perms && cf.raw.perms.approve) || {};
+          var ids = [cf.raw.unitId].concat(ap.units || []);
+          return ids.some(function (id) { var u = by[id]; return u && /جود/.test(u.nameAr || u.name || ''); });
+        } catch (e) { return false; }
+      }
+      function trimStages() {
+        var s = G('state'); if (!s || !s.hrrequests) return;
+        s.hrrequests.forEach(function (r) {
+          if (!r || r.status !== 'pending' || r.stage !== 'manager' || !Array.isArray(r.stages) || r.stages.indexOf('dept') < 0) return;
+          if (isQualityReq(r)) return;
+          r.stages = r.stages.filter(function (x) { return x !== 'dept'; });
+        });
+      }
+      setInterval(function () { try { wrapDb(); fixOld(); trimStages(); } catch (e) {} }, 1500); try { wrapDb(); fixOld(); trimStages(); } catch (e) {}
       new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
     })();
   }
@@ -2721,9 +2741,10 @@
     dv.onclick = function (ev) { if (ev.target === dv) dv.remove(); };
   }
   function open() {
+    if (!arcMgr()) return;
     css(); if (document.getElementById('ne-ad')) return;
     var b = document.createElement('div'); b.id = 'ne-ad';
-    b.innerHTML = '<div class="bx"><div class="hd"><b>🗂 الأرشيف العام — كل الإدارات والأقسام</b><button type="button" data-k="x">✕ إغلاق</button></div><div class="bd"><div class="tr"></div><div class="mn">' +
+    b.innerHTML = '<div class="bx"><div class="hd"><b>🗂 '+(arcTop() ? 'الأرشيف — كل الإدارات والأقسام' : 'أرشيف الإدارة')+'</b><button type="button" data-k="x">✕ إغلاق</button></div><div class="bd"><div class="tr"></div><div class="mn">' +
       '<div class="tb"><b class="ttl" style="font-size:16px;color:#0f3d2e"></b><span class="ct mu"></span><span style="flex:1"></span><select data-k="kind"><option value="">الكل</option><option value="l">الكتب</option><option value="f">الاستمارات والطلبات</option><option value="o">الأوامر</option></select>' +
       '<input data-k="q" placeholder="بحث بالرقم أو الموضوع أو الاسم" style="min-width:200px"></div><div class="ls"></div></div></div></div>';
     document.body.appendChild(b);
@@ -2735,14 +2756,18 @@
     if (!gtok()) { AS.err = 'لم يكتمل الدخول بعد — انتظر لحظة ثم أعد فتح الأرشيف'; draw(); return; }
     load().then(function (D) { AS.data = D; draw(); if (window.__neArcBackfill) window.__neArcBackfill().then(function (n) { if (n) load().then(function (D2) { AS.data = D2; draw(); }); }); }).catch(function (e) { AS.err = e.message; draw(); });
   }
+  function arcOrg() { var N = window.__NE; return (N && N.field && N.field.org) || null; }
+  function arcTop() { var o = arcOrg(); return !!(o && o.isTop); }
+  function arcMgr() { var o = arcOrg(); return !!(o && (o.isTop || o.isMgr)); }
   window.neArchiveByDept = open;
   function tabBtn() {
     if (!/^#\/archive(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-ad-btn')) return;
+    if (!arcMgr()) return; // (2026-12-20) الأرشيف مغلق إلا للإدارة العليا ومدراء الإدارات
     var main = document.querySelector('#root main'); if (!main) return;
     var h = main.querySelector('h1, h2'); if (!h) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'ne-ad-btn';
     b.style.cssText = 'margin:0 12px;background:#0f3d2e;color:#fff;border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;font-size:14px';
-    b.textContent = '🗂 الأرشيف العام (كل الإدارات)'; b.onclick = open;
+    b.textContent = arcTop() ? '🗂 أرشيف كل الإدارات' : '🗂 أرشيف الإدارة'; b.onclick = open;
     h.parentNode.insertBefore(b, h.nextSibling);
   }
   var pend = 0;
