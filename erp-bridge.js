@@ -2107,6 +2107,36 @@
   }, 900);
 })();
 
+/* ===== (2026-12-21) حقول «خيارات متعددة» في نافذة عرض الطلب: تُعرض الخيارات المختارة فقط =====
+   ERP يعرض كل الخيارات متلاصقة ويميّز المختار بمربع ملوّن لا يظهر في نافذة العرض. هنا تُستبدل بالمختار فقط
+   مفصولاً بـ «، »، أو «—» إن لم يُختر شيء. الطباعة الفارغة (مربعات بلا style) لا تُمسّ. */
+(function () {
+  function hrChecks() {
+    if (window.__neChecks) return; window.__neChecks = 1;
+    function fix() {
+      [].forEach.call(document.querySelectorAll('.fm-checks:not([data-ne-ck])'), function (box) {
+        var spans = [].slice.call(box.children).filter(function (x) { return x.tagName === 'SPAN'; });
+        if (!spans.length) return;
+        var ii = spans.map(function (sp) { return sp.querySelector('i'); });
+        if (!ii.some(function (i) { return i && i.hasAttribute('style'); })) return; // طباعة فارغة
+        var sel = spans.filter(function (sp, k) { var i = ii[k]; return i && /background/i.test(i.getAttribute('style') || ''); })
+          .map(function (sp) { return (sp.textContent || '').trim(); }).filter(Boolean);
+        box.setAttribute('data-ne-ck', '1');
+        box.textContent = sel.length ? sel.join('، ') : '—';
+      });
+    }
+    fix();
+    new MutationObserver(function () { try { fix(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  var SRC = '(' + hrChecks.toString() + ')();';
+  setInterval(function () {
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) {
+      try { var w = f.contentWindow, d = f.contentDocument; if (!w || !d || !d.body || w.__neChecks || !/\/hr\//.test(w.location.pathname)) return;
+        var s = d.createElement('script'); s.textContent = SRC; d.body.appendChild(s); } catch (e) {}
+    });
+  }, 900);
+})();
+
 /* ===== حقل «مرفقات (صور وفيديو)» في منشئ استمارات ERP — 2026-12-06 =====
    · منشئ الاستمارات: نوع حقل جديد «مرفقات (صور وفيديو)» (t:'files')
    · تعبئة الاستمارة: زر إرفاق صور/فيديو (من الكاميرا أو الملفات) — تُرفع إلى البوابة (/api/mobile/office/formfiles، حتى 300MB)
