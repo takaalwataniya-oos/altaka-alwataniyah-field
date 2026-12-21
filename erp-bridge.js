@@ -2001,8 +2001,21 @@
     var SEP = '، ';
     var DEFS = [
       { id: 'fx_contact', re: /الموظف الذي أجرى المقابلة/, emp: false, ph: 'اكتب اسم الموظف ثم اضغط Enter أو فاصلة لإضافة اسم آخر…' },
-      { id: 'fx_met', re: /أُجريت المقابلة مع|أجريت المقابلة مع/, emp: false, ph: 'اكتب الاسم ثم اضغط Enter أو فاصلة لإضافة اسم آخر…' }
+      { id: 'fx_met', re: /أُجريت المقابلة مع|أجريت المقابلة مع/, emp: false, ph: 'اكتب الاسم ثم اضغط Enter أو فاصلة لإضافة اسم آخر…' },
+      // (2026-12-21) SAL-C03 «تقرير زيارة تسويقية ميدانية»
+      { form: /تقرير زيارة تسويقية ميدانية/, re: /^\s*فريق التسويق/, emp: true, ph: 'اختر موظفاً أو أكثر من الموظفين المسجلين…', hint: 'اختر موظفاً أو أكثر من القائمة' },
+      { form: /تقرير زيارة تسويقية ميدانية/, re: /^\s*اسم مسؤول المؤسسة/, emp: false, ph: 'اكتب الاسم والصفة ثم اضغط Enter لإضافة اسم آخر…', hint: 'يمكن إضافة أكثر من اسم — اضغط Enter بعد كل اسم' },
+      { form: /تقرير زيارة تسويقية ميدانية/, re: /^\s*الهاتف/, emp: false, ph: 'اكتب الرقم ثم اضغط Enter لإضافة رقم آخر…', hint: 'يمكن إضافة أكثر من رقم — اضغط Enter بعد كل رقم', tel: true }
     ];
+    function inForm(inp, re) {
+      var a = inp;
+      for (var i = 0; i < 14 && a; i++) {
+        a = a.parentElement; if (!a) break;
+        var h = a.querySelector('h1,h2,h3,h4,header,.modal-title,.mh');
+        if (h && re.test(h.textContent || '')) return true;
+      }
+      return false;
+    }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function uniq(n, i, a) { return a.indexOf(n) === i; }
     function emps() {
@@ -2036,10 +2049,10 @@
       host.style.display = 'none';
       var w = document.createElement('div'); w.className = 'nem';
       w.innerHTML = '<div class="nem-box"><input class="nem-in" type="text" autocomplete="off"></div>' + (d.emp ? '<div class="nem-dd"></div>' : '') +
-        '<div class="nem-h">' + (d.emp ? 'اختر موظفاً أو أكثر من القائمة' : 'يمكن كتابة أكثر من اسم') + '</div>';
+        '<div class="nem-h">' + (d.hint || (d.emp ? 'اختر موظفاً أو أكثر من القائمة' : 'يمكن كتابة أكثر من اسم')) + '</div>';
       host.parentNode.insertBefore(w, host.nextSibling);
       var box = w.querySelector('.nem-box'), q = w.querySelector('.nem-in'), dd = w.querySelector('.nem-dd');
-      q.placeholder = d.ph;
+      q.placeholder = d.ph; if (d.tel) { q.inputMode = 'tel'; q.dir = 'ltr'; }
       function cur() { return split(inp.value); }
       function draw() {
         [].forEach.call(box.querySelectorAll('.nem-chip'), function (c) { c.remove(); });
@@ -2088,6 +2101,15 @@
     }
     function enhance() {
       DEFS.forEach(function (d) {
+        if (d.form) {
+          [].forEach.call(document.querySelectorAll('input[id^="fx_"]'), function (inp) {
+            if (inp.__neMulti || inp.type !== 'text' || inp.disabled || inp.readOnly) return;
+            var f = inp.closest('.field'), lb = f && f.querySelector('label');
+            if (!lb || !d.re.test(lb.textContent || '') || !inForm(inp, d.form)) return;
+            build(inp, d);
+          });
+          return;
+        }
         var inp = document.getElementById(d.id);
         if (!inp || inp.__neMulti || inp.tagName !== 'INPUT' || inp.disabled || inp.readOnly) return;
         var f = inp.closest('.field'), lb = f && f.querySelector('label');
