@@ -123,9 +123,10 @@ test('execution forms are archived after quality approval and opened to sales & 
   assert.equal(done.execArchive.field, 1);
   assert.equal(done.execArchive.byName, 'مراقب جودة');
 
-  // ظاهر في أرشيف المشاريع
-  const arch = (await office('GET', '/projects?scope=archive', pur.token)).json.projects.find(p => p.id === id);
+  // ظاهر في أرشيف المشاريع (2026-12-20: الأرشيف للعمليات والمبيعات والتسويق والهندسية والإدارة العليا فقط)
+  const arch = (await office('GET', '/projects?scope=archive', sales.token)).json.projects.find(p => p.id === id);
   assert.ok(arch && arch.execArchived);
+  assert.equal((await office('GET', '/projects?scope=archive', pur.token)).status, 403);
 
   // المبيعات والتسويق (ومن ينتمي إليها كقسم إضافي) يطّلعون على ملف التنفيذ كاملاً
   for (const who of [sales, finMkt]) {
