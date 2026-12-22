@@ -92,7 +92,7 @@ module.exports = function office(ctx) {
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), visits: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -699,6 +699,40 @@ module.exports = function office(ctx) {
     const x = db().swot.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
     if (!canEditSwot(e, x)) return send(res, 403, { error: 'forbidden' });
     db().swot = db().swot.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- الزيارات الميدانية (المبيعات والتسويق): جدول أرشفة يملؤه الموظفون (2026-12-22) ---------------- */
+  if (!Array.isArray(db().visits)) db().visits = [];
+  const NO_VISITS = { error: 'forbidden', message: 'الزيارات الميدانية لموظفي إدارة المبيعات والتسويق' };
+  function canVisits(e) { return !!e && (isTop(e) || inDept(e, 'sales')); }
+  function canEditVisit(e, x) { return isTop(e) || x.by === e.id || (isMgr(e) && inDept(e, 'sales')); }
+  const visitView = (e, x) => ({ id: x.id, place: x.place, person: x.person, phone: x.phone, notes: x.notes, byName: x.byName, createdAt: x.createdAt, updatedAt: x.updatedAt, updatedBy: x.updatedBy || '', canEdit: canEditVisit(e, x) });
+  route('GET', '/api/mobile/office/visits', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canVisits(e)) return send(res, 403, NO_VISITS);
+    send(res, 200, { items: db().visits.slice().reverse().map(x => visitView(e, x)) }); // الأحدث أولاً
+  });
+  route('POST', '/api/mobile/office/visits', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canVisits(e)) return send(res, 403, NO_VISITS);
+    const b = await readJson(req);
+    const d = { place: clip(b.place, 200).trim(), person: clip(b.person, 200).trim(), phone: clip(b.phone, 100).trim(), notes: clip(b.notes, 3000).trim() };
+    if (!d.place) return send(res, 400, { error: 'place', message: 'اكتب اسم الدائرة أو المركز' });
+    let x = b.id ? db().visits.find(y => y.id === b.id) : null;
+    if (b.id && !x) return send(res, 404, { error: 'not_found', message: 'الزيارة غير موجودة، ربما حذفها موظف آخر' });
+    if (x && !canEditVisit(e, x)) return send(res, 403, { error: 'forbidden', message: 'يعدّل الزيارةَ من أدخلها أو مدير المبيعات' });
+    if (!x) { x = Object.assign({ id: uid('VS'), by: e.id, byName: e.name, createdAt: nowIso() }, d); db().visits.push(x); }
+    else Object.assign(x, d, { updatedBy: e.name });
+    x.updatedAt = nowIso(); save(); send(res, 200, { ok: true, item: visitView(e, x) });
+  });
+  route('POST', '/api/mobile/office/visits/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canVisits(e)) return send(res, 403, NO_VISITS);
+    const x = db().visits.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
+    if (!canEditVisit(e, x)) return send(res, 403, { error: 'forbidden', message: 'يحذف الزيارةَ من أدخلها أو مدير المبيعات' });
+    // جدول أرشفة: المحذوف يُحفظ في visitsTrash مع اسم من حذفه
+    (db().visitsTrash = db().visitsTrash || []).push(Object.assign({}, x, { deletedBy: e.name, deletedAt: nowIso() }));
+    db().visits = db().visits.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
   });
 
   /* ---------------- محاضر الاجتماعات: يكتبها موظفو القسم ويعتمدها مدير القسم ---------------- */

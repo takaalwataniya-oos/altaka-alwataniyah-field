@@ -63,6 +63,14 @@ textarea.ne-input{min-height:90px;resize:vertical;line-height:1.7}
 .sw-s{border-top:5px solid #1e9a48;background:#f3fbf6}.sw-w{border-top:5px solid #d6453d;background:#fdf5f4}.sw-o{border-top:5px solid #2b7fd0;background:#f3f8fd}.sw-t{border-top:5px solid #b7791f;background:#fffaf0}
 .dec td input{width:100%}
 @media(max-width:700px){.swg{grid-template-columns:1fr}}
+/* الزيارات الميدانية */
+.vs-f{display:grid;grid-template-columns:1.3fr 1.2fr .8fr;gap:12px 16px}
+.vs-f label>span{display:block;font-size:14px;font-weight:600;color:var(--ne-ink-700);margin-bottom:4px}.vs-f i{color:var(--ne-red);font-style:normal}
+.vs-f .w{grid-column:1/-1}.vs-f textarea.ne-input{min-height:64px}.vs-f .ltr{direction:ltr;text-align:right}
+.vs-t td{vertical-align:top}.vs-t th{white-space:normal}.vs-t td,.vs-t th{padding-inline:8px}.vs-t .n{white-space:pre-wrap;overflow-wrap:anywhere;min-width:150px}.vs-t .a{white-space:nowrap}.vs-t .b{width:1%}.vs-t .b .ne-btn{display:block;width:100%;margin-bottom:4px}
+@media(max-width:700px){.vs-f{grid-template-columns:1fr}
+ .vs-t,.vs-t tbody,.vs-t tr,.vs-t td{display:block;width:100%}.vs-t thead{display:none}.vs-t tr{padding:10px 4px;border-bottom:1px solid var(--ne-line)}.vs-t td{border:0;padding:4px 8px}.vs-t td.i{display:none}.vs-t td.b{display:flex;gap:8px;width:100%}.vs-t td.b .ne-btn{width:auto;margin:0;min-height:40px}.vs-t td.b:empty{display:none}
+ .vs-t td[data-l]::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--ne-ink-500)}}
 /* الجداول */
 .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .sg-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--ne-line);border-radius:14px;background:#fff}
@@ -236,6 +244,7 @@ var IC={
  rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
+ visit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12z"/><circle cx="12" cy="10" r="3"/></svg>',
  swot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
  mkt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/><path d="M21 9v4"/></svg>',
  min:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 3h6M16 7h6M19 11h3"/></svg>',
@@ -250,6 +259,7 @@ function tabs(cur){
   if(S.me.sheets)t.push(['sheets','الجداول']);
   t.splice(3,0,['minutes','محاضر الاجتماعات']);
   t.splice(4,0,['inbox','الكتب الواردة للقسم']);
+  if(S.me.visits)t.push(['visits','الزيارات الميدانية']);
   if(S.me.mkt)t.push(['marketing','التسويق الشهري']);
   if(S.me.swot)t.push(['swot','تحليل SWOT']);
   if(S.me.legal)t.push(['legal','مهام الشؤون القانونية']);
@@ -707,6 +717,47 @@ async function viewSheet(key){
 }
 
 /* ---------- تحليل SWOT (المبيعات والتسويق) ---------- */
+/* ---------- الزيارات الميدانية (المبيعات والتسويق): إدخال وأرشفة ---------- */
+var VSC=[['place','اسم الدائرة أو المركز'],['person','اسم الشخص الذي تمت المقابلة معه'],['phone','الرقم'],['notes','الملاحظات']];
+function vsForm(x,p){x=x||{};return '<div class="vs-f"><label><span>'+VSC[0][1]+' <i>*</i></span><input class="ne-input" id="'+p+'place" maxlength="200" value="'+esc(x.place||'')+'"></label>'+
+  '<label><span>'+VSC[1][1]+'</span><input class="ne-input" id="'+p+'person" maxlength="200" value="'+esc(x.person||'')+'"></label>'+
+  '<label><span>'+VSC[2][1]+'</span><input class="ne-input ltr" id="'+p+'phone" type="tel" inputmode="tel" maxlength="100" value="'+esc(x.phone||'')+'"></label>'+
+  '<label class="w"><span>'+VSC[3][1]+'</span><textarea class="ne-input" id="'+p+'notes" maxlength="3000">'+esc(x.notes||'')+'</textarea></label></div>'}
+function vsRead(p){var o={};VSC.forEach(function(c){o[c[0]]=$('#'+p+c[0]).value.trim()});return o}
+function vsNorm(s){return String(s||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')}
+async function viewVisits(){
+  var items=(await api('/visits')).items,q='';
+  render(head('visit','الزيارات الميدانية','أرشيف زيارات إدارة المبيعات والتسويق إلى الدوائر والمراكز','<button class="ne-btn" id="vsPr">طباعة</button><button class="ne-btn" id="vsCsv">تصدير Excel</button>')+tabs('visits')+
+   '<div class="ne-card"><div class="bd"><b style="font-size:16px;display:block;margin-bottom:10px">إضافة زيارة</b>'+vsForm(null,'vn_')+'<div class="mt"><button class="ne-btn pri" id="vsAdd">حفظ الزيارة</button></div></div></div>'+
+   '<div class="ne-card"><div class="bd"><div class="sg-bar"><input class="ne-input" id="vsQ" type="search" aria-label="بحث في الزيارات" placeholder="بحث بالدائرة أو الشخص أو الرقم" style="max-width:340px"><span class="muted ne-small" id="vsN"></span></div><div id="vsT" style="overflow-x:auto"></div></div></div>');
+  function list(){var k=vsNorm(q);return !k?items:items.filter(function(x){return vsNorm([x.place,x.person,x.phone,x.notes,x.byName].join(' ')).indexOf(k)>=0})}
+  function draw(){
+    var L=list();$('#vsN').textContent=k_(L.length)+(q?' من '+items.length:'');
+    $('#vsT').innerHTML=!L.length?'<div class="ne-empty"><b>'+(q?'لا نتائج مطابقة':'لا زيارات بعد')+'</b>'+(q?'غيّر كلمات البحث':'املأ الحقول أعلاه واضغط «حفظ الزيارة»')+'</div>':
+     '<table class="ne-table vs-t"><thead><tr><th>ت</th>'+VSC.map(function(c){return '<th>'+c[1]+'</th>'}).join('')+'<th>أدخلها</th><th>التاريخ</th><th></th></tr></thead><tbody>'+L.map(function(x){return '<tr><td class="i">'+(items.length-items.indexOf(x))+'</td><td data-l="'+VSC[0][1]+'"><b>'+esc(x.place)+'</b></td><td data-l="'+VSC[1][1]+'">'+(esc(x.person)||'—')+'</td><td data-l="'+VSC[2][1]+'"><bdi>'+(esc(x.phone)||'—')+'</bdi></td><td class="n" data-l="'+VSC[3][1]+'">'+(esc(x.notes)||'—')+'</td><td data-l="أدخلها">'+esc(x.byName)+'</td><td data-l="التاريخ" class="a">'+dmy(x.createdAt)+'</td><td class="a b">'+(x.canEdit?'<button class="ne-btn sm" data-e="'+esc(x.id)+'">تعديل</button> <button class="ne-btn sm" data-d="'+esc(x.id)+'" style="color:var(--ne-red)">حذف</button>':'')+'</td></tr>'}).join('')+'</tbody></table>';
+  }
+  function k_(n){return n===1?'زيارة واحدة':n===2?'زيارتان':n%100>=3&&n%100<=10?n+' زيارات':n+' زيارة'}
+  function find(id){return items.filter(function(x){return x.id===id})[0]}
+  draw();
+  $('#vsQ').oninput=function(){q=this.value.trim();draw()};
+  $('#vsAdd').onclick=async function(){
+    var b=this,d=vsRead('vn_');if(!d.place){toast('اكتب اسم الدائرة أو المركز',true);$('#vn_place').focus();return}
+    b.disabled=true;try{var j=await api('/visits',{json:d});items.unshift(j.item);VSC.forEach(function(c){$('#vn_'+c[0]).value=''});q='';$('#vsQ').value='';draw();toast('حُفظت الزيارة');$('#vn_place').focus()}catch(e){toast(e.message,true)}b.disabled=false;
+  };
+  $('#vsT').onclick=async function(ev){
+    var b=ev.target.closest('button');if(!b)return;var x=find(b.dataset.e||b.dataset.d);if(!x)return;
+    if(b.dataset.d){if(!confirm('حذف زيارة «'+x.place+'»؟'))return;b.disabled=true;try{await api('/visits/'+encodeURIComponent(x.id)+'/delete',{method:'POST'});items=items.filter(function(y){return y!==x});draw();toast('حُذفت الزيارة')}catch(e){toast(e.message,true);b.disabled=false}return}
+    var bg=dialog('تعديل زيارة',vsForm(x,'ve_')+'<div class="mt"><button class="ne-btn pri" data-s>حفظ التعديل</button></div>');$('#ve_place').focus();
+    $('[data-s]',bg).onclick=async function(){var s=this,d=vsRead('ve_');if(!d.place)return toast('اكتب اسم الدائرة أو المركز',true);d.id=x.id;s.disabled=true;try{var j=await api('/visits',{json:d});items[items.indexOf(x)]=j.item;draw();bg.remove();toast('حُفظ التعديل')}catch(e){toast(e.message,true);s.disabled=false}};
+  };
+  $('#vsPr').onclick=function(){var L=list();if(!L.length)return toast('لا زيارات للطباعة',true);printHtml('الزيارات الميدانية','<div class="ttl">سجل الزيارات الميدانية</div><table class="ft"><thead><tr><th>ت</th>'+VSC.map(function(c){return '<th>'+c[1]+'</th>'}).join('')+'<th>أدخلها</th><th>التاريخ</th></tr></thead><tbody>'+L.map(function(x,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(x.place)+'</td><td>'+esc(x.person)+'</td><td><bdi>'+esc(x.phone)+'</bdi></td><td style="white-space:pre-wrap">'+esc(x.notes)+'</td><td>'+esc(x.byName)+'</td><td>'+dmy(x.createdAt)+'</td></tr>'}).join('')+'</tbody></table>',{unit:'إدارة المبيعات والتسويق',landscape:true})};
+  $('#vsCsv').onclick=function(){var L=list();if(!L.length)return toast('لا زيارات للتصدير',true);
+    // علامة جدولة قبل الرقم وما يبدأ برمز معادلة: تبقى نصاً في Excel (الصفر الأول و+964)
+    var c=function(v,t){v=String(v||'');if(v&&(t||/^[=+\-@]/.test(v)))v='\t'+v;return '"'+v.replace(/"/g,'""')+'"'};
+    var rows=[['ت'].concat(VSC.map(function(x){return x[1]}),['أدخلها','التاريخ']).map(function(x){return c(x)}).join(',')].concat(L.map(function(x,i){return [i+1,c(x.place),c(x.person),c(x.phone,1),c(x.notes),c(x.byName),c(dmy(x.createdAt))].join(',')}));
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='الزيارات الميدانية '+today()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},5000)};
+}
+
 var SWQ=[['s','نقاط القوة','Strengths','داخلية · إيجابية'],['w','نقاط الضعف','Weaknesses','داخلية · سلبية'],['o','الفرص','Opportunities','خارجية · إيجابية'],['t','التهديدات','Threats','خارجية · سلبية']];
 var SWS=[['so','استراتيجيات القوة–الفرص (SO)','استغلال نقاط القوة لاقتناص الفرص'],['wo','استراتيجيات الضعف–الفرص (WO)','معالجة الضعف بالاستفادة من الفرص'],['st','استراتيجيات القوة–التهديدات (ST)','استخدام القوة لمواجهة التهديدات'],['wt','استراتيجيات الضعف–التهديدات (WT)','تقليل الضعف وتجنّب التهديدات']];
 async function viewSwots(){
@@ -989,6 +1040,7 @@ async function route(){
     else if(h[0]==='serials')await viewSerials();
     else if(h[0]==='sheets')await viewSheets();
     else if(h[0]==='swot')await (h[1]?viewSwot(h[1]):viewSwots());
+    else if(h[0]==='visits')await viewVisits();
     else if(h[0]==='inbox')await viewInbox();
     else if(h[0]==='marketing')await (h[1]&&h[1]!=='mine'&&h[1]!=='review'?viewMkt(h[1]):viewMkts(h[1]||'all'));
     else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
