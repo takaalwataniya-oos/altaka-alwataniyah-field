@@ -471,7 +471,7 @@ function evaluateEvent(ev, emp) {
 }
 
 /* ---------------- الملفات الثابتة ---------------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webm': 'video/webm', '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webm': 'video/webm', '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 // أنواع تُعرض داخل المتصفح بأمان من ملفات رفعها المستخدمون؛ غيرها (HTML/SVG/…) يُنزَّل كملف فلا يُنفَّذ على أصل البوابة
 const INLINE_SAFE = /^(image\/(jpeg|png|webp|gif)|video\/(webm|mp4)|audio\/|application\/pdf)/;
 function serveFile(req, res, file, opts) {
@@ -1127,7 +1127,11 @@ const ERP_BRIDGE_TAG = () => '<script src="/app/erp-bridge.js?v=' + appVer('erp-
 const ERP_HEAD = '<link rel="manifest" href="/app/erp.webmanifest"><link rel="apple-touch-icon" href="/app/icon-180.png">' +
   '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="الطاقة الوطنية">' +
   '<meta name="theme-color" content="#194239">';
-const ERP_HEAD_TAG = () => ERP_HEAD + '<link rel="stylesheet" href="/app/erp-mobile.css?v=' + appVer('erp-mobile.css') + '">';
+// الواجهة الجديدة (erp-ui.css + erp-ui.js). للإيقاف لكل المستخدمين دون إصدار جديد: "newUi": false في data/config.json ثم إعادة تشغيل البوابة
+const newUi = () => config.newUi !== false;
+const ERP_HEAD_TAG = () => ERP_HEAD + '<link rel="stylesheet" href="/app/erp-mobile.css?v=' + appVer('erp-mobile.css') + '">' +
+  (newUi() ? '<link rel="stylesheet" href="/app/erp-ui.css?v=' + appVer('erp-ui.css') + '">' : '');
+const ERP_UI_TAG = () => newUi() ? '<script src="/app/erp-ui.js?v=' + appVer('erp-ui.js') + '"></script>' : '';
 function proxyErp(req, res, p, bodyBuf) {
   const url = new URL(req.url, 'http://x');
   let target = p === '/erp' || p.startsWith('/erp/') ? '/' : p;
@@ -1142,7 +1146,7 @@ function proxyErp(req, res, p, bodyBuf) {
     if (isIndex && /text\/html/.test(up.headers['content-type'] || '')) {
       const ch = []; up.on('data', c => ch.push(c)); up.on('end', () => {
         let html = Buffer.concat(ch).toString('utf8');
-        const tag = ERP_BRIDGE_TAG();
+        const tag = ERP_BRIDGE_TAG() + ERP_UI_TAG();
         html = html.includes('</body>') ? html.replace('</body>', tag + '</body>') : html + tag;
         if (html.includes('</head>')) html = html.replace('</head>', ERP_HEAD_TAG() + '</head>');
         delete hh['content-length']; delete hh['content-encoding']; hh['cache-control'] = 'no-store';
