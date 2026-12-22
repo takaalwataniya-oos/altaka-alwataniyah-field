@@ -57,3 +57,9 @@ test('حزمة الخادم تتضمن ملفات الواجهة', () => {
   assert.match(read('.github/workflows/build.yml'), /erp-ui\.js erp-ui\.css ui-fonts/);
   for (const f of ['erp-ui.js', 'erp-ui.css', 'ui-fonts/inter-latin.woff2']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
 });
+
+test('أدراج ERP تظهر فوق القائمة الجانبية والشريط العلوي', () => {
+  const css = read('erp-ui.css'), z = re => Number((css.match(re) || [])[1]);
+  const drawer = z(/\.fixed\.inset-0\.z-40\{z-index:(\d+)/);
+  assert.ok(drawer > z(/#nx-side\{[^}]*z-index:(\d+)/) && drawer > z(/#nx-top\{[^}]*z-index:(\d+)/));
+});

@@ -76,6 +76,8 @@ html.nx-on #ne-menu,html.nx-on #ne-shade,html.nx-on #ne-print{display:none!impor
 /* الشاشة الرئيسية الأصلية تبقى محمّلة تحت لوحة القيادة (منها قفل الشاشة وتسجيل الخروج) */
 html.nx-home #root>div>div:not(.fixed){visibility:hidden}
 html.nx-off .nx-shell{display:none!important}
+/* أدراج ERP الجانبية (ملف المستخدم، مستخدم جديد) طبقتها 40: تُرفع فوق القائمة والشريط العلوي */
+html.nx-on .fixed.inset-0.z-40{z-index:50}
 
 /* Sidebar */
 #nx-side{position:fixed;inset-block:0;inset-inline-start:0;width:var(--nx-side-w);z-index:44;display:flex;flex-direction:column;background:var(--nx-side);color:var(--nx-side-text);transition:width var(--nx-t) var(--nx-ease),transform var(--nx-t) var(--nx-ease);overflow:hidden}
