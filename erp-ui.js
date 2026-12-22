@@ -782,7 +782,7 @@
       return 'rgb(' + out.join(' ') + tail + ')';
     });
   }
-  function roleOf(p) { if (/^(background|background-color|background-image|--tw-gradient)/.test(p)) return 'bg'; if (/^(color|fill|stroke|caret-color|-webkit-text-fill-color|text-decoration)/.test(p)) return 'text'; if (/^(border|outline|column-rule)/.test(p)) return 'line'; if (p.slice(0, 2) === '--' && p.slice(0, 5) !== '--tw-' && p.slice(0, 4) !== '--nx') return /^--c$|ink|text|mut|fg|dk|font|accent|teal|sun$|gr/.test(p) && !/soft|tint|bg/.test(p) ? 'text' : /line|border/.test(p) ? 'line' : 'bg'; return null; }
+  function roleOf(p) { if (/^(background|background-color|background-image|--tw-gradient)/.test(p)) return 'bg'; if (/^(color|fill|stroke|caret-color|-webkit-text-fill-color|text-decoration)/.test(p)) return 'text'; if (/^(border|outline|column-rule)/.test(p)) return 'line'; if (p.slice(0, 2) === '--' && p.slice(0, 5) !== '--tw-' && p.slice(0, 4) !== '--nx') return /^--c$|red$|-[6-9]00$|ink|text|mut|fg|dk|font|accent|teal|sun$|gr/.test(p) && !/soft|tint|bg/.test(p) ? 'text' : /line|border/.test(p) ? 'line' : 'bg'; return null; }
   function decls(css) { var L = [], d = 0, s = 0, i, q = null; for (i = 0; i <= css.length; i++) { var c = css[i]; if (q) { if (c === q) q = null; continue; } if (c === '"' || c === "'") q = c; else if (c === '(') d++; else if (c === ')') d--; else if ((c === ';' && !d) || i === css.length) { var x = css.slice(s, i), k = x.indexOf(':'); if (k > 0) L.push([x.slice(0, k).trim(), x.slice(k + 1).trim()]); s = i + 1; } } return L; }
   function vars(doc) { var V = {}; try { var cs = doc.styleSheets; [].forEach.call(cs, function (s) { if (skip(s)) return; try { [].forEach.call(s.cssRules, function (r) { if (r.selectorText && /(^|,)\s*:root/.test(r.selectorText) && !/dark/.test(r.selectorText)) decls(r.style.cssText).forEach(function (d) { if (d[0].slice(0, 2) === '--') V[d[0]] = d[1]; }); }); } catch (e) {} }); } catch (e) {} return V; }
   function skip(s) { var o = s.ownerNode; if (s.disabled || !o) return true; if (o.id === 'nx-skin' || o.id === 'nx-pal' || o.id === 'ne-font') return true; if (s.__nx == null) { try { s.__nx = [].some.call(s.cssRules, function (r) { return r.selectorText === ':root' && r.style.getPropertyValue('--nx-mark'); }) ? 1 : 0; } catch (e) { s.__nx = 1; } } return s.__nx === 1 || s.media.mediaText === 'print'; }
@@ -828,12 +828,12 @@
     if (!doc || !doc.head) return; heal(doc, isMain); var dark = isDark(), s = doc.getElementById('nx-skin');
     if (!s) { s = doc.createElement('style'); s.id = 'nx-skin'; }
     doc.documentElement.setAttribute('data-nx-theme', dark ? 'dark' : 'light');
-    s.textContent = derive(doc, dark) + frameCss(dark, isMain); s.removeAttribute('data-ne-orig'); if (doc.head.lastElementChild !== s) doc.head.appendChild(s);
+    s.textContent = derive(doc, dark) + frameCss(dark, isMain); s.removeAttribute('data-ne-orig'); if (doc.documentElement.lastElementChild !== s) doc.documentElement.appendChild(s); // بعد body: ليسبق أنماط النوافذ المكتوبة داخلها
     inline(doc.body, dark); watchDoc(doc, isMain);
   }
   // الألوان المكتوبة داخل العناصر (style="…") في الوضع الليلي؛ يُحفظ الأصل ليُعاد نهاراً
   function inline1(e, dark) {
-    if (!e.getAttribute || (e.closest && e.closest('.nx-ui,[contenteditable="true"],.ne-rte-tb,#ne-pv,.ne-pvbar'))) return;
+    if (!e.getAttribute || (e.closest && e.closest('.nx-ui,[contenteditable="true"],.ne-rte-tb,#ne-pv,.ne-pvbar,#neCz .th'))) return;
     var st = e.getAttribute('style'), key = (dark ? 'd' : 'l') + (P.pal || '') + '|';
     if (st && e.getAttribute('data-nx-now') === key + st) return;
     if (e.hasAttribute('data-nx-st')) { if ((e.getAttribute('data-nx-now') || '').replace(/^\w+\|/, '') === st) st = e.getAttribute('data-nx-st'); e.removeAttribute('data-nx-st'); e.removeAttribute('data-nx-now'); if (st !== e.getAttribute('style')) e.setAttribute('style', st); }
@@ -846,7 +846,10 @@
   function watchDoc(doc, isMain) {
     if (doc.__nxw) return; doc.__nxw = 1; var W = doc.defaultView, t = null;
     new W.MutationObserver(function (ms) { if (ms.some(function (m) { return [].some.call(m.addedNodes, function (n) { return n.id !== 'nx-skin' && n.id !== 'nx-pal' && (n.tagName === 'STYLE' || n.tagName === 'LINK'); }); })) { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 80); } }).observe(doc.head, { childList: true });
-    if (doc.body) new W.MutationObserver(function (ms) { var dk = isDark(); ms.forEach(function (m) { if (m.type === 'attributes') inline1(m.target, dk); else [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) inline(n, dk); }); }); }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+    if (doc.body) new W.MutationObserver(function (ms) { var dk = isDark();
+      // نوافذ تحمل وسم style داخلها (مثل «تخصيص الواجهة»)
+      if (ms.some(function (m) { return [].some.call(m.addedNodes, function (n) { return n.nodeType === 1 && (n.tagName === 'STYLE' || n.querySelector('style')); }); })) { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 0); }
+      ms.forEach(function (m) { if (m.type === 'attributes') inline1(m.target, dk); else [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) inline(n, dk); }); }); }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     [].forEach.call(doc.querySelectorAll('link[rel="stylesheet"]'), function (l) { l.addEventListener('load', function () { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 80); }); });
   }
   function isDark() { return P.theme === 'dark' || (P.theme === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
