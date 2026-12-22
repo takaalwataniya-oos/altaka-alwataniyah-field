@@ -495,13 +495,13 @@ module.exports = function office(ctx) {
   });
 
   /* ---------------- التقارير الدورية (يومي / أسبوعي / شهري) ---------------- */
-  const KINDS = { daily: 'التقرير اليومي للمهام والإنجازات', weekly: 'التقرير الأسبوعي', monthly: 'التقرير الشهري' };
+  const KINDS = { daily: 'التقرير اليومي للمهام والإنجازات', weekly: 'التقرير الأسبوعي', monthly: 'التقرير الشهري', period: 'التقرير المجمّع' };
   // التجميع التلقائي للأسبوعي والشهري لقسم المبيعات والتسويق فقط؛ بقية الأقسام تكتب اليومي والأسبوعي والشهري يدوياً (2026-12-02)
   const AUTO_DEPTS = ['sales'];
   const autoDept = e => !!e && AUTO_DEPTS.some(d => inDept(e, d));
-  /* (2026-12-22) إدارة العمليات: الأسبوعي والشهري يُجمعان تلقائياً في استمارة واحدة من التقارير اليومية، ثم يُعرضان على الموظف
-     (الحالة pending) ليعدّل أو يوافق، ولا يُرسلان إلى المدير إلا بعد موافقته. يبدأ من الفترات المنتهية في 2026-12-24 فما بعد. */
-  const CONFIRM_DEPTS = ['ops'], CONFIRM_SINCE = '2026-12-24';
+  /* (2026-12-22) إدارة العمليات: لا تجميع تلقائي. الموظف يضغط «جمع التقارير» ويحدد الفترة، فتُدمج تقاريره اليومية في استمارة واحدة
+     (النوع period والحالة pending) يراجعها ويعدّلها، ولا تصل إلى مدير القسم إلا عند «إرسال للاعتماد». */
+  const CONFIRM_DEPTS = ['ops'];
   const confirmDept = e => !!e && !autoDept(e) && CONFIRM_DEPTS.some(d => inDept(e, d));
   function reviewers(r) {
     // يعتمد التقريرَ مديرُ قسم الموظف، وتقاريرُ المدراء تعتمدها الإدارة العليا
@@ -526,14 +526,15 @@ module.exports = function office(ctx) {
     const b = await readJson(req);
     b.kind = KINDS[b.kind] ? b.kind : 'daily';
     if (b.kind !== 'daily' && autoDept(e)) return send(res, 400, { error: 'kind', message: 'تقارير قسم المبيعات والتسويق الأسبوعية والشهرية تُجمع تلقائياً من التقارير اليومية — لا تُكتب يدوياً' });
-    if (b.kind !== 'daily' && !b.id && confirmDept(e)) return send(res, 400, { error: 'kind', message: 'تقارير إدارة العمليات الأسبوعية والشهرية تُجمع تلقائياً في استمارة واحدة وتصلك لمراجعتها — افتحها من قائمة «تقاريري»' });
+    if (b.kind !== 'daily' && !b.id && confirmDept(e)) return send(res, 400, { error: 'kind', message: 'تقارير إدارة العمليات تُجمع من التقارير اليومية بزر «جمع التقارير» في صفحة التقارير الدورية' });
+    if (b.kind === 'period' && !b.id) return send(res, 400, { error: 'kind', message: 'التقرير المجمّع يُنشأ بزر «جمع التقارير»' });
     { const pre = b.id ? db().workReports.find(x => x.id === b.id) : null; if (pre && pre.confirm && pre.employeeId === e.id) { b.date = pre.date; b.dateTo = pre.dateTo; } }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return send(res, 400, { error: 'date', message: 'اختر تاريخ التقرير' });
     if (b.kind !== 'daily' && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) || b.dateTo < b.date)) return send(res, 400, { error: 'dateTo', message: 'اختر تاريخ نهاية الفترة (لا يسبق تاريخ البداية)' });
     let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
     if (r && (r.employeeId !== e.id || r.status === 'approved' || (r.auto && !r.confirm) || r.kind !== b.kind)) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
     const big = !!(r && r.confirm);
-    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, big ? 400 : 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 400), details: clip(t.details, 2000) })).filter(t => t.task.trim());
+    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, big ? 400 : 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, big ? 440 : 400), details: clip(t.details, 2000) })).filter(t => t.task.trim());
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
       kind: b.kind, date: b.date, dateTo: /^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) ? b.dateTo : '', day: clip(b.day, 20),
@@ -544,7 +545,13 @@ module.exports = function office(ctx) {
     if (!r) {
       r = Object.assign({ id: uid('RP'), employeeId: e.id, employeeName: e.name, dept: (b.dept && DEPT_NAME[b.dept] && (isTop(e) || inDept(e, b.dept))) ? b.dept : deptOf(e), unit: e.department || '', jobTitle: e.jobTitle || '', files: [], createdAt: nowIso() }, data);
       db().workReports.push(r);
-    } else { Object.assign(r, data); if (r.confirm) { r.edited = true; r.confirmedAt = nowIso(); } }
+    } else {
+      Object.assign(r, data);
+      if (r.confirm) r.edited = true;
+      // حفظ التعديلات دون إرسال: للتقرير المجمّع الذي لم يُرسل بعد
+      if (b.draft && r.confirm && r.status === 'pending') { r.updatedAt = nowIso(); save(); return send(res, 200, { ok: true, report: repView(r, e) }); }
+      if (r.confirm) r.confirmedAt = nowIso();
+    }
     r.status = 'submitted'; r.at = nowIso(); r.review = null;
     notify(reviewers(r), KINDS[r.kind] + ' — ' + e.name, (r.dateTo ? r.date + ' – ' + r.dateTo : r.date) + ' · ' + tasks.length + ' مهام', e);
     save(); send(res, 200, { ok: true, report: repView(r, e) });
@@ -586,7 +593,7 @@ module.exports = function office(ctx) {
   });
   route('POST', '/api/mobile/office/reports/:id/delete', (req, res, url, prm) => {
     const { e, r } = getR(req, res, url, prm.id); if (!r) return;
-    if (r.employeeId !== e.id || r.status === 'approved' || r.auto) return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد أو مجمّع تلقائياً' });
+    if (r.employeeId !== e.id || r.status === 'approved' || (r.auto && r.kind !== 'period')) return send(res, 403, { error: 'forbidden', message: 'لا يُحذف تقرير معتمد أو مجمّع تلقائياً' });
     db().workReports = db().workReports.filter(x => x.id !== r.id); save(); send(res, 200, { ok: true });
   });
 
@@ -626,7 +633,8 @@ module.exports = function office(ctx) {
     dailies.forEach(r => (r.tasks || []).forEach(t => tasks.push({ task: t.task, status: t.status, pct: t.pct, details: t.details || '', notes: (DAYN[new Date(r.date + 'T00:00:00Z').getUTCDay()] + ' ' + dmyS(r.date)) + (t.notes ? ' · ' + t.notes : '') })));
     const st = statsOf(tasks);
     const have = new Set(dailies.map(r => r.date)), missing = [];
-    for (let d = per.from; d <= per.to; d = addD(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() !== 5 && !have.has(d)) missing.push(d);
+    const lastDay = per.kind === 'period' ? [per.to, ymd(new Date(Date.now() + TZ))].sort()[0] : per.to; // لا تُحسب الأيام القادمة
+    for (let d = per.from; d <= lastDay; d = addD(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() !== 5 && !have.has(d)) missing.push(d);
     const metrics = [
       { name: 'عدد التقارير اليومية', value: String(dailies.length) },
       per.kind === 'monthly' ? { name: 'عدد التقارير الأسبوعية', value: String(weeklies.length) } : null,
@@ -637,7 +645,7 @@ module.exports = function office(ctx) {
       st.avg !== '' ? { name: 'متوسط نسبة الإنجاز', value: st.avg + '%' } : null,
       { name: 'أيام عمل بلا تقرير يومي', value: String(missing.length) }
     ].filter(Boolean);
-    const summary = 'تجميع تلقائي لـ ' + dailies.length + ' تقرير يومي' + (per.kind === 'monthly' ? ' و' + weeklies.length + ' تقرير أسبوعي' : '') + ' للفترة من ' + dmyS(per.from) + ' إلى ' + dmyS(per.to) + '.' +
+    const summary = (per.kind === 'period' ? 'جُمع من ' : 'تجميع تلقائي لـ ') + dailies.length + ' تقرير يومي' + (per.kind === 'monthly' ? ' و' + weeklies.length + ' تقرير أسبوعي' : '') + ' للفترة من ' + dmyS(per.from) + ' إلى ' + dmyS(per.to) + '.' +
       (missing.length ? '\nأيام عمل بلا تقرير يومي: ' + missing.map(dmyS).join('، ') : '') +
       (per.kind === 'monthly' && weeklies.length ? '\nالتقارير الأسبوعية: ' + weeklies.map(w => dmyS(w.date) + ' – ' + dmyS(w.dateTo)).join('، ') : '');
     const obstacles = dailies.filter(r => String(r.obstacles || '').trim()).map(r => dmyS(r.date) + ': ' + String(r.obstacles).trim()).join('\n');
@@ -656,23 +664,17 @@ module.exports = function office(ctx) {
     periodsDue(nowMs || Date.now()).forEach(per => {
       const dailies = all.filter(r => r.kind === 'daily' && r.date >= per.from && r.date <= per.to);
       // قسم المبيعات والتسويق فقط
-      const emps = [...new Set(dailies.map(r => r.employeeId))].filter(id => { const em = db().employees.find(x => x.id === id); return em ? (autoDept(em) || (confirmDept(em) && per.to >= CONFIRM_SINCE)) : AUTO_DEPTS.includes((dailies.find(r => r.employeeId === id) || {}).dept); });
+      const emps = [...new Set(dailies.map(r => r.employeeId))].filter(id => { const em = db().employees.find(x => x.id === id); return em ? autoDept(em) : AUTO_DEPTS.includes((dailies.find(r => r.employeeId === id) || {}).dept); });
       emps.forEach(id => {
-        const cf = confirmDept(db().employees.find(x => x.id === id));
         const ds = dailies.filter(r => r.employeeId === id);
         const ws = per.kind === 'monthly' ? all.filter(r => r.kind === 'weekly' && r.auto && r.employeeId === id && r.dateTo >= per.from && r.dateTo <= per.to).sort((a, b) => a.date.localeCompare(b.date)) : [];
         const built = buildAuto(per, id, ds, ws);
         const ex = all.find(r => r.auto && r.kind === per.kind && r.employeeId === id && r.date === per.from && r.dateTo === per.to);
-        if (cf) built.confirm = true;
-        if (!ex && cf) {
-          const r = Object.assign({ id: uid('RP'), createdAt: nowIso(), at: nowIso(), status: 'pending', review: null }, built);
-          all.push(r); changed++;
-          notify([db().employees.find(x => x.id === id)].filter(Boolean), KINDS[r.kind] + ' جاهز لمراجعتك', dmyS(r.date) + ' – ' + dmyS(r.dateTo) + ' · جُمّع من ' + ds.length + ' تقارير يومية في استمارة واحدة — راجعه وعدّله ثم وافق لإرساله إلى مديرك', { name: 'التجميع التلقائي للتقارير' });
-        } else if (!ex) {
+        if (!ex) {
           const r = Object.assign({ id: uid('RP'), createdAt: nowIso(), at: nowIso(), status: 'submitted', review: null }, built);
           all.push(r); changed++;
           notify(reviewers(r), KINDS[r.kind] + ' (تجميع تلقائي) — ' + r.employeeName, dmyS(r.date) + ' – ' + dmyS(r.dateTo) + ' · ' + ds.length + ' تقارير يومية', { name: 'التجميع التلقائي للتقارير' });
-        } else if (ex.confirm ? (ex.status === 'pending' && !ex.edited && sig(ex) !== sig(built)) : (ex.status !== 'approved' && sig(ex) !== sig(built))) {
+        } else if (!ex.confirm && ex.status !== 'approved' && sig(ex) !== sig(built)) {
           Object.assign(ex, built, { id: ex.id, updatedAt: nowIso() }); changed++;
         }
       });
@@ -680,6 +682,28 @@ module.exports = function office(ctx) {
     if (changed) save();
     return changed;
   }
+  // «جمع التقارير» لإدارة العمليات: الموظف يحدد الفترة، فتُدمج كل تقاريره اليومية فيها في استمارة واحدة
+  route('POST', '/api/mobile/office/reports/collect', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!confirmDept(e)) return send(res, 403, { error: 'forbidden', message: 'جمع التقارير لمنتسبي إدارة العمليات' });
+    const b = await readJson(req), from = String(b.from || ''), to = String(b.to || '');
+    const okD = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z')) && ymd(new Date(d + 'T00:00:00Z')) === d;
+    if (!okD(from) || !okD(to)) return send(res, 400, { error: 'date', message: 'اختر تاريخ البداية وتاريخ النهاية' });
+    if (to < from) return send(res, 400, { error: 'dateTo', message: 'تاريخ النهاية يسبق تاريخ البداية' });
+    if (Date.parse(to) - Date.parse(from) > 366 * 864e5) return send(res, 400, { error: 'long', message: 'الفترة أطول من سنة. اختر فترة أقصر' });
+    const all = db().workReports;
+    const ex = all.find(r => r.kind === 'period' && r.employeeId === e.id && r.date === from && r.dateTo === to);
+    // الفترة نفسها: لا نكرر الاستمارة ولا نكتب فوق ما عدّله الموظف أو أرسله
+    if (ex && (ex.status !== 'pending' || ex.edited)) return send(res, 200, { ok: true, existing: true, report: repView(ex, e) });
+    const ds = all.filter(r => r.kind === 'daily' && r.employeeId === e.id && r.date >= from && r.date <= to);
+    if (!ds.length) return send(res, 400, { error: 'empty', message: 'لا توجد لك تقارير يومية في هذه الفترة' });
+    if (ds.reduce((n, r) => n + (r.tasks || []).length, 0) > 400) return send(res, 400, { error: 'big', message: 'في هذه الفترة أكثر من 400 مهمة. اختر فترة أقصر' });
+    const built = Object.assign(buildAuto({ kind: 'period', from, to }, e.id, ds, []), { confirm: true });
+    let r = ex;
+    if (r) Object.assign(r, built, { updatedAt: nowIso() });
+    else { r = Object.assign({ id: uid('RP'), createdAt: nowIso(), at: nowIso(), status: 'pending', review: null }, built); all.push(r); }
+    save(); send(res, 200, { ok: true, report: repView(r, e) });
+  });
   // تشغيل التجميع فوراً (الإدارة العليا). وقت مفترض للاختبارات فقط (ALTAKA_TEST_CLOCK=1)
   route('POST', '/api/mobile/office/reports/compile', async (req, res, url) => {
     const e = auth(req, res, url); if (!e) return;

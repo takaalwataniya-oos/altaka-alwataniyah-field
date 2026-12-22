@@ -1,5 +1,5 @@
 'use strict';
-// إدارة العمليات: الأسبوعي والشهري يُجمعان في استمارة واحدة ويراجعهما الموظف قبل إرسالهما للاعتماد (2026-12-22)
+// إدارة العمليات: «جمع التقارير» لفترة يحددها الموظف في استمارة واحدة، ثم إرسالها إلى مدير القسم للاعتماد (2026-12-22)
 process.env.ALTAKA_TEST_CLOCK = '1';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -35,64 +35,63 @@ test.before(async () => {
 });
 test.after(async () => { if (gw) await gw.stop(); });
 
-test('operations weekly report: one form, employee reviews, then manager approves', async () => {
-  // لا تُكتب الأسبوعية يدوياً في العمليات
-  const man = await office('POST', '/reports', ops.token, { kind: 'weekly', date: '2026-12-18', dateTo: '2026-12-24', tasks: [{ task: 'x' }] });
-  assert.equal(man.status, 400);
-  // تقارير يومية في أسبوع الجمعة 18 – الخميس 24/12/2026
-  await daily(ops.token, '2026-12-20', 'تركيب منظومة', { support: [{ info: 'زبون', problem: 'عطل', solution: 'إصلاح' }], obstacles: 'نقص كيبل' });
-  await daily(ops.token, '2026-12-21', 'صيانة انفرتر');
-  await daily(ops.token, '2026-12-23', 'فحص بطاريات');
-  // خميس 24/12 الساعة 5 مساءً بتوقيت بغداد
-  const c = await office('POST', '/reports/compile', top.token, { now: '2026-12-24T14:00:00Z' });
+const collect = (t, from, to) => office('POST', '/reports/collect', t, { from, to });
+
+test('collect: one form for the chosen period, sent by the employee, approved by the manager', async () => {
+  for (const kind of ['weekly', 'monthly', 'period']) assert.equal((await office('POST', '/reports', ops.token, { kind, date: '2026-11-18', dateTo: '2026-11-24', tasks: [{ task: 'x' }] })).status, 400);
+  await daily(ops.token, '2026-11-15', 'خارج الفترة');
+  await daily(ops.token, '2026-11-20', 'تركيب منظومة', { support: [{ info: 'زبون', problem: 'عطل', solution: 'إصلاح' }], obstacles: 'نقص كيبل' });
+  await daily(ops.token, '2026-11-21', 'صيانة انفرتر');
+  await daily(ops.token, '2026-11-23', 'فحص بطاريات');
+  await daily(mgr.token, '2026-11-21', 'مهمة المدير');
+  // أخطاء الفترة، ومن خارج العمليات
+  assert.equal((await collect(ops.token, '2026-11-23', '2026-11-20')).status, 400);
+  assert.equal((await collect(ops.token, '', '2026-11-20')).status, 400);
+  assert.equal((await collect(ops.token, '2026-02-31', '2026-03-05')).status, 400);
+  assert.equal((await collect(ops.token, '2026-10-01', '2026-10-05')).status, 400);
+  assert.equal((await collect(sales.token, '2026-11-20', '2026-11-23')).status, 403);
+  const c = await collect(ops.token, '2026-11-20', '2026-11-23');
   assert.equal(c.status, 200, c.body.toString());
-  const mine = (await office('GET', '/reports?kind=weekly', ops.token)).json.reports;
-  assert.equal(mine.length, 1, 'one weekly form');
-  const w = mine[0];
-  assert.equal(w.status, 'pending');
-  assert.equal(w.confirm, true);
-  assert.equal(w.canEdit, true);
-  assert.equal(w.tasks.length, 3, 'all daily tasks merged into one form');
-  assert.equal(w.date, '2026-12-18'); assert.equal(w.dateTo, '2026-12-24');
-  assert.equal(w.support.length, 1);
-  // لا يظهر للمدير ولا يُعتمد قبل موافقة الموظف
-  const team = (await office('GET', '/reports?scope=dept&kind=weekly', mgr.token)).json.reports;
-  assert.ok(!team.some(r => r.id === w.id), 'hidden from the manager while pending');
+  const w = c.json.report;
+  assert.equal(w.kind, 'period'); assert.equal(w.status, 'pending'); assert.equal(w.canEdit, true);
+  assert.deepEqual(w.tasks.map(t => t.task), ['تركيب منظومة', 'صيانة انفرتر', 'فحص بطاريات']);
+  assert.equal(w.date, '2026-11-20'); assert.equal(w.dateTo, '2026-11-23'); assert.equal(w.support.length, 1);
+  // الجمع مرة ثانية للفترة نفسها: لا استمارة ثانية، ويدخل التقرير المتأخر
+  await daily(ops.token, '2026-11-22', 'مهمة متأخرة');
+  const c2 = await collect(ops.token, '2026-11-20', '2026-11-23');
+  assert.equal(c2.json.report.id, w.id); assert.equal(c2.json.report.tasks.length, 4);
+  // لا يراه المدير ولا يعتمده قبل الإرسال
+  const team = async () => (await office('GET', '/reports?scope=dept&kind=period', mgr.token)).json.reports;
+  assert.equal((await team()).length, 0);
   assert.equal((await office('POST', '/reports/' + w.id + '/review', mgr.token, { decision: 'approve' })).status, 400);
-  // إشعار للموظف
-  const inbox = (await gw.req('GET', '/api/mobile/notifications', { headers: B(ops.token) })).json.notifications;
-  assert.ok(inbox.some(n => /جاهز لمراجعتك/.test(n.title)));
-  // الموظف يعدّل ويوافق (لا يغيّر الفترة)
-  const tasks = w.tasks.slice(0, 2).concat([{ task: 'مهمة أضافها الموظف', status: 'قيد التنفيذ', pct: '50', notes: '', details: '' }]);
-  const s = await office('POST', '/reports', ops.token, { id: w.id, kind: 'weekly', date: '2026-01-01', dateTo: '2026-01-02', tasks, summary: 'ملخص معدّل', obstacles: w.obstacles, plan: ['متابعة'] });
-  assert.equal(s.status, 200, s.body.toString());
-  assert.equal(s.json.report.status, 'submitted');
-  assert.equal(s.json.report.date, '2026-12-18');
-  assert.equal(s.json.report.tasks.length, 3);
-  // إعادة التجميع لا تكتب فوق تعديل الموظف
-  await daily(ops.token, '2026-12-22', 'مهمة متأخرة');
-  await office('POST', '/reports/compile', top.token, { now: '2026-12-24T14:10:00Z' });
-  const after = (await office('GET', '/reports?kind=weekly', ops.token)).json.reports;
-  assert.equal(after.length, 1);
-  assert.equal(after[0].summary, 'ملخص معدّل');
-  // المدير يرى التقرير ويعيده ثم يعتمده
-  const team2 = (await office('GET', '/reports?scope=dept&kind=weekly', mgr.token)).json.reports;
-  assert.ok(team2.some(r => r.id === w.id));
+  // حفظ دون إرسال، ثم لا يُكتب فوق التعديل
+  const tasks = w.tasks.slice(0, 2).concat([{ task: 'مهمة أضافها الموظف', status: 'قيد التنفيذ', pct: '50' }]);
+  const k = await office('POST', '/reports', ops.token, { id: w.id, kind: 'period', draft: true, tasks, summary: 'ملخص معدّل' });
+  assert.equal(k.json.report.status, 'pending'); assert.equal((await team()).length, 0);
+  const c3 = await collect(ops.token, '2026-11-20', '2026-11-23');
+  assert.equal(c3.json.existing, true); assert.equal(c3.json.report.summary, 'ملخص معدّل');
+  // الإرسال: الفترة ثابتة، ويصل إشعار للمدير
+  const s = await office('POST', '/reports', ops.token, { id: w.id, kind: 'period', date: '2026-01-01', dateTo: '2026-01-02', tasks, summary: 'ملخص معدّل' });
+  assert.equal(s.json.report.status, 'submitted'); assert.equal(s.json.report.date, '2026-11-20');
+  assert.equal((await team()).length, 1);
+  const inbox = (await gw.req('GET', '/api/mobile/notifications', { headers: B(mgr.token) })).json.notifications;
+  assert.ok(inbox.some(n => /التقرير المجمّع/.test(n.title)));
   assert.equal((await office('POST', '/reports/' + w.id + '/review', mgr.token, { decision: 'return', note: 'أضف التفاصيل' })).status, 200);
-  assert.equal((await office('POST', '/reports', ops.token, { id: w.id, kind: 'weekly', tasks, summary: 'بعد الإعادة' })).status, 200);
-  const ap = await office('POST', '/reports/' + w.id + '/review', mgr.token, { decision: 'approve' });
-  assert.equal(ap.status, 200, ap.body.toString());
-  assert.equal(ap.json.report.status, 'approved');
-  // لا يُحذف التجميع
-  assert.equal((await office('POST', '/reports/' + w.id + '/delete', ops.token)).status, 403);
+  assert.equal((await office('POST', '/reports', ops.token, { id: w.id, kind: 'period', tasks, summary: 'بعد الإعادة' })).json.report.status, 'submitted');
+  assert.equal((await office('POST', '/reports/' + w.id + '/review', mgr.token, { decision: 'approve' })).json.report.status, 'approved');
+  assert.equal((await office('POST', '/reports/' + w.id + '/delete', ops.token)).status, 403, 'approved is kept');
+  // غير المعتمد يمكن حذفه وإعادة جمعه
+  const o = (await collect(ops.token, '2026-11-20', '2026-11-22')).json.report;
+  assert.equal((await office('POST', '/reports/' + o.id + '/delete', mgr.token)).status, 403);
+  assert.equal((await office('POST', '/reports/' + o.id + '/delete', ops.token)).status, 200);
 });
 
-test('periods before the rollout are not compiled for operations; sales keeps automatic sending', async () => {
-  await daily(ops.token, '2026-12-14', 'مهمة قديمة');
+test('nothing is compiled automatically for operations; sales keeps automatic sending', async () => {
+  await daily(ops.token, '2026-12-20', 'مهمة');
   await daily(sales.token, '2026-12-20', 'زيارة زبون');
-  await office('POST', '/reports/compile', top.token, { now: '2026-12-24T14:00:00Z' });
-  const old = (await office('GET', '/reports?kind=weekly', ops.token)).json.reports.filter(r => r.date === '2026-12-11');
-  assert.equal(old.length, 0);
+  await office('POST', '/reports/compile', top.token, { now: '2026-12-31T14:00:00Z' });
+  const own = (await office('GET', '/reports', ops.token)).json.reports;
+  assert.equal(own.filter(r => r.kind === 'weekly' || r.kind === 'monthly').length, 0);
   const sw = (await office('GET', '/reports?kind=weekly', sales.token)).json.reports;
   assert.ok(sw.length >= 1);
   assert.ok(sw.every(r => r.status === 'submitted' && !r.confirm && !r.canEdit));
