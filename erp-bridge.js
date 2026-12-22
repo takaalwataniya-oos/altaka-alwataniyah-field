@@ -321,6 +321,8 @@
   // الشاشة الرئيسية: الإدارات ← أيقونات الإدارة
   var curDept = null;
   function homeGrid() {
+    // الشاشة الرئيسية فقط: كانت بطاقات الإدارات تحلّ محل عدّادات «لوحة المراسلات» لأنها شبكة أزرار أيضاً
+    if (!/^(#\/?(\?.*)?)?$/.test(location.hash || '')) return undefined;
     return [].slice.call(document.querySelectorAll('#root .grid')).filter(function (x) { return x.children.length >= 2 && [].every.call(x.children, function (c) { return c.tagName === 'BUTTON'; }); })[0];
   }
   function tile(tpl, x, n, onClick, cls) {
@@ -379,19 +381,28 @@
       catch (e) { fr.src = SRC[app] + hash; }
     }
     wrap.querySelector('#ne-ftitle').textContent = title || (app === 'office' ? 'المكتب' : 'العمل الميداني');
-    wrap.classList.remove('ne-hide'); document.documentElement.classList.add('ne-panel-open'); place(); closeNav(); navLink();
+    wrap.classList.remove('ne-hide'); document.documentElement.classList.add('ne-panel-open'); place(); closeNav(); navLink(); if (NE.onPanel) NE.onPanel();
   }
   function frameWin() { try { return wrap.querySelector('#ne-fframe').contentWindow; } catch (e) { return null; } }
   function openField(hash) { var t = TOOLS.filter(function (x) { return x.h === hash; })[0]; openPanel('field', hash || 'mytasks', t && t.t); }
   window.neOpenOffice = function (hash) { openPanel('office', hash || 'projects', 'المكتب'); };
-  function closeField() { try { var fw = frameWin(); if (fw && fw.__neFlush) fw.__neFlush(); } catch (e) {} if (wrap) wrap.classList.add('ne-hide'); document.documentElement.classList.remove('ne-panel-open'); curKey = null; navLink(); }
+  function closeField() { try { var fw = frameWin(); if (fw && fw.__neFlush) fw.__neFlush(); } catch (e) {} if (wrap) wrap.classList.add('ne-hide'); document.documentElement.classList.remove('ne-panel-open'); curKey = null; navLink(); if (NE.onPanel) NE.onPanel(); }
   function place() {
     if (!wrap) return;
+    if (document.documentElement.classList.contains('nx-on')) { wrap.style.insetInlineStart = ''; return; } // الواجهة الجديدة تحدد المكان في erp-ui.css
     var aside = document.querySelector('#root aside');
     var w = aside && window.innerWidth > 900 ? aside.getBoundingClientRect().width : 0;
     wrap.style.insetInlineStart = w + 'px';
   }
   window.addEventListener('resize', place);
+
+  /* واجهة برمجية للواجهة الجديدة (erp-ui.js): التعريفات والصلاحيات تبقى هنا مصدراً واحداً لا يتكرر */
+  NE.api = {
+    DEPTS: DEPTS, myDepts: myDepts, deptItems: deptItems, office: myOffice, tools: myTools, erpCan: erpCan, org: org,
+    go: go, openPanel: openPanel, closePanel: closeField, panelOpen: isOpen, panelKey: function () { return isOpen() ? curKey : null; },
+    panelTitle: function () { var t = wrap && wrap.querySelector('#ne-ftitle'); return t ? t.textContent : ''; },
+    signedIn: signedIn, login: fieldLogin
+  };
 
   /* ---------- 4) الهاتف: قائمة جانبية منزلقة ---------- */
   function closeNav() { document.documentElement.classList.remove('ne-nav-open'); }
@@ -763,6 +774,7 @@
 
   function printBtn() {
     var b = document.getElementById('ne-print');
+    if (document.documentElement.classList.contains('nx')) { if (b) b.remove(); return; } // زر الطباعة في شريط أدوات الصفحة (erp-ui.js)
     if (!b) {
       b = document.createElement('button'); b.id = 'ne-print'; b.type = 'button'; b.title = 'طباعة هذه الصفحة (Ctrl+P)';
       b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span>طباعة</span>';
@@ -838,7 +850,7 @@
     });
   }
   function bellFmt(t) { try { var d = new Date(t); return d.toLocaleDateString('ar-IQ-u-nu-latn', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
-  function bellBadge() { var b = document.getElementById('ne-bell'); if (!b) return; var n = BELL.list.filter(function (x) { return !x.read; }).length; b.querySelector('b').textContent = n ? (n > 99 ? '99+' : n) : ''; b.title = n ? n + ' إشعار غير مقروء' : 'الإشعارات'; }
+  function bellBadge() { if (NE.onBell) NE.onBell(); var b = document.getElementById('ne-bell'); if (!b) return; var n = BELL.list.filter(function (x) { return !x.read; }).length; b.querySelector('b').textContent = n ? (n > 99 ? '99+' : n) : ''; b.title = n ? n + ' إشعار غير مقروء' : 'الإشعارات'; }
   function bellMark(ids) { ids = ids.filter(Boolean); if (!ids.length) return; BELL.list.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.read = true; }); bellBadge(); bellApi('POST', '/notifications/read', { ids: ids }).catch(function () { }); }
   function bellDraw() {
     var p = document.getElementById('ne-bellp'); if (!p) return;
@@ -852,6 +864,7 @@
   }
   function bellClose() { var p = document.getElementById('ne-bellp'); if (p) p.remove(); BELL.open = false; }
   function bellToggle() {
+    if (NE.openNotify) return NE.openNotify();
     if (BELL.open) return bellClose();
     var b = document.getElementById('ne-bell'); if (!b) return;
     var p = document.createElement('div'); p.id = 'ne-bellp';
@@ -895,6 +908,9 @@
   }
   function bellMount() {
     if (!signedIn()) { var o0 = document.getElementById('ne-bell'); if (o0) o0.remove(); bellClose(); return; }
+    if (document.documentElement.classList.contains('nx')) { // الواجهة الجديدة ترسم الجرس ولوحة الإشعارات بنفسها
+      var o1 = document.getElementById('ne-bell'); if (o1) o1.remove(); bellCss(); bellStart(); return;
+    }
     var ex = document.getElementById('ne-bell');
     if (ex && !(ex.classList.contains('fx'))) return;
     var cands = [].slice.call(document.querySelectorAll('#root header button, #root header div, #root header input, #root button, #root input')).filter(function (el) { return /ابحث أو|Ctrl\s*K|بحث/.test((el.textContent || '') + ' ' + (el.placeholder || '')) && el.getBoundingClientRect().top < 90 && el.getBoundingClientRect().height > 0; });
@@ -908,10 +924,12 @@
     b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); bellToggle(); };
     if (anchor) anchor.parentNode.insertBefore(b, anchor);
     else { b.classList.add('fx'); b.style.cssText = 'position:fixed;top:12px;left:14px;z-index:2147482000;box-shadow:0 4px 14px rgba(0,0,0,.15)'; document.body.appendChild(b); }
-    bellBadge();
+    bellBadge(); bellStart();
+  }
+  function bellStart() {
     if (!BELL.timer) { bellPoll(); BELL.timer = setInterval(bellPoll, 45000); document.addEventListener('visibilitychange', function () { if (!document.hidden) bellPoll(); }); }
   }
-  window.neBell = { poll: bellPoll, open: bellToggle };
+  window.neBell = { poll: bellPoll, open: bellToggle, list: function () { return BELL.list; }, mark: bellMark };
   setInterval(function () { try { bellMount(); } catch (e) { } }, 1500);
 
   function toastNE(msg, bad) {
@@ -2290,7 +2308,7 @@
 (function () {
   var KEY = 'ne.backStack', stack = [], going = false;
   try { stack = JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch (e) { stack = []; }
-  function norm(h) { h = String(h || '#/').split('?')[0]; if (h === '' || h === '#' || h === '#/dashboard') h = '#/'; return h; }
+  function norm(h) { h = String(h || '#/'); if (/^#\/\?v=/.test(h)) return h; /* صفحات الواجهة الجديدة: مهامي، الموافقات، الإدارة… */ h = h.split('?')[0]; if (h === '' || h === '#' || h === '#/dashboard') h = '#/'; return h; }
   function saveS() { try { sessionStorage.setItem(KEY, JSON.stringify(stack.slice(-60))); } catch (e) {} }
   function track() {
     var h = norm(location.hash);

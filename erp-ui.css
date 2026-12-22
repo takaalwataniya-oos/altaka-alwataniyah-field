@@ -1,0 +1,468 @@
+/* ============================================================================
+   الطاقة الوطنية ERP — نظام التصميم (Design System)
+   ----------------------------------------------------------------------------
+   · كل القواعد محصورة تحت html.nx (الواجهة الجديدة مفعّلة) أو تحت مكونات .nx-*
+   · لا يمسّ هذا الملف قوالب الطباعة: مستندات NEPrint تُرسم في إطار مستقل، والهيكل يُخفى عند الطباعة
+   · الأقسام: 1) الرموز  2) الأساس  3) الهيكل  4) المكونات  5) لوحة القيادة  6) شاشات ERP الأصلية  7) التجاوب  8) الطباعة
+   ========================================================================== */
+
+/* Inter للأرقام واللاتينية؛ العربية بخط IBM Plex Sans Arabic المضمّن في خادم ERP */
+@font-face{font-family:"NE Latin";font-weight:100 900;font-display:swap;src:url("/app/ui-fonts/inter-latin.woff2") format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-2044,U+20AC}
+
+/* ---------- 1) الرموز (Design Tokens) ---------- */
+:root{
+  --nx-mark:1;
+  --nx-primary:#103D34; --nx-primary-2:#0C2F28; --nx-secondary:#16865C; --nx-accent:#22C55E;
+  --nx-bg:#F5F7FA; --nx-surface:#FFFFFF; --nx-raised:#F8FAFC; --nx-hover:#F1F5F9;
+  --nx-text:#172B35; --nx-text-2:#64748B; --nx-text-2-strong:#526074; --nx-border:#E2E8F0; --nx-border-2:#CBD5E1;
+  --nx-success:#16A34A; --nx-warning:#F59E0B; --nx-danger:#DC2626; --nx-info:#2563EB;
+  /* خلفية خفيفة + نص مقروء (تباين 4.5:1 على الأقل) لكل لون دلالي */
+  --nx-brand-t:#E8F5EF; --nx-brand-x:#0F6B49;
+  --nx-success-t:#E7F6EC; --nx-success-x:#12733A;
+  --nx-warning-t:#FEF4E0; --nx-warning-x:#92560A;
+  --nx-danger-t:#FDECEC; --nx-danger-x:#B91C1C;
+  --nx-late-t:#F9DCDC; --nx-late-x:#8B1414;
+  --nx-info-t:#E9F0FE; --nx-info-x:#1D4ED8;
+  --nx-neutral-t:#EEF2F6; --nx-neutral-x:#475569;
+  --nx-arch-t:#E4EBF3; --nx-arch-x:#3F5873;
+  --nx-side:#103D34; --nx-side-2:#0C2F28; --nx-side-text:#D5E4DE; --nx-side-mut:#94B3A8; --nx-side-hover:rgba(255,255,255,.07); --nx-side-on:rgba(34,197,94,.16);
+  --nx-focus:#2563EB;
+  --nx-sh-1:0 1px 2px rgba(23,43,53,.05);
+  --nx-sh-2:0 6px 18px -8px rgba(23,43,53,.18);
+  --nx-sh-3:0 18px 48px -12px rgba(23,43,53,.28);
+  --nx-r-btn:10px; --nx-r-in:10px; --nx-r-card:16px; --nx-r-modal:20px;
+  --nx-side-w:260px; --nx-top-h:72px;
+  --nx-t:200ms; --nx-ease:cubic-bezier(.2,.7,.2,1);
+  --nx-font:"NE Latin","IBM Plex Sans Arabic","NE Plex",system-ui,"Segoe UI",Tahoma,sans-serif;
+}
+html[data-nx-theme="dark"]{
+  --nx-bg:#0E1A1F; --nx-surface:#15242B; --nx-raised:#1B2D35; --nx-hover:#21353E;
+  --nx-text:#E6EEF1; --nx-text-2:#A3B4BD; --nx-text-2-strong:#B7C5CC; --nx-border:#2A3E47; --nx-border-2:#3B525D;
+  --nx-primary:#1B7A5A; --nx-primary-2:#176A4E;
+  --nx-brand-t:#17382F; --nx-brand-x:#7FDCB2;
+  --nx-success-t:#15382A; --nx-success-x:#7EE2A3;
+  --nx-warning-t:#3D2E12; --nx-warning-x:#FBCB6B;
+  --nx-danger-t:#421F21; --nx-danger-x:#FDA4A4;
+  --nx-late-t:#5A1E20; --nx-late-x:#FFC4C4;
+  --nx-info-t:#1B2F55; --nx-info-x:#A5C4FD;
+  --nx-neutral-t:#26383F; --nx-neutral-x:#C3D0D6;
+  --nx-arch-t:#22354A; --nx-arch-x:#B4CAE3;
+  --nx-side:#0B211C; --nx-side-2:#081814;
+  --nx-focus:#7DA6FF;
+  --nx-sh-1:0 1px 2px rgba(0,0,0,.3); --nx-sh-2:0 8px 20px -8px rgba(0,0,0,.55); --nx-sh-3:0 20px 50px -12px rgba(0,0,0,.7);
+}
+/* أحجام القائمة المطوية */
+html.nx-min{--nx-side-w:76px}
+
+/* ---------- 2) الأساس ---------- */
+html.nx.nx-on,html.nx.nx-on body{background:var(--nx-bg)}
+.nx-ui,.nx-ui *{box-sizing:border-box}
+.nx-ui{font-family:var(--nx-font);color:var(--nx-text);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.nx-ui button,.nx-ui input,.nx-ui select{font:inherit;color:inherit}
+.nx-ui button{cursor:pointer}
+.nx-ui a{color:inherit;text-decoration:none}
+.nx-ui h1,.nx-ui h2,.nx-ui h3,.nx-ui p,.nx-ui ul,.nx-ui ol{margin:0;padding:0;list-style:none}
+.nx-ui svg.nx-i{width:20px;height:20px;flex:none;display:block}
+.nx-ui :focus-visible{outline:2px solid var(--nx-focus);outline-offset:2px}
+.nx-ui bdi,.nx-num{font-variant-numeric:tabular-nums}
+.nx-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.nx-grow{flex:1;min-width:0}
+.nx-ui [hidden]{display:none!important}
+
+/* ---------- 3) الهيكل: AppLayout ---------- */
+html.nx-on #root{box-sizing:border-box;padding-top:var(--nx-top-h);padding-inline-start:var(--nx-side-w);transition:padding var(--nx-t) var(--nx-ease)}
+html.nx-on #root>div>aside.no-print,html.nx-on #root header.no-print.h-16{display:none!important}
+html.nx-on #ne-menu,html.nx-on #ne-shade,html.nx-on #ne-print{display:none!important}
+/* الشاشة الرئيسية الأصلية تبقى محمّلة تحت لوحة القيادة (منها قفل الشاشة وتسجيل الخروج) */
+html.nx-home #root>div>div:not(.fixed){visibility:hidden}
+html.nx-off .nx-shell{display:none!important}
+
+/* Sidebar */
+#nx-side{position:fixed;inset-block:0;inset-inline-start:0;width:var(--nx-side-w);z-index:44;display:flex;flex-direction:column;background:var(--nx-side);color:var(--nx-side-text);transition:width var(--nx-t) var(--nx-ease),transform var(--nx-t) var(--nx-ease);overflow:hidden}
+#nx-side .nx-brand{height:92px;flex:none;display:flex;align-items:center;justify-content:center;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,.09)}
+#nx-side .nx-brand img{display:block;height:70px;width:auto;object-fit:contain}
+html.nx-min #nx-side .nx-brand{padding:8px}
+/* عند الطي يظهر رمز الشعار الأصلي نفسه (الجزء العلوي من الصورة) بنسبه دون تعديل */
+#nx-side .nx-logo{display:block;position:relative;direction:ltr}
+@media (min-width:901px){
+  html.nx-min #nx-side .nx-logo{width:44px;height:30px;overflow:hidden}
+  html.nx-min #nx-side .nx-brand .nx-logo img{position:absolute;left:-32px;top:0;width:97px;max-width:none;height:auto}
+}
+#nx-side nav{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 12px 24px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+#nx-side .nx-g{margin-bottom:16px}
+#nx-side .nx-gt{padding:4px 12px 6px;font-size:12px;font-weight:600;color:var(--nx-side-mut)}
+html.nx-min #nx-side .nx-gt{height:1px;padding:0;margin:0 12px 8px;background:rgba(255,255,255,.12);overflow:hidden;text-indent:-999px}
+html.nx-min #nx-side .nx-g:first-child .nx-gt{background:none}
+#nx-side .nx-n{position:relative;display:flex;align-items:center}
+#nx-side .nx-l{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 12px;border-radius:10px;font-weight:500;font-size:14px;line-height:1.45;color:var(--nx-side-text);background:none;border:0;text-align:start;transition:background 150ms,color 150ms}
+#nx-side .nx-l:hover{background:var(--nx-side-hover);color:#fff}
+#nx-side .nx-l .nx-lt{flex:1;min-width:0}
+#nx-side .nx-l[aria-current="page"]{background:var(--nx-side-on);color:#fff;font-weight:600}
+#nx-side .nx-l[aria-current="page"]::before{content:"";position:absolute;inset-block:9px;inset-inline-start:0;width:3px;border-radius:3px;background:var(--nx-accent)}
+#nx-side .nx-l[aria-current="page"] svg{color:var(--nx-accent)}
+#nx-side .nx-x{flex:none;width:32px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--nx-side-mut);border-radius:8px}
+#nx-side .nx-x:hover{background:var(--nx-side-hover);color:#fff}
+#nx-side .nx-x svg{width:16px;height:16px;transition:transform 150ms}
+#nx-side .nx-x[aria-expanded="true"] svg{transform:rotate(180deg)}
+#nx-side .nx-sub{margin:2px 0 6px;padding-inline-start:21px}
+#nx-side .nx-sub .nx-l{min-height:34px;padding:5px 12px;font-size:13.5px;color:#BFD3CB;border-inline-start:1px solid rgba(255,255,255,.13);border-radius:0 10px 10px 0}
+[dir="ltr"] #nx-side .nx-sub .nx-l{border-radius:0 10px 10px 0}
+[dir="rtl"] #nx-side .nx-sub .nx-l{border-radius:10px 0 0 10px}
+#nx-side .nx-sub .nx-l svg{display:none}
+#nx-side .nx-c{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#fff;color:var(--nx-side);font-size:12px;font-weight:700;line-height:20px;text-align:center}
+html.nx-min #nx-side .nx-l{justify-content:center;padding:6px;min-height:44px}
+html.nx-min #nx-side .nx-lt,html.nx-min #nx-side .nx-x,html.nx-min #nx-side .nx-sub{display:none}
+html.nx-min #nx-side .nx-c{position:absolute;top:2px;inset-inline-end:4px;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
+#nx-side .nx-foot{flex:none;display:flex;gap:4px;padding:8px 12px;border-top:1px solid rgba(255,255,255,.09)}
+#nx-side .nx-foot button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border:0;border-radius:10px;background:none;color:var(--nx-side-text);font-size:13px;font-weight:500}
+#nx-side .nx-foot button:hover{background:var(--nx-side-hover);color:#fff}
+html.nx-min #nx-side .nx-foot{flex-direction:column}
+html.nx-min #nx-side .nx-foot button{flex:none}
+html.nx-min #nx-side .nx-foot span{display:none}
+#nx-shade{position:fixed;inset:0;z-index:43;background:rgba(10,24,30,.5);display:none}
+
+/* TopNavbar */
+#nx-top{position:fixed;top:0;inset-inline-end:0;inset-inline-start:var(--nx-side-w);height:var(--nx-top-h);z-index:42;display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--nx-surface);border-bottom:1px solid var(--nx-border);transition:inset-inline-start var(--nx-t) var(--nx-ease)}
+#nx-top .nx-ttl{min-width:0;flex:1 1 240px}
+#nx-top .nx-ttl h1{font-size:18px;font-weight:700;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-bc{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--nx-text-2);white-space:nowrap;overflow:hidden}
+.nx-bc li{display:flex;align-items:center;gap:4px;flex:none}
+.nx-bc li:last-child{flex:0 1 auto;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis}
+.nx-bc button{border:0;background:none;padding:2px 0;color:var(--nx-text-2)}
+.nx-bc button:hover{color:var(--nx-secondary);text-decoration:underline}
+.nx-bc svg.nx-i{width:14px;height:14px;opacity:.7}
+[dir="ltr"] .nx-flip{transform:scaleX(-1)}
+#nx-top .nx-search{display:flex;align-items:center;gap:8px;flex:0 2 300px;min-width:190px;height:42px;padding:0 12px;border:1px solid var(--nx-border);border-radius:var(--nx-r-in);background:var(--nx-bg);color:var(--nx-text-2-strong);text-align:start}
+#nx-top .nx-search:hover{border-color:var(--nx-border-2)}
+#nx-top .nx-search span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-ui kbd{font:500 11px/18px var(--nx-font);padding:0 6px;border:1px solid var(--nx-border);border-bottom-width:2px;border-radius:6px;background:var(--nx-surface);color:var(--nx-text-2-strong);direction:ltr;white-space:nowrap}
+#nx-top .nx-user{display:flex;align-items:center;gap:10px;height:48px;padding:4px 6px;border:0;border-radius:12px;background:none;text-align:start}
+#nx-top .nx-user:hover{background:var(--nx-hover)}
+#nx-top .nx-user .nx-un{max-width:170px;line-height:1.35}
+#nx-top .nx-user b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nx-top .nx-user small{display:block;font-size:12px;color:var(--nx-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--nx-primary);color:#fff;font-weight:600;font-size:15px}
+
+/* لوحة «المكتب / العمل الميداني» داخل الهيكل */
+html.nx-on #ne-field{top:var(--nx-top-h);inset-inline-start:var(--nx-side-w);z-index:36;box-shadow:none;background:var(--nx-bg);transition:inset-inline-start var(--nx-t) var(--nx-ease)}
+html.nx-on #ne-field .ne-fbar{display:none}
+html.nx-on #ne-field iframe{background:var(--nx-bg)}
+
+/* مساحة صفحات الواجهة الجديدة */
+#nx-main{position:fixed;top:var(--nx-top-h);bottom:0;inset-inline-end:0;inset-inline-start:var(--nx-side-w);z-index:34;overflow-y:auto;background:var(--nx-bg);transition:inset-inline-start var(--nx-t) var(--nx-ease)}
+#nx-main .nx-page{max-width:1480px;margin:0 auto;padding:24px 24px 48px}
+html:not(.nx-home) #nx-main{display:none}
+
+/* ---------- 4) المكونات ---------- */
+/* الأزرار */
+.nx-b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:var(--nx-r-btn);border:1px solid var(--nx-border);background:var(--nx-surface);font-weight:600;font-size:14px;white-space:nowrap;transition:background 150ms,border-color 150ms,color 150ms}
+.nx-b:hover{border-color:var(--nx-border-2);background:var(--nx-hover)}
+.nx-ui .nx-b.pri{background:var(--nx-primary);border-color:var(--nx-primary);color:#fff}
+.nx-b.pri:hover{background:var(--nx-primary-2)}
+.nx-ui .nx-b.dng{background:var(--nx-danger);border-color:var(--nx-danger);color:#fff}
+.nx-b.gho{border-color:transparent;background:none}
+.nx-b.gho:hover{background:var(--nx-hover)}
+.nx-b.sm{min-height:34px;padding:0 12px;font-size:13px}
+.nx-b svg.nx-i{width:18px;height:18px}
+.nx-b[disabled],.nx-b[aria-busy="true"]{opacity:.6;pointer-events:none}
+.nx-ib{position:relative;flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid transparent;border-radius:var(--nx-r-btn);background:none;color:var(--nx-text-2-strong);transition:background 150ms,color 150ms}
+.nx-ib:hover{background:var(--nx-hover);color:var(--nx-text)}
+.nx-ib.on{color:#B7791F}
+.nx-ib.on svg{fill:currentColor}
+.nx-ib .nx-dot{position:absolute;top:3px;inset-inline-end:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--nx-danger);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.nx-ib .nx-dot:empty{display:none}
+.nx-spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:nxSpin .8s linear infinite}
+@keyframes nxSpin{to{transform:rotate(360deg)}}
+
+/* البطاقة وعنوان القسم */
+.nx-card{background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:var(--nx-r-card);box-shadow:var(--nx-sh-1)}
+.nx-sec{margin-top:28px}
+.nx-sh{display:flex;align-items:center;gap:12px;min-height:34px;margin-bottom:8px}
+.nx-sh h2{font-size:16px;font-weight:700}
+.nx-sh .nx-cnt{color:var(--nx-text-2);font-size:13px}
+/* PageHeader */
+.nx-ph{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin-bottom:24px}
+.nx-ph h2{font-size:24px;font-weight:700;line-height:1.4}
+.nx-ph p{color:var(--nx-text-2-strong);font-size:14.5px}
+.nx-ph .nx-pa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* StatusBadge */
+.nx-st{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:1px 10px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;background:var(--nx-neutral-t);color:var(--nx-neutral-x)}
+.nx-st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.nx-st.review{background:var(--nx-info-t);color:var(--nx-info-x)}
+.nx-st.pending{background:var(--nx-warning-t);color:var(--nx-warning-x)}
+.nx-st.ok{background:var(--nx-success-t);color:var(--nx-success-x)}
+.nx-st.no{background:var(--nx-danger-t);color:var(--nx-danger-x)}
+.nx-st.late{background:var(--nx-late-t);color:var(--nx-late-x)}
+.nx-st.arch{background:var(--nx-arch-t);color:var(--nx-arch-x)}
+
+/* SearchInput */
+.nx-si{position:relative;flex:1 1 220px;max-width:340px}
+.nx-si svg.nx-i{position:absolute;inset-block:0;margin:auto 0;inset-inline-start:12px;width:18px;height:18px;color:var(--nx-text-2);pointer-events:none}
+.nx-in{width:100%;height:40px;padding:0 12px;border:1px solid var(--nx-border-2);border-radius:var(--nx-r-in);background:var(--nx-surface)}
+.nx-si .nx-in{padding-inline-start:38px}
+.nx-in::placeholder{color:var(--nx-text-2);opacity:1}
+.nx-in:focus{border-color:var(--nx-secondary);outline:3px solid color-mix(in srgb,var(--nx-secondary) 22%,transparent);outline-offset:0}
+
+/* DataTable */
+.nx-dt .nx-tb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--nx-border)}
+.nx-dt .nx-tw{overflow:auto;max-height:560px}
+.nx-dt table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+.nx-dt th{position:sticky;top:0;z-index:1;background:var(--nx-raised);text-align:start;font-weight:600;font-size:12.5px;color:var(--nx-text-2-strong);padding:0;border-bottom:1px solid var(--nx-border);white-space:nowrap}
+.nx-dt th button{display:flex;align-items:center;gap:4px;width:100%;min-height:40px;padding:8px 12px;border:0;background:none;font-weight:600;text-align:start}
+.nx-dt th button:hover{color:var(--nx-text)}
+.nx-dt th svg.nx-i{width:14px;height:14px;opacity:.55}
+.nx-dt th[aria-sort="ascending"] svg.nx-i,.nx-dt th[aria-sort="descending"] svg.nx-i{opacity:1;color:var(--nx-secondary)}
+.nx-dt th[aria-sort="descending"] svg.nx-i{transform:rotate(180deg)}
+.nx-dt td{padding:12px;border-bottom:1px solid var(--nx-border);vertical-align:middle}
+.nx-dt th:first-child button,.nx-dt td:first-child{padding-inline-start:16px}
+.nx-dt tbody tr{transition:background 150ms}
+.nx-dt tbody tr:hover{background:var(--nx-raised)}
+.nx-dt tbody tr:last-child td{border-bottom:0}
+.nx-dt td .nx-main{font-weight:600;min-width:180px}
+.nx-dt td .nx-sm{color:var(--nx-text-2);font-size:12.5px}
+.nx-dt td.nw{white-space:nowrap}
+.nx-dt .nx-pg{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--nx-border);color:var(--nx-text-2-strong);font-size:13px}
+
+/* القوائم المنسدلة */
+.nx-pop{position:fixed;z-index:58;min-width:220px;max-width:calc(100vw - 16px);max-height:calc(100vh - 96px);overflow:auto;padding:6px;background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:14px;box-shadow:var(--nx-sh-3);animation:nxIn 150ms var(--nx-ease)}
+@keyframes nxIn{from{opacity:0;transform:translateY(-4px)}}
+.nx-mi{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:6px 12px;border:0;border-radius:9px;background:none;text-align:start;font-size:14px;font-weight:500}
+.nx-mi:hover,.nx-mi:focus-visible,.nx-mi[aria-selected="true"]{background:var(--nx-hover)}
+.nx-mi svg.nx-i{color:var(--nx-text-2-strong);width:18px;height:18px}
+.nx-mi small{color:var(--nx-text-2);font-size:12.5px}
+.nx-ui .nx-mi.dng,.nx-mi.dng svg.nx-i{color:var(--nx-danger-x)}
+.nx-pop hr{border:0;border-top:1px solid var(--nx-border);margin:6px 0}
+.nx-pop .nx-ph1{padding:10px 12px;line-height:1.5}
+.nx-pop .nx-ph1 b{display:block}
+.nx-pop .nx-ph1 small{color:var(--nx-text-2);font-size:12.5px}
+
+/* Modal / ConfirmDialog / لوحة الأوامر / Drawer */
+.nx-ov{position:fixed;inset:0;z-index:2147482500;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,24,30,.5);animation:nxFade 150ms}
+@keyframes nxFade{from{opacity:0}}
+.nx-md{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:24px;background:var(--nx-surface);border-radius:var(--nx-r-modal);box-shadow:var(--nx-sh-3);animation:nxIn var(--nx-t) var(--nx-ease)}
+.nx-md h2{font-size:18px;font-weight:700;margin-bottom:8px}
+.nx-md p{color:var(--nx-text-2-strong)}
+.nx-md .nx-mf{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.nx-ov.top{align-items:flex-start;padding-top:12vh}
+.nx-cmd{width:min(660px,100%);background:var(--nx-surface);border-radius:var(--nx-r-modal);box-shadow:var(--nx-sh-3);overflow:hidden;animation:nxIn var(--nx-t) var(--nx-ease)}
+.nx-cmd .nx-cq{display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--nx-border)}
+.nx-ui .nx-cmd input{flex:1;min-width:0;height:58px;border:0;background:none;outline:0;font-size:16px}
+.nx-cmd input::placeholder{color:var(--nx-text-2);opacity:1}
+.nx-cmd .nx-cl{max-height:min(440px,60vh);overflow:auto;padding:8px}
+.nx-cmd .nx-ct{padding:12px 12px 4px;font-size:12.5px;font-weight:600;color:var(--nx-text-2)}
+.nx-dr{position:fixed;inset-block:0;inset-inline-end:0;z-index:2147482500;width:min(420px,100vw);display:flex;flex-direction:column;background:var(--nx-surface);border-inline-start:1px solid var(--nx-border);box-shadow:var(--nx-sh-3);animation:nxDr var(--nx-t) var(--nx-ease)}
+@keyframes nxDr{from{opacity:0;transform:translateX(-24px)}}
+.nx-dr header{display:flex;align-items:center;gap:8px;min-height:var(--nx-top-h);padding:0 20px;border-bottom:1px solid var(--nx-border)}
+.nx-dr header h2{flex:1;font-size:17px;font-weight:700}
+.nx-dr .nx-db{flex:1;overflow:auto}
+.nx-dr footer{padding:12px 20px;border-top:1px solid var(--nx-border)}
+.nx-tabs{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--nx-border);overflow-x:auto}
+.nx-tabs button{min-height:40px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--nx-text-2-strong);font-weight:600;font-size:13.5px;white-space:nowrap}
+.nx-tabs button[aria-selected="true"]{color:var(--nx-text);border-color:var(--nx-secondary)}
+.nx-nt{display:block;width:100%;padding:12px 20px;border:0;border-bottom:1px solid var(--nx-border);background:none;text-align:start}
+.nx-nt:hover{background:var(--nx-raised)}
+.nx-nt b{display:block;font-size:14px;font-weight:600}
+.nx-nt.un b::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;background:var(--nx-secondary)}
+.nx-nt p{color:var(--nx-text-2-strong);font-size:13.5px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nx-nt.x p{display:block}
+.nx-nt small{color:var(--nx-text-2);font-size:12.5px}
+
+/* Toast */
+#nx-toasts{position:fixed;z-index:2147483200;bottom:24px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;width:max-content;max-width:calc(100vw - 32px)}
+.nx-to{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:#172B35;color:#fff;font-weight:500;box-shadow:var(--nx-sh-3);animation:nxIn var(--nx-t) var(--nx-ease)}
+.nx-to.ok svg{color:#5EE08F}.nx-to.bad svg{color:#FF9C9C}
+/* Tooltip */
+#nx-tip{position:fixed;z-index:2147483300;pointer-events:none;padding:6px 10px;border-radius:8px;background:#172B35;color:#fff;font:500 12.5px/1.5 var(--nx-font);box-shadow:var(--nx-sh-2);max-width:260px}
+
+/* Skeleton / Empty / Error */
+.nx-sk{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--nx-hover) 25%,var(--nx-border) 50%,var(--nx-hover) 75%);background-size:200% 100%;animation:nxSk 1.4s linear infinite}
+@keyframes nxSk{to{background-position:-200% 0}}
+.nx-em{display:flex;flex-direction:column;align-items:center;gap:4px;padding:40px 24px;text-align:center}
+.nx-em svg.nx-i{width:28px;height:28px;margin-bottom:8px;color:var(--nx-text-2)}
+.nx-em b{font-weight:600;font-size:15px}
+.nx-em p{color:var(--nx-text-2-strong);max-width:44ch}
+.nx-em .nx-b{margin-top:12px}
+.nx-em.err svg.nx-i{color:var(--nx-danger)}
+
+/* ---------- 5) لوحة القيادة ---------- */
+/* StatisticCard */
+.nx-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.nx-k{display:grid;grid-template-columns:1fr auto;align-items:start;gap:4px 8px;padding:16px;text-align:start;transition:border-color var(--nx-t),box-shadow var(--nx-t)}
+button.nx-k:hover{border-color:var(--nx-border-2);box-shadow:var(--nx-sh-2)}
+.nx-k .nx-kt{min-height:41px;font-weight:600;font-size:13.5px;line-height:1.5;color:var(--nx-text-2-strong)}
+.nx-k .nx-kv{grid-column:1/-1;font-size:30px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+.nx-k .nx-kn{grid-column:1/-1;font-size:12.5px;color:var(--nx-text-2);min-height:20px}
+.nx-ki{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--nx-brand-t);color:var(--nx-brand-x)}
+.nx-ki.info{background:var(--nx-info-t);color:var(--nx-info-x)}
+.nx-ki.warn{background:var(--nx-warning-t);color:var(--nx-warning-x)}
+.nx-ki.dng{background:var(--nx-danger-t);color:var(--nx-danger-x)}
+.nx-ki.neu{background:var(--nx-neutral-t);color:var(--nx-neutral-x)}
+.nx-k.alert .nx-kv{color:var(--nx-danger-x)}
+.nx-k .nx-kn b{color:var(--nx-danger-x);font-weight:600}
+/* QuickAction */
+.nx-qas{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:4px;padding:8px}
+.nx-qa{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border:0;border-radius:10px;background:none;font-weight:600;font-size:14px;text-align:start;transition:background 150ms}
+.nx-qa:hover{background:var(--nx-hover)}
+.nx-qa svg.nx-i{color:var(--nx-secondary)}
+/* DepartmentCard */
+.nx-deps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.nx-d{position:relative;display:flex;flex-direction:column;min-height:172px;transition:transform var(--nx-t) var(--nx-ease),box-shadow var(--nx-t),border-color var(--nx-t)}
+.nx-d .nx-dm{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px;border:0;border-radius:inherit;background:none;text-align:start;width:100%}
+.nx-d .nx-di{width:44px;height:44px;margin-bottom:8px;display:grid;place-items:center;border-radius:12px;background:var(--nx-brand-t);color:var(--nx-brand-x)}
+.nx-d .nx-di svg.nx-i{width:24px;height:24px}
+.nx-d h3{font-size:15px;font-weight:700;line-height:1.5}
+.nx-d p{color:var(--nx-text-2-strong);font-size:13px;line-height:1.6}
+.nx-d .nx-df{display:flex;align-items:center;gap:8px;width:100%;margin-top:auto;padding-top:12px;font-size:12.5px;color:var(--nx-text-2-strong)}
+.nx-d .nx-df>svg.nx-i{width:18px;height:18px;margin-inline-start:auto;color:var(--nx-text-2);transition:transform var(--nx-t)}
+.nx-d .nx-fv{position:absolute;top:10px;inset-inline-end:10px}
+.nx-d:not(.lock):hover{transform:translateY(-3px);box-shadow:var(--nx-sh-2);border-color:color-mix(in srgb,var(--nx-secondary) 45%,var(--nx-border))}
+[dir="rtl"] .nx-d:not(.lock):hover .nx-df>svg.nx-i{transform:translateX(-3px)}
+.nx-d.lock{background:var(--nx-raised);box-shadow:none}
+.nx-d.lock .nx-di{background:var(--nx-neutral-t);color:var(--nx-neutral-x)}
+.nx-d.lock .nx-dm{cursor:default}
+.nx-two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+/* Timeline */
+.nx-tl{padding:16px 20px;max-height:616px;overflow:auto}
+.nx-tl li{position:relative;padding:0 0 16px;padding-inline-start:24px}
+.nx-tl li::before{content:"";position:absolute;inset-inline-start:4px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--nx-secondary)}
+.nx-tl li.bad::before{background:var(--nx-danger)}
+.nx-tl li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:8px;top:20px;bottom:-4px;width:1px;background:var(--nx-border)}
+.nx-tl b{display:block;font-weight:500;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.nx-tl small{color:var(--nx-text-2);font-size:12.5px}
+/* خدمات الإدارة */
+.nx-svs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.nx-sv{position:relative;display:flex;align-items:center;transition:border-color var(--nx-t),box-shadow var(--nx-t)}
+.nx-sv:hover{border-color:var(--nx-border-2);box-shadow:var(--nx-sh-2)}
+.nx-sv .nx-svm{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:72px;padding:12px 16px;border:0;background:none;text-align:start;font-weight:600;border-radius:inherit}
+.nx-sv .nx-ib{margin-inline-end:8px;width:36px;height:36px}
+
+/* ---------- 6) شاشات ERP الأصلية ---------- */
+html.nx-on #root main .page{padding:24px;max-width:1480px;animation-duration:200ms}
+html.nx-on .ne-hr-frame{height:calc(100vh - var(--nx-top-h))!important}
+html.nx-on #root main .page:has(>.ne-hr-frame),html.nx-on #root main .page:has(.ne-hr-frame){padding:0;max-width:none}
+/* عنوان الصفحة في الشريط العلوي؛ داخل الصفحة يبقى الوصف وأدوات الصفحة */
+html.nx-on #root main .page h1.text-2xl.tracking-tight{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html.nx-on #root main .page .mb-6.items-end.justify-between{align-items:center;margin-bottom:16px;min-height:40px;gap:8px 16px}
+html.nx-on #root main .page .mb-6.items-end.justify-between>div:first-child{flex:1 1 200px;min-width:0}
+html.nx-on #root main .page .mb-6.items-end.justify-between>div:first-child>.w-12{display:none}
+html.nx-on #root main .page .mb-6.items-end.justify-between p{margin-top:0;font-size:14.5px}
+html.nx-on #root main .page .mb-6.items-end.justify-between:not(:has(p)):not(:has(button)):not(:has(a)){min-height:0;margin:0}
+html[data-nx-theme="dark"] #root svg text{fill:#A3B4BD}
+html[data-nx-theme="dark"] #root .recharts-cartesian-grid line{stroke:#2A3E47}
+.nx-tools{display:inline-flex;align-items:center;gap:8px}
+/* المكونات الأصلية بمقاسات نظام التصميم */
+html.nx .card{border-radius:var(--nx-r-card);box-shadow:var(--nx-sh-1)}
+html.nx #root .btn,html.nx .btn-primary,html.nx .btn-accent,html.nx .btn-ghost,html.nx .btn-outline,html.nx .btn-danger{border-radius:var(--nx-r-btn)}
+html.nx .btn-primary{background-image:none;background-color:var(--nx-primary)}
+html.nx .btn-primary:hover{background-color:var(--nx-primary-2)}
+html.nx .btn-accent{background-color:var(--nx-secondary);color:#fff}
+html.nx .btn-accent:hover{background-color:#12734E}
+html.nx .input{border-radius:var(--nx-r-in);border-color:var(--nx-border-2)}
+html.nx .input::placeholder{color:var(--nx-text-2)}
+html.nx .btn-primary:focus-visible,html.nx .btn-ghost:focus-visible,html.nx .btn-outline:focus-visible,html.nx .btn-accent:focus-visible,html.nx .btn-danger:focus-visible,html.nx #root main a:focus-visible,html.nx #root main button:focus-visible{outline:2px solid var(--nx-focus);outline-offset:2px}
+html.nx #root main .table th{font-size:12.5px}
+html.nx #root main .overflow-x-auto:has(>.table){max-height:calc(100vh - 220px);overflow:auto}
+html.nx #root main .overflow-x-auto>.table thead th{position:sticky;top:0;z-index:2;background:var(--nx-raised)}
+html.nx .cmd-item{border-radius:9px}
+/* شاشة الدخول: تبقى الموجة الخضراء، بلا الخطوط المائلة */
+html.nx [class*="repeating-linear-gradient"]{display:none!important}
+html.nx .animate-pulse.blur-3xl{animation:none}
+/* محرر الكتاب ورقة بيضاء دائماً (ألوان النص المختارة للطباعة لا تتبدل) */
+html[data-nx-theme="dark"] .ne-rich [contenteditable],html[data-nx-theme="dark"] #ne-rich [contenteditable],html[data-nx-theme="dark"] #root [contenteditable="true"]{background:#fff!important;color:#172B35!important}
+/* هيكل تحميل للإطارات الداخلية */
+html.nx-on .ne-hr-frame{position:relative;background:var(--nx-bg)}
+.nx-fsk{position:absolute;inset:0;z-index:3;padding:32px;background:var(--nx-bg);display:flex;flex-direction:column;gap:16px}
+.nx-fsk .nx-card{padding:24px;display:flex;flex-direction:column;gap:16px}
+
+/* ---------- 7) التجاوب ---------- */
+@media (max-width:1500px){.nx-two{grid-template-columns:minmax(0,1fr)}.nx-tl{max-height:420px}}
+@media (max-width:1279px){
+  .nx-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #nx-top .nx-user .nx-un{display:none}
+  #nx-top .nx-newt{display:none}
+  #nx-top .nx-new{flex:none;padding:0;width:42px;min-height:42px}
+}
+@media (max-width:1100px){
+  .nx-deps{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #nx-top .nx-search{flex:0 0 42px;width:42px;min-width:0;padding:0;justify-content:center}
+  #nx-top .nx-search span,#nx-top .nx-search kbd{display:none}
+}
+@media (max-width:900px){
+  html.nx,html.nx.nx-min{--nx-side-w:0px;--nx-top-h:60px}
+  #nx-side{width:min(292px,86vw);transform:translateX(105%);visibility:hidden}
+  [dir="ltr"] #nx-side{transform:translateX(-105%)}
+  html.nx-drawer #nx-side{transform:none;visibility:visible}
+  html.nx-drawer #nx-shade{display:block}
+  #nx-side .nx-foot .nx-coll{display:none}
+  /* داخل الدرج تظهر القائمة كاملة حتى لو كانت مطوية على الحاسبة */
+  html.nx-min #nx-side .nx-l{justify-content:flex-start;padding:6px 12px}
+  html.nx-min #nx-side .nx-lt{display:block}
+  html.nx-min #nx-side .nx-x{display:grid}
+  html.nx-min #nx-side .nx-sub:not([hidden]){display:block}
+  html.nx-min #nx-side .nx-c{position:static}
+  html.nx-min #nx-side .nx-gt{height:auto;margin:0;padding:4px 12px 6px;background:none;text-indent:0}
+  html.nx-min #nx-side .nx-foot{flex-direction:row}
+  html.nx-min #nx-side .nx-foot button{flex:1}
+  html.nx-min #nx-side .nx-foot span{display:inline}
+  #nx-side .nx-l{min-height:44px}
+  #nx-side .nx-sub .nx-l{min-height:42px}
+  #nx-side .nx-x{width:44px;height:44px}
+  #nx-top{padding:0 12px;gap:4px}
+  #nx-top .nx-ttl{flex:1 1 0}
+  #nx-top .nx-ttl h1{font-size:16px}
+  #nx-top .nx-bc{display:none}
+  #nx-main .nx-page{padding:16px 16px 40px}
+  .nx-deps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html.nx-on #root main .page{padding:16px!important}
+  html.nx-on #root main .page:has(.ne-hr-frame){padding:0!important}
+  html.nx-on #ne-field{top:var(--nx-top-h);inset-inline-start:0!important}
+  .nx-sec{margin-top:24px}
+  /* تبويبات الصفحات: صف واحد يُمرَّر بدل عدة أسطر */
+  html.nx-on #root main nav.no-print.flex-wrap{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
+  html.nx-on #root main nav.no-print.flex-wrap>a{flex:none}
+  .nx-ib{width:44px;height:44px}
+  /* DataTable ← بطاقات */
+  .nx-dt .nx-tw{max-height:none;overflow:visible}
+  .nx-dt table,.nx-dt tbody{display:block}
+  .nx-dt thead{display:none}
+  .nx-dt tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:16px;border-bottom:1px solid var(--nx-border)}
+  .nx-dt tbody tr:last-child{border-bottom:0}
+  .nx-dt tbody td,.nx-dt tbody td:first-child{display:block;padding:0;border:0}
+  .nx-dt tbody td.wide{grid-column:1/-1}
+  .nx-dt tbody td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--nx-text-2)}
+  .nx-dt tbody td.wide::before{display:none!important}
+  .nx-dt td .nx-main{min-width:0}
+}
+@media (max-width:600px){
+  #nx-top .nx-star,#nx-top .nx-theme{display:none}
+  .nx-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .nx-k{padding:12px}
+  .nx-k .nx-kv{font-size:26px}
+  .nx-deps{gap:12px}
+  .nx-qas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nx-ph h2{font-size:20px}
+  .nx-ph .nx-grow{flex:1 1 100%}
+  /* نماذج ERP بشبكة 6 أعمدة: عمودان على الهاتف بدل حقول مقصوصة */
+  html.nx-on #root main .grid.grid-cols-6{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  html.nx-on #root main .grid.grid-cols-6>*{grid-column:span 2/span 2}
+  html.nx-on #root main .grid.grid-cols-6>.col-span-1,html.nx-on #root main .grid.grid-cols-6>.col-span-2{grid-column:span 1/span 1}
+  .nx-d .nx-dm{padding:12px}
+}
+@media (max-width:440px){.nx-deps{grid-template-columns:minmax(0,1fr)}.nx-d{min-height:0}.nx-d .nx-dm{display:grid;grid-template-columns:44px 1fr;column-gap:12px}.nx-d .nx-di{grid-row:1/4;margin:0}.nx-d h3{padding-inline-end:40px}.nx-d .nx-df{padding-top:4px;margin:0}}
+@media (max-width:380px){#nx-top .nx-new{display:none}}
+@media (prefers-reduced-motion:reduce){
+  .nx-ui,.nx-ui *,html.nx-on #root,html.nx-on #ne-field{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+  .nx-d:not(.lock):hover{transform:none}
+}
+/* الألوان القسرية في ويندوز */
+@media (forced-colors:active){#nx-side .nx-l[aria-current="page"]{outline:2px solid}}
+
+/* ---------- 8) الطباعة: الهيكل لا يُطبع، والصفحة تأخذ عرض الورق ---------- */
+@media print{
+  .nx-shell,.nx-ov,.nx-dr,.nx-pop,#nx-toasts,#nx-tip,.nx-tools{display:none!important}
+  html.nx-on #root{padding:0!important}
+  html.nx-on #root main .page{padding:0!important}
+  html.nx-on #root main .page h1.text-2xl.tracking-tight{position:static;width:auto;height:auto;clip-path:none}
+  html.nx #root main .overflow-x-auto:has(>.table){max-height:none;overflow:visible}
+}
