@@ -160,7 +160,7 @@
     api('/api/auth/ui-prefs').then(function (o) {
       var n = o && o.nx;
       if (!n) { if (first && first !== u) { P.fav = []; P.open = {}; P.tbl = {}; set('ne.nx', JSON.stringify(P)); draw(); } return; } // جهاز مشترك: لا تنتقل مفضلة مستخدم إلى آخر
-      P = { theme: n.theme, min: n.min, calm: n.calm, fav: n.fav || [], open: n.open || {}, tbl: n.tbl || {} };
+      P = { theme: n.theme, min: n.min, calm: n.calm, pal: n.pal, fav: n.fav || [], open: n.open || {}, tbl: n.tbl || {} };
       set('ne.nx', JSON.stringify(P)); applyTheme(); applyMin(); draw(); paint();
     }).catch(function () {});
   }
@@ -288,7 +288,7 @@
     side.addEventListener('click', sideClick); top.addEventListener('click', topClick);
     side.addEventListener('keydown', sideKeys);
   }
-  function logo() { var i = $('#root aside.no-print img'); return (i && /logo_stack_white/.test(i.src) ? i.getAttribute('src') : '/assets/logo_stack_white-B7zXPCLk.png'); }
+  function logo() { if (pal() && !isDark()) return '/assets/logo_stack-BIRy4hNz.png'; var i = $('#root aside.no-print img'); return (i && /logo_stack_white/.test(i.src) ? i.getAttribute('src') : '/assets/logo_stack_white-B7zXPCLk.png'); }
   function counts() { var D = DATA; return { appr: (D.notify ? D.notify.count : 0) + (D.counters && D.counters.canApprove ? D.counters.pending : 0), corr: D.counters ? (D.counters.canApprove ? D.counters.pending : 0) + D.counters.returned : 0, forms: D.notify ? D.notify.count : 0, tasks: (D.items || []).length }; }
   function groups() {
     var N = navItems(), used = {}, c = counts();
@@ -717,6 +717,47 @@
   var LIGHT = { '194239': '103d34', '174138': '103d34', '0f3d2e': '103d34', '1a4a3d': '103d34', '12322b': '0c2f28', '0d2620': '0a2821', '2a6b57': '16865c', '1f5246': '0c2f28', '215646': '0f6b49', '30cc61': '22c55e', '1e9a48': '16865c', '22a74e': '16865c', 'f5f8f6': 'f5f7fa', 'f3f7f4': 'f5f7fa', 'f2f5f1': 'f5f7fa', '14231f': '172b35', '10261f': '172b35', '0b211c': '172b35', '33433d': '334155', '5f6f69': '526074', '5c6f68': '526074', '6b7c75': '526074', '6b7c76': '526074', '6b6f76': '526074', '4b6159': '526074', '8a9a94': '5d6c82', '8a9c95': '5d6c82', '7a8a83': '5d6c82', '9aa9a3': '5d6c82', 'd6453d': 'c4342c', 'e2eae6': 'e2e8f0', 'dde8e2': 'e2e8f0', 'dfe8e2': 'e2e8f0', 'dfe8e3': 'e2e8f0', 'e3ebe6': 'e2e8f0', 'e9f1ed': 'edf1f6', 'd9e2db': 'e2e8f0' };
   // ألوان نص أصلية تباينها دون 4.5:1 على خلفيتها
   var LTEXT = { '1c8441': '12733a', 'd97706': '9a5b05', 'e0951b': '92600a', 'b7791f': '8f5c0c', 'ef4444': 'dc2626', '1f9d55': '15803d', '2b7fd0': '1d65b0', '0e8f8a': '0b716d', '30cc61': '12733a', '1e9a48': '12733a', '22a74e': '12733a' };
+  /* ألوان باستيل (2026-12-22): لون صريح واحد للقائمة الجانبية، ودرجة أعمق منه للأزرار بتباين 4.5:1 مع الأبيض.
+     تُضاف إلى نافذة «ألوان الواجهة وحجم الخط» الأصلية، وتُحفظ مع تفضيلات المستخدم. ألوان الحالات (أخضر/أحمر/برتقالي) لا تتبدل. */
+  var PALS = {
+    mint: ['نعناعي', 158, .48, .82], pistachio: ['فستقي', 92, .44, .80], sky: ['سماوي', 200, .70, .84], blue: ['أزرق هادئ', 224, .72, .87],
+    lavender: ['خزامي', 264, .62, .88], rose: ['وردي', 340, .72, .88], coral: ['مرجاني', 8, .78, .86], apricot: ['مشمشي', 28, .86, .83], butter: ['أصفر زبدي', 47, .82, .80]
+  };
+  function lum(c) { var f = c.map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }
+  function rgbS(c) { return 'rgb(' + c.join(' ') + ')'; }
+  function deep(h, s, need) { var l = .5, c; do { l -= .01; c = unhsl(h, s, l); } while (1.05 / (lum(c) + .05) < need && l > .1); return c; }
+  function pal() { var p = PALS[P.pal]; if (!p) return null; return { h: p[1], side: unhsl(p[1], p[2], p[3]), pri: deep(p[1], .5, 5.6), pri2: deep(p[1], .5, 7.5), ink: unhsl(p[1], .38, .17), mut: deep(p[1], .32, 7.4) }; }
+  function palCss(dark) {
+    var p = pal(); if (!p) return ''; var h = p.h, u = function (s, l) { return rgbS(unhsl(h, s, l)); };
+    return 'html[data-nx-pal]:root{' + (dark ? '--nx-primary:' + rgbS(p.pri) + ';--nx-primary-2:' + rgbS(p.pri2) + ';--nx-secondary:' + u(.45, .62) + ';--nx-brand-t:' + u(.3, .19) + ';--nx-brand-x:' + u(.6, .8) + ';--nx-side:' + u(.28, .13) + ';--nx-side-text:' + u(.3, .86) + ';--nx-side-mut:' + u(.2, .66) + ';--nx-side-sub:' + u(.24, .78) + ';--nx-side-on:' + u(.3, .24) + ';--nx-side-acc:' + u(.7, .76)
+      : '--nx-primary:' + rgbS(p.pri) + ';--nx-primary-2:' + rgbS(p.pri2) + ';--nx-secondary:' + rgbS(p.pri) + ';--nx-brand-t:' + u(.6, .93) + ';--nx-brand-x:' + rgbS(p.pri2) + ';--nx-side:' + rgbS(p.side) + ';--nx-side-text:' + rgbS(p.ink) + ';--nx-side-mut:' + rgbS(p.mut) + ';--nx-side-sub:' + rgbS(p.ink) + ';--nx-side-strong:' + u(.45, .11) + ';--nx-side-hover:rgba(255,255,255,.4);--nx-side-on:rgba(255,255,255,.72);--nx-side-line:' + 'rgba(0,0,0,.13);--nx-side-acc:' + rgbS(p.pri) + ';--nx-side-badge:' + rgbS(p.pri) + ';--nx-side-badge-x:#fff') + '}';
+  }
+  // ألوان الهوية الخضراء في شاشات ERP ← لون الباستيل؛ أخضر الحالات (درجته بين 95 و148) يبقى
+  function palOf(rgb, role, dark) {
+    var p = pal(); if (!p) return rgb; var c = hsl(rgb[0], rgb[1], rgb[2]), brand = c[0] >= 148 && c[0] <= 185 && c[3] > .02 || (c[0] > 95 && c[0] <= 185 && c[3] > .005 && c[3] < .06); if (!brand) return rgb;
+    if (role === 'bg' && c[2] < .42) return c[2] < .13 ? p.pri2 : p.pri; if (role === 'text') return c[2] < .24 ? p.ink : c[2] < .5 ? p.pri : unhsl(p.h, Math.min(c[1], .5), c[2]);
+    return unhsl(p.h, Math.min(c[1], .6), c[2]);
+  }
+  function applyPal() { var s = document.getElementById('nx-pal'), t = palCss(isDark()); if (!s) { s = document.createElement('style'); s.id = 'nx-pal'; document.head.appendChild(s); } if (s.textContent !== t) s.textContent = t; H.toggleAttribute('data-nx-pal', !!t); }
+  // نافذة «تخصيص الواجهة» الأصلية: مجموعة ألوان إضافية فيها
+  var openCz = window.neOpenCustomize;
+  if (openCz) window.neOpenCustomize = function () {
+    var r = openCz.apply(this, arguments), box = document.getElementById('neCz'), pend = PALS[P.pal] ? P.pal : null; if (!box) return r; var bd = $('.bd', box);
+    function add() {
+      if ($('.nx-pals', bd)) return; var row = $('.row', bd), g = $('[data-theme="green"]', bd); if (!row) return; if (pend && g) g.classList.remove('on');
+      row.insertAdjacentHTML('afterend', '<h4 class="nx-pals">ألوان باستيل</h4><div class="row">' + Object.keys(PALS).map(function (k) { var p = PALS[k]; return '<button type="button" class="th' + (pend === k ? ' on' : '') + '" data-pal="' + k + '" aria-pressed="' + (pend === k) + '"><i style="background:' + rgbS(unhsl(p[1], p[2], p[3])) + '"></i><i style="background:' + rgbS(deep(p[1], .5, 5.6)) + '"></i>' + p[0] + '</button>'; }).join('') + '</div>');
+    }
+    new MutationObserver(add).observe(bd, { childList: true }); add();
+    box.addEventListener('click', function (ev) { // قبل مستمعي النافذة الأصلية
+      var b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.pal) { ev.stopPropagation(); ev.preventDefault(); var g = $('[data-theme="green"]', bd); add.self = 1; g.click(); add.self = 0; pend = b.dataset.pal; var old = $('.nx-pals', bd); if (old) { old.nextElementSibling.remove(); old.remove(); } add(); var n = $('[data-pal="' + pend + '"]', bd); if (n) n.focus(); }
+      else if (b.dataset.theme && !add.self) pend = null;
+      else if (b.hasAttribute('data-reset')) { pend = null; P.pal = null; later(); }
+      else if (b.hasAttribute('data-save')) { P.pal = pend; later(); }
+    }, true);
+    function later() { set('ne.nx', JSON.stringify(P)); applyTheme(); sideSig = topSig = ''; draw(); clearTimeout(saveT); saveT = setTimeout(push, 3000); } // بعد حفظ ERP لتفضيلاته
+    return r;
+  };
   function hx(n) { return ('0' + Math.round(n).toString(16)).slice(-2); }
   function hsl(r, g, b) { r /= 255; g /= 255; b /= 255; var M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0, h = !d ? 0 : M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, s, l, d]; }
   function unhsl(h, s, l) { var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(h / 60 % 2 - 1)), m = l - c / 2, a = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return a.map(function (v) { return Math.round((v + m) * 255); }); }
@@ -737,13 +778,14 @@
       else if (m.charAt(0) === '#') { var x = m.slice(1); if (x.length === 3 || x.length === 4) x = x.replace(/./g, '$&$&'); if (x.length !== 6 && x.length !== 8) return m; rgb = [0, 2, 4].map(function (i) { return parseInt(x.substr(i, 2), 16); }); if (x.length === 8) tail = ' / ' + (parseInt(x.slice(6), 16) / 255).toFixed(3); }
       else { q = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*(.+))?\)$/.exec(m); if (!q) return m; rgb = [+q[1], +q[2], +q[3]]; if (q[4]) tail = ' / ' + q[4]; }
       var al = tail && parseFloat(tail.replace(/^ \/ /, '')), out = dark && role === 'bg' && al < .9 && rgb[0] + rgb[1] + rgb[2] < 200 ? rgb : dark ? darkOf(rgb, role) : (function () { if (role === 'none') return rgb; var k0 = hx(rgb[0]) + hx(rgb[1]) + hx(rgb[2]), k = (role === 'text' && LTEXT[k0]) || LIGHT[k0]; return k ? [0, 2, 4].map(function (i) { return parseInt(k.substr(i, 2), 16); }) : rgb; })();
+      if (role !== 'none') out = palOf(out, role, dark);
       return 'rgb(' + out.join(' ') + tail + ')';
     });
   }
   function roleOf(p) { if (/^(background|background-color|background-image|--tw-gradient)/.test(p)) return 'bg'; if (/^(color|fill|stroke|caret-color|-webkit-text-fill-color|text-decoration)/.test(p)) return 'text'; if (/^(border|outline|column-rule)/.test(p)) return 'line'; if (p.slice(0, 2) === '--' && p.slice(0, 5) !== '--tw-' && p.slice(0, 4) !== '--nx') return /^--c$|ink|text|mut|fg|dk|font|accent|teal|sun$|gr/.test(p) && !/soft|tint|bg/.test(p) ? 'text' : /line|border/.test(p) ? 'line' : 'bg'; return null; }
   function decls(css) { var L = [], d = 0, s = 0, i, q = null; for (i = 0; i <= css.length; i++) { var c = css[i]; if (q) { if (c === q) q = null; continue; } if (c === '"' || c === "'") q = c; else if (c === '(') d++; else if (c === ')') d--; else if ((c === ';' && !d) || i === css.length) { var x = css.slice(s, i), k = x.indexOf(':'); if (k > 0) L.push([x.slice(0, k).trim(), x.slice(k + 1).trim()]); s = i + 1; } } return L; }
   function vars(doc) { var V = {}; try { var cs = doc.styleSheets; [].forEach.call(cs, function (s) { if (skip(s)) return; try { [].forEach.call(s.cssRules, function (r) { if (r.selectorText && /(^|,)\s*:root/.test(r.selectorText) && !/dark/.test(r.selectorText)) decls(r.style.cssText).forEach(function (d) { if (d[0].slice(0, 2) === '--') V[d[0]] = d[1]; }); }); } catch (e) {} }); } catch (e) {} return V; }
-  function skip(s) { var o = s.ownerNode; if (s.disabled || !o) return true; if (o.id === 'nx-skin' || o.id === 'ne-font') return true; if (s.__nx == null) { try { s.__nx = [].some.call(s.cssRules, function (r) { return r.selectorText === ':root' && r.style.getPropertyValue('--nx-mark'); }) ? 1 : 0; } catch (e) { s.__nx = 1; } } return s.__nx === 1 || s.media.mediaText === 'print'; }
+  function skip(s) { var o = s.ownerNode; if (s.disabled || !o) return true; if (o.id === 'nx-skin' || o.id === 'nx-pal' || o.id === 'ne-font') return true; if (s.__nx == null) { try { s.__nx = [].some.call(s.cssRules, function (r) { return r.selectorText === ':root' && r.style.getPropertyValue('--nx-mark'); }) ? 1 : 0; } catch (e) { s.__nx = 1; } } return s.__nx === 1 || s.media.mediaText === 'print'; }
   function res(v, V, n) { return n > 5 ? v : v.replace(/var\((--[\w-]+)(?:\s*,\s*((?:[^()]|\([^()]*\))*))?\)/g, function (m, k, f) { return k.slice(0, 5) === '--tw-' || k.slice(0, 4) === '--nx' ? m : V[k] != null ? res(V[k], V, (n || 0) + 1) : f ? 'var(' + k + ',' + res(f, V, (n || 0) + 1) + ')' : m; }); }
   function derive(doc, dark) {
     var V = vars(doc), out = [];
@@ -767,14 +809,23 @@
     return (main_ ? '' : '.ne-ph h1,.ne-ph .hx-crumb,.ne-ph-ic,.ne-ph .ne-back{display:none!important}.ne-ph{margin-bottom:12px!important;min-height:40px;align-items:center!important}.ne-ph p{margin:0!important;font-size:14.5px}.ne-ph-t{flex:1 1 280px;min-width:0}' +
       '@font-face{font-family:"NE Latin";font-weight:100 900;font-display:swap;src:url("/app/ui-fonts/inter-latin.woff2") format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-2044,U+20AC}' +
       '#fxSearch,.section-actions input,.section-actions select{height:40px;padding:0 12px;border:1px solid ' + (dark ? '#3B525D' : '#CBD5E1') + ';border-radius:10px;font:inherit;font-size:14px;min-width:220px;background:' + (dark ? '#1B2D35' : '#fff') + ';color:inherit}' +
-      '.btn-accent,.ne-tabs a.on{background-image:none!important;background-color:' + (dark ? '#1B7A5A' : '#103D34') + '!important;color:#fff!important}.fx-card,.card,.kpi{border-radius:16px}.btn,.ne-btn{border-radius:10px}.modal{border-radius:20px}.modal::before{display:none}' +
+      '.btn-accent,.ne-tabs a.on{background-image:none!important;background-color:' + (getComputedStyle(H).getPropertyValue('--nx-primary').trim() || '#103D34') + '!important;color:#fff!important}.fx-card,.card,.kpi{border-radius:16px}.btn,.ne-btn{border-radius:10px}.modal{border-radius:20px}.modal::before{display:none}' +
       '.table-wrap{max-height:calc(100vh - 160px);overflow:auto}.table-wrap thead th{position:sticky;top:0;z-index:2}th[data-nxs]{cursor:pointer}th[data-nxs]:focus-visible,button:focus-visible,a:focus-visible,.ne-tabs a:focus-visible{outline:2px solid ' + (dark ? '#7DA6FF' : '#2563EB') + ';outline-offset:2px}th[aria-sort]::after{content:"\\2191";margin-inline-start:6px}th[aria-sort="descending"]::after{content:"\\2193"}' +
       '@media (max-width:900px){.ne-tabs{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.ne-tabs a{flex:none}.ne-ph-a [data-act=openCmdk] kbd{display:none}}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}') +
       (P.calm ? '*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}' : '') +
       (dark ? 'html{color-scheme:dark!important}input,select,textarea{color-scheme:dark}' + (main_ ? '' : 'body{color:#E6EEF1}input:not([type=checkbox]):not([type=radio]),select,textarea{background-color:#1B2D35;color:#E6EEF1;border-color:#3B525D}') : '');
   }
+  // ne-custom.js يعطّل ملفات التنسيق عند اختيار لون آخر؛ وعند إعادة تفعيلها يتركها Chrome بلا محتوى (sheet = null) فتسقط الصفحة بلا تنسيق
+  function heal(doc, isMain) {
+    // مع لون نظامي غير الأخضر يستبدل ne-custom.js الملفات بنسخ ملوّنة بعد لحظات، فلا نتدخل
+    var th; try { th = JSON.parse(get('ne-ui-prefs') || '{}').theme; } catch (e) {} if (th && th !== 'green') return;
+    [].forEach.call(doc.querySelectorAll('link[rel="stylesheet"]'), function (l) {
+      if (l.sheet) { l.__nxok = 1; return; } if (!l.__nxok || l.disabled) return;
+      var n = l.cloneNode(); n.disabled = false; n.addEventListener('load', function () { n.__nxok = 1; skinDoc(doc, isMain); }); l.replaceWith(n);
+    });
+  }
   function skinDoc(doc, isMain) {
-    if (!doc || !doc.head) return; var dark = isDark(), s = doc.getElementById('nx-skin');
+    if (!doc || !doc.head) return; heal(doc, isMain); var dark = isDark(), s = doc.getElementById('nx-skin');
     if (!s) { s = doc.createElement('style'); s.id = 'nx-skin'; }
     doc.documentElement.setAttribute('data-nx-theme', dark ? 'dark' : 'light');
     s.textContent = derive(doc, dark) + frameCss(dark, isMain); s.removeAttribute('data-ne-orig'); if (doc.head.lastElementChild !== s) doc.head.appendChild(s);
@@ -783,9 +834,9 @@
   // الألوان المكتوبة داخل العناصر (style="…") في الوضع الليلي؛ يُحفظ الأصل ليُعاد نهاراً
   function inline1(e, dark) {
     if (!e.getAttribute || (e.closest && e.closest('.nx-ui,[contenteditable="true"],.ne-rte-tb,#ne-pv,.ne-pvbar'))) return;
-    var st = e.getAttribute('style'), key = (dark ? 'd|' : 'l|');
+    var st = e.getAttribute('style'), key = (dark ? 'd' : 'l') + (P.pal || '') + '|';
     if (st && e.getAttribute('data-nx-now') === key + st) return;
-    if (e.hasAttribute('data-nx-st')) { if ((e.getAttribute('data-nx-now') || '').slice(2) === st) st = e.getAttribute('data-nx-st'); e.removeAttribute('data-nx-st'); e.removeAttribute('data-nx-now'); if (st !== e.getAttribute('style')) e.setAttribute('style', st); }
+    if (e.hasAttribute('data-nx-st')) { if ((e.getAttribute('data-nx-now') || '').replace(/^\w+\|/, '') === st) st = e.getAttribute('data-nx-st'); e.removeAttribute('data-nx-st'); e.removeAttribute('data-nx-now'); if (st !== e.getAttribute('style')) e.setAttribute('style', st); }
     if (st && /#[0-9a-f]{3}|rgb|white|black/i.test(st)) {
       var hit = false, n = decls(st).map(function (d) { var r = roleOf(d[0]); if (!r) return d[0] + ':' + d[1]; var c = conv(d[1], r, dark); if (c !== conv(d[1], 'none', false)) hit = true; return d[0] + ':' + c; }).join(';');
       if (hit) { e.setAttribute('data-nx-st', st); e.setAttribute('style', n); e.setAttribute('data-nx-now', key + e.getAttribute('style')); }
@@ -794,16 +845,17 @@
   function inline(root, dark) { if (!root || !root.querySelectorAll) return; inline1(root, dark); [].forEach.call(root.querySelectorAll('[style]'), function (e) { inline1(e, dark); }); }
   function watchDoc(doc, isMain) {
     if (doc.__nxw) return; doc.__nxw = 1; var W = doc.defaultView, t = null;
-    new W.MutationObserver(function (ms) { if (ms.some(function (m) { return [].some.call(m.addedNodes, function (n) { return n.id !== 'nx-skin' && (n.tagName === 'STYLE' || n.tagName === 'LINK'); }); })) { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 80); } }).observe(doc.head, { childList: true });
+    new W.MutationObserver(function (ms) { if (ms.some(function (m) { return [].some.call(m.addedNodes, function (n) { return n.id !== 'nx-skin' && n.id !== 'nx-pal' && (n.tagName === 'STYLE' || n.tagName === 'LINK'); }); })) { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 80); } }).observe(doc.head, { childList: true });
     if (doc.body) new W.MutationObserver(function (ms) { var dk = isDark(); ms.forEach(function (m) { if (m.type === 'attributes') inline1(m.target, dk); else [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) inline(n, dk); }); }); }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     [].forEach.call(doc.querySelectorAll('link[rel="stylesheet"]'), function (l) { l.addEventListener('load', function () { clearTimeout(t); t = setTimeout(function () { skinDoc(doc, isMain); }, 80); }); });
   }
   function isDark() { return P.theme === 'dark' || (P.theme === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
   function setTheme(v) { P.theme = v; save(); applyTheme(); topSig = ''; draw(); }
-  function applyTheme() { var d = isDark(); H.setAttribute('data-nx-theme', d ? 'dark' : 'light'); skinAll(); var m = $('meta[name="theme-color"]'); if (m) m.content = d ? '#0B211C' : '#103D34'; }
+  function applyTheme() { var d = isDark(); H.setAttribute('data-nx-theme', d ? 'dark' : 'light'); applyPal(); skinAll(); var m = $('meta[name="theme-color"]'); if (m) m.content = d ? '#0B211C' : pal() ? rgbS(pal().side) : '#103D34'; }
   function skinAll() { skinDoc(document, true); $$('iframe').forEach(function (f) { frameIn(f, true); }); }
+  new MutationObserver(function () { heal(document, true); }).observe(H, { subtree: true, attributes: true, attributeFilter: ['data-ne-off'] });
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (P.theme === 'auto') { applyTheme(); topSig = ''; draw(); } }); } catch (e) {}
-  window.addEventListener('ne-prefs', function () { setTimeout(function () { sideSig = ''; skinAll(); draw(); paint(); }, 400); });
+  window.addEventListener('ne-prefs', function () { heal(document, true); setTimeout(skinAll, 1500); setTimeout(function () { sideSig = ''; applyPal(); skinAll(); draw(); paint(); }, 400); });
 
   /* ---------- 14) الإطارات الداخلية: الاستمارات والموارد البشرية والمكتب والميدان ---------- */
   function frameIn(f, again) {

@@ -26,6 +26,7 @@
   --nx-neutral-t:#EEF2F6; --nx-neutral-x:#475569;
   --nx-arch-t:#E4EBF3; --nx-arch-x:#3F5873;
   --nx-side:#103D34; --nx-side-2:#0C2F28; --nx-side-text:#D5E4DE; --nx-side-mut:#94B3A8; --nx-side-hover:rgba(255,255,255,.07); --nx-side-on:rgba(34,197,94,.16);
+  --nx-side-strong:#fff; --nx-side-sub:#BFD3CB; --nx-side-line:rgba(255,255,255,.12); --nx-side-acc:var(--nx-accent); --nx-side-badge:#fff; --nx-side-badge-x:var(--nx-side);
   --nx-focus:#2563EB;
   --nx-sh-1:0 1px 2px rgba(23,43,53,.05);
   --nx-sh-2:0 6px 18px -8px rgba(23,43,53,.18);
@@ -81,7 +82,7 @@ html.nx-on .fixed.inset-0.z-40{z-index:50}
 
 /* Sidebar */
 #nx-side{position:fixed;inset-block:0;inset-inline-start:0;width:var(--nx-side-w);z-index:44;display:flex;flex-direction:column;background:var(--nx-side);color:var(--nx-side-text);transition:width var(--nx-t) var(--nx-ease),transform var(--nx-t) var(--nx-ease);overflow:hidden}
-#nx-side .nx-brand{height:92px;flex:none;display:flex;align-items:center;justify-content:center;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,.09)}
+#nx-side .nx-brand{height:92px;flex:none;display:flex;align-items:center;justify-content:center;padding:8px 16px;border-bottom:1px solid var(--nx-side-line)}
 #nx-side .nx-brand img{display:block;height:70px;width:auto;object-fit:contain}
 html.nx-min #nx-side .nx-brand{padding:8px}
 /* عند الطي يظهر رمز الشعار الأصلي نفسه (الجزء العلوي من الصورة) بنسبه دون تعديل */
@@ -93,31 +94,31 @@ html.nx-min #nx-side .nx-brand{padding:8px}
 #nx-side nav{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 12px 24px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 #nx-side .nx-g{margin-bottom:16px}
 #nx-side .nx-gt{padding:4px 12px 6px;font-size:12px;font-weight:600;color:var(--nx-side-mut)}
-html.nx-min #nx-side .nx-gt{height:1px;padding:0;margin:0 12px 8px;background:rgba(255,255,255,.12);overflow:hidden;text-indent:-999px}
+html.nx-min #nx-side .nx-gt{height:1px;padding:0;margin:0 12px 8px;background:var(--nx-side-line);overflow:hidden;text-indent:-999px}
 html.nx-min #nx-side .nx-g:first-child .nx-gt{background:none}
 #nx-side .nx-n{position:relative;display:flex;align-items:center}
 #nx-side .nx-l{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 12px;border-radius:10px;font-weight:500;font-size:14px;line-height:1.45;color:var(--nx-side-text);background:none;border:0;text-align:start;transition:background 150ms,color 150ms}
-#nx-side .nx-l:hover{background:var(--nx-side-hover);color:#fff}
+#nx-side .nx-l:hover{background:var(--nx-side-hover);color:var(--nx-side-strong)}
 #nx-side .nx-l .nx-lt{flex:1;min-width:0}
-#nx-side .nx-l[aria-current="page"]{background:var(--nx-side-on);color:#fff;font-weight:600}
-#nx-side .nx-l[aria-current="page"]::before{content:"";position:absolute;inset-block:9px;inset-inline-start:0;width:3px;border-radius:3px;background:var(--nx-accent)}
-#nx-side .nx-l[aria-current="page"] svg{color:var(--nx-accent)}
+#nx-side .nx-l[aria-current="page"]{background:var(--nx-side-on);color:var(--nx-side-strong);font-weight:600}
+#nx-side .nx-l[aria-current="page"]::before{content:"";position:absolute;inset-block:9px;inset-inline-start:0;width:3px;border-radius:3px;background:var(--nx-side-acc)}
+#nx-side .nx-l[aria-current="page"] svg{color:var(--nx-side-acc)}
 #nx-side .nx-x{flex:none;width:32px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--nx-side-mut);border-radius:8px}
-#nx-side .nx-x:hover{background:var(--nx-side-hover);color:#fff}
+#nx-side .nx-x:hover{background:var(--nx-side-hover);color:var(--nx-side-strong)}
 #nx-side .nx-x svg{width:16px;height:16px;transition:transform 150ms}
 #nx-side .nx-x[aria-expanded="true"] svg{transform:rotate(180deg)}
 #nx-side .nx-sub{margin:2px 0 6px;padding-inline-start:21px}
-#nx-side .nx-sub .nx-l{min-height:34px;padding:5px 12px;font-size:13.5px;color:#BFD3CB;border-inline-start:1px solid rgba(255,255,255,.13);border-radius:0 10px 10px 0}
+#nx-side .nx-sub .nx-l{min-height:34px;padding:5px 12px;font-size:13.5px;color:var(--nx-side-sub);border-inline-start:1px solid var(--nx-side-line);border-radius:0 10px 10px 0}
 [dir="ltr"] #nx-side .nx-sub .nx-l{border-radius:0 10px 10px 0}
 [dir="rtl"] #nx-side .nx-sub .nx-l{border-radius:10px 0 0 10px}
 #nx-side .nx-sub .nx-l svg{display:none}
-#nx-side .nx-c{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#fff;color:var(--nx-side);font-size:12px;font-weight:700;line-height:20px;text-align:center}
+#nx-side .nx-c{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--nx-side-badge);color:var(--nx-side-badge-x);font-size:12px;font-weight:700;line-height:20px;text-align:center}
 html.nx-min #nx-side .nx-l{justify-content:center;padding:6px;min-height:44px}
 html.nx-min #nx-side .nx-lt,html.nx-min #nx-side .nx-x,html.nx-min #nx-side .nx-sub{display:none}
 html.nx-min #nx-side .nx-c{position:absolute;top:2px;inset-inline-end:4px;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
-#nx-side .nx-foot{flex:none;display:flex;gap:4px;padding:8px 12px;border-top:1px solid rgba(255,255,255,.09)}
+#nx-side .nx-foot{flex:none;display:flex;gap:4px;padding:8px 12px;border-top:1px solid var(--nx-side-line)}
 #nx-side .nx-foot button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border:0;border-radius:10px;background:none;color:var(--nx-side-text);font-size:13px;font-weight:500}
-#nx-side .nx-foot button:hover{background:var(--nx-side-hover);color:#fff}
+#nx-side .nx-foot button:hover{background:var(--nx-side-hover);color:var(--nx-side-strong)}
 html.nx-min #nx-side .nx-foot{flex-direction:column}
 html.nx-min #nx-side .nx-foot button{flex:none}
 html.nx-min #nx-side .nx-foot span{display:none}
@@ -359,7 +360,7 @@ html.nx #root .btn,html.nx .btn-primary,html.nx .btn-accent,html.nx .btn-ghost,h
 html.nx .btn-primary{background-image:none;background-color:var(--nx-primary)}
 html.nx .btn-primary:hover{background-color:var(--nx-primary-2)}
 html.nx .btn-accent{background-color:var(--nx-secondary);color:#fff}
-html.nx .btn-accent:hover{background-color:#12734E}
+html.nx .btn-accent:hover{background-color:color-mix(in srgb,var(--nx-secondary) 86%,#000)}
 html.nx .input{border-radius:var(--nx-r-in);border-color:var(--nx-border-2)}
 html.nx .input::placeholder{color:var(--nx-text-2)}
 html.nx .btn-primary:focus-visible,html.nx .btn-ghost:focus-visible,html.nx .btn-outline:focus-visible,html.nx .btn-accent:focus-visible,html.nx .btn-danger:focus-visible,html.nx #root main a:focus-visible,html.nx #root main button:focus-visible{outline:2px solid var(--nx-focus);outline-offset:2px}

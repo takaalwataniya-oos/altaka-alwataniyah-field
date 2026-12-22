@@ -63,3 +63,17 @@ test('أدراج ERP تظهر فوق القائمة الجانبية والشر�
   const drawer = z(/\.fixed\.inset-0\.z-40\{z-index:(\d+)/);
   assert.ok(drawer > z(/#nx-side\{[^}]*z-index:(\d+)/) && drawer > z(/#nx-top\{[^}]*z-index:(\d+)/));
 });
+
+test('ألوان الباستيل: نص الأزرار الأبيض ونص القائمة بتباين 4.5:1 على الأقل', () => {
+  const js = read('erp-ui.js');
+  const src = js.slice(js.indexOf('var PALS = {'), js.indexOf('function palCss'));
+  const un = js.match(/function unhsl\(.*\n/)[0], hs = js.match(/function hsl\(.*\n/)[0];
+  const P = { pal: null };
+  const api = new Function('P', un + hs + src + 'return {PALS, pal, lum};')(P);
+  const ratio = (a, b) => { const x = api.lum(a), y = api.lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  assert.ok(Object.keys(api.PALS).length >= 9);
+  for (const k of Object.keys(api.PALS)) {
+    P.pal = k; const p = api.pal();
+    assert.ok(ratio(p.pri, [255, 255, 255]) >= 4.5, k + ' زر'); assert.ok(ratio(p.ink, p.side) >= 7, k + ' قائمة'); assert.ok(ratio(p.mut, p.side) >= 4.5, k + ' عنوان مجموعة ' + ratio(p.mut, p.side));
+  }
+});
