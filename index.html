@@ -582,7 +582,7 @@ function attHtml(){if(cfg.demo)return '';const A=attData();let h='';
     <button class="btn dk w" style="margin-top:10px" onclick="attFull('${x.id}')">⛶ عرض الرمز بملء الشاشة</button></div>`});
   if(has('attendance'))A.due.filter(x=>Date.parse(x.expiresAt)>nowC()).forEach(x=>{
     h+=`<div class="attc due"><h3>🕘 سجّل ${esc(x.label)} – ${esc(x.name)}</h3><div class="mut">امسح الرمز الظاهر في تطبيق <b>${esc(x.responsible)}</b>، صالح حتى ${expT(x.expiresAt)}. <span class="cd" data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span></div>
-    <button class="btn pri w" style="margin-top:10px" onclick="attScan()">📷 مسح رمز ${esc(x.label)}</button></div>`});
+    <button class="btn pri w" style="margin-top:10px" onclick="attScan()">📷 مسح رمز ${esc(x.label)} + سيلفي</button></div>`});
   return h}
 function attTickUi(){document.querySelectorAll('[data-exp]').forEach(e=>{e.textContent=leftTxt(e.dataset.exp);e.classList.toggle('end',Date.parse(e.dataset.exp)-nowC()<120000)})}
 setInterval(attTickUi,1000);
@@ -600,14 +600,17 @@ function attFullUpd(){const o=$('#attFull');if(!o||!attFullId)return;const x=att
 window.attFullClose=()=>{attFullId=null;const o=$('#attFull');if(o)o.remove();try{window.__wl&&window.__wl.release()}catch(_){}};
 window.attScan=async()=>{if(!needPerm('attendance','تسجيل الحضور'))return;if(cfg.demo)return toast('الوضع التجريبي');
   if(!navigator.onLine)return alertDlg('لا يوجد اتصال','التحقق من رمز الحضور يحتاج اتصالاً بالإنترنت لحظة المسح. اتصل بالإنترنت وحاول مجدداً.');
-  // المسح وحده يسجّل الحضور بوقت الخادم. الموقع يُرفق إن توفّر سريعاً ولا يؤخر التسجيل
-  const gp=getGps(15000);let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
-  v=String(v).trim();let r;busy('جارٍ تسجيل الحضور…');
-  const g=await Promise.race([gp,new Promise(f=>setTimeout(()=>f(null),4000))]);
-  try{r=await apiJson('/api/mobile/att-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v,gps:g&&g.lat!=null?Object.assign({},g,{mock:!!(integrity()||{}).mockLocation}):null})})}catch(e){closeDlg();return alertDlg('لم يُسجَّل الحضور',esc(e.message))}
-  closeDlg();if(NB&&NB.vibrate)NB.vibrate();
-  const A=attData();A.due=A.due.filter(x=>x.id!==r.sessionId);if(cur()==='sHome')renderHome();
-  alertDlg('✓ تم تسجيل '+esc(r.label),'سُجّل '+esc(r.label)+' في '+esc(r.name)+' بتاريخ '+expT(r.checkedAt)+'.')};
+  // مسح الرمز ← التحقق على الخادم (وقت الحضور) ← سيلفي إلزامي بالكاميرا المباشرة ← الإرسال. الموقع يُرفق إن توفّر
+  const gp=getGps(15000),wait=ms=>new Promise(f=>setTimeout(()=>f(null),ms));let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
+  v=String(v).trim();const scanAt=new Date(nowC()).toISOString();let chk;busy('جارٍ التحقق من الرمز…');
+  try{chk=await apiJson('/api/mobile/att-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v})})}catch(e){closeDlg();return alertDlg('لم يُقبل الرمز',esc(e.message))}
+  const g0=(await Promise.race([gp,wait(4000)]))||{error:'timeout'};closeDlg();if(NB&&NB.vibrate)NB.vibrate();
+  let sf;try{sf=await capturePhoto({facing:'user',label:chk.label+' – '+chk.name,gps:g0,title:'سيلفي – '+chk.label})}catch(e){if(e.message!=='cancel')return toast('لم يُسجَّل الحضور: التقاط السيلفي إلزامي',5000);return alertDlg('لم يُسجَّل الحضور','التقاط السيلفي إلزامي. امسح الرمز مجدداً والتقط الصورة قبل انتهاء صلاحيته.')}
+  const integ=integrity(),g=Object.assign({},(await Promise.race([gp,wait(1000)]))||g0,{mock:!!integ.mockLocation});
+  const meta={sessionId:chk.sessionId,code:v,ticket:chk.ticket,checkedAt:chk.checkedAt,scanAt,gps:g,deviceTime:new Date().toISOString(),correctedTime:new Date(nowC()).toISOString(),selfieAt:sf.at,integrity:integ,device:deviceStr()};
+  await queue('attScans',meta,[{field:'selfie',name:'att_'+Date.now()+'.jpg',blob:sf.blob,hash:sf.hash}],chk.label+' – '+chk.name,'🕘');
+  const A=attData();A.due=A.due.filter(x=>x.id!==chk.sessionId);if(cur()==='sHome')renderHome();
+  alertDlg('✓ تم تسجيل '+esc(chk.label),'سُجّل '+esc(chk.label)+' في '+esc(chk.name)+' بتاريخ '+expT(chk.checkedAt)+'.'+(navigator.onLine?'':' سيُرسل السيلفي عند توفّر الاتصال.'))};
 
 
 /* ================= إدارة رموز الحضور (مدير النظام أو من مُنح الصلاحية) ================= */
@@ -624,7 +627,7 @@ function renderAttAdm(){if(!AA)return;const now=nowC();const T=[['codes','الر
       return `<div class="aa"><b>${esc(x.label)} – ${esc(x.scheduleName)}</b> ${live?'<span class="pill" style="background:#e3f4d0;color:var(--ok)">فعّال</span>':x.cancelled?'<span class="pill" style="background:#fdecea;color:var(--err)">أُلغي</span>':'<span class="pill">منتهي</span>'}
       <div class="mut">صدر ${expT(x.startsAt)} · <b>صالح حتى ${expT(x.expiresAt)}</b> · المسؤول: ${esc(aaEmp(x.responsibleId).name||'')} · سجّل${x.daily?' اليوم':''} ${x.done.length} / ${x.employeeIds.length}${live?` · <span data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span>`:''}</div>
       ${miss.length?`<div class="mut">لم يسجّل: ${miss.map(i=>esc(aaEmp(i).name||'')).join('، ')}</div>`:''}
-      ${live?`<div class="row"><button class="btn dk" onclick="aaCode('${x.id}')">عرض / تصدير الرمز</button><button class="btn sec" onclick="aaCancel('${x.id}')">إلغاء الرمز</button></div>`:''}</div>`}).join(''):'<div class="aa mut">لم يُصدر أي رمز اليوم. من «الجداول» اضغط «إصدار رمز الآن».</div>'}</div><p class="mut">سجل المسح (التاريخ والوقت) في: الشؤون الإدارية ← الحضور والانصراف ← الموظفون الميدانيون.</p>`}
+      ${live?`<div class="row"><button class="btn dk" onclick="aaCode('${x.id}')">عرض / تصدير الرمز</button><button class="btn sec" onclick="aaCancel('${x.id}')">إلغاء الرمز</button></div>`:''}</div>`}).join(''):'<div class="aa mut">لم يُصدر أي رمز اليوم. من «الجداول» اضغط «إصدار رمز الآن».</div>'}</div><p class="mut">سجل الحضور (التاريخ والوقت والسيلفي) في: الشؤون الإدارية ← الحضور والانصراف ← الموظفون الميدانيون.</p>`}
   if(aaTab==='sched'){h+=`<button class="btn pri w" style="margin-bottom:12px" onclick="aaForm()">+ جدول حضور جديد</button><div class="card">${AA.schedules.length?AA.schedules.map(sc=>`<div class="aa"><b>${esc(sc.name)}</b>${sc.place?` <span class="mut">· ${esc(sc.place)}</span>`:''}
       <div class="mut">المسؤول: ${esc(aaEmp(sc.responsibleId).name||'—')} · ${sc.employeeIds.length} موظف · صلاحية الرمز التلقائي ${sc.validMin} دقيقة</div>
       <div class="mut">${(sc.slots||[]).map(x=>esc(x.time+' '+x.label)).join(' · ')||'إصدار يدوي فقط'} · ${sc.days&&sc.days.length&&sc.days.length<7?sc.days.map(d=>DAYS_AR[d]).join('، '):'كل الأيام'}</div>
@@ -687,7 +690,7 @@ async function renderHome(){const e=cfg.employee||{};const n=await pendingCount(
   </div>`:''}
   <div class="tiles">
    ${has('attadmin')?`<button class="tile" onclick="openAttAdm()"><span class="i">🔐</span><b>إدارة رموز الحضور</b><small>الجداول · إصدار وتصدير الرمز</small></button>`:''}
-   ${has('attendance')?`<button class="tile" onclick="attScan()"><span class="i">🕘</span><b>مسح رمز الحضور</b><small>امسح رمز المسؤول</small></button>`:''}
+   ${has('attendance')?`<button class="tile" onclick="attScan()"><span class="i">🕘</span><b>مسح رمز الحضور</b><small>رمز المسؤول + سيلفي</small></button>`:''}
    ${has('obstacles')?`<button class="tile" onclick="openObs()"><span class="i">⚠️</span><b>الإبلاغ عن معوّق</b><small>فيديو مباشر يوضح المشكلة</small></button>`:''}
    ${has('reports')?`<button class="tile" onclick="openReport()"><span class="i">📤</span><b>رفع تقرير / استمارة</b><small>PDF · صور · مستندات</small></button>`:''}
    <button class="tile" onclick="show('sLog');renderLog()"><span class="i">🗂️</span><b>سجل العمليات</b><small>ما تم إرساله والمعلّق</small></button>

@@ -2586,7 +2586,7 @@
       '#ne-as td{padding:8px;border-bottom:1px solid #edf1ef;text-align:center;font-weight:600}#ne-as td.n{text-align:right}#ne-as tr.r{cursor:pointer}#ne-as tr.r:hover td{background:#f6faf8}' +
       '#ne-as .w{color:#b26b00}#ne-as .x{color:#c0392b}#ne-as .g{color:#1e7a4f}#ne-as .mu{color:#7a8a83;font-weight:500;font-size:12.5px}#ne-as tr.dt td{background:#fbfcfb;text-align:right;font-weight:500;font-size:13px;line-height:1.9}' +
       '@media(max-width:700px){#ne-as{padding:0}#ne-as .bx{border-radius:0}#ne-as .hide-sm{display:none}}';
-    s.textContent += s.textContent.replace(/#ne-as/g, '#ne-fa');
+    s.textContent += s.textContent.replace(/#ne-as/g, '#ne-fa') + '#ne-fa .sfb{border:0;background:none;padding:0;cursor:zoom-in;display:block;margin:auto}#ne-fa .sfb img{width:46px;height:46px;object-fit:cover;border-radius:10px;display:block;background:#dfe7e3}#ne-fa .big{position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:20px;border:0;cursor:zoom-out}#ne-fa .big img{max-width:100%;max-height:100%;border-radius:12px}';
     document.head.appendChild(s);
   }
 
@@ -2704,16 +2704,17 @@
   }
   window.neAttSummary = open;
 
-  /* «الموظفون الميدانيون»: تاريخ ووقت كل مسح لرمز الحضور (2026-12-26) — المصدر: البوابة /api/mobile/office/field-attendance */
+  /* «الموظفون الميدانيون»: تاريخ ووقت كل مسح لرمز الحضور مع السيلفي (2026-12-26) — المصدر: البوابة /api/mobile/office/field-attendance */
   var FA = { from: '', to: '', q: '', label: '', rows: null, err: null };
   function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dmyY(d) { return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4); }
   function faOk() { var f = window.__NE && window.__NE.field; return !!(f && f.org && f.org.fieldAtt); }
   function faRows() { var q = FA.q.trim(); return (FA.rows || []).filter(function (x) { return (!FA.label || x.label === FA.label) && (!q || (x.name + ' ' + x.unit + ' ' + x.schedule).indexOf(q) >= 0); }); }
+  function faImg(id) { return '/api/mobile/office/field-attendance/' + encodeURIComponent(id) + '/selfie?t=' + encodeURIComponent((window.__NE.field && window.__NE.field.token) || ''); }
   function faTable(L, pr) {
-    return '<table class="ft"><thead><tr><th>ت</th><th>الموظف</th><th' + (pr ? '' : ' class="hide-sm"') + '>القسم</th><th>التاريخ</th><th>وقت المسح</th><th>النوع</th><th' + (pr ? '' : ' class="hide-sm"') + '>الجدول / الموقع</th><th' + (pr ? '' : ' class="hide-sm"') + '>ملاحظات</th></tr></thead><tbody>' + L.map(function (x, i) {
+    return '<table class="ft"><thead><tr><th>ت</th>' + (pr ? '' : '<th>السيلفي</th>') + '<th>الموظف</th><th' + (pr ? '' : ' class="hide-sm"') + '>القسم</th><th>التاريخ</th><th>وقت المسح</th><th>النوع</th><th' + (pr ? '' : ' class="hide-sm"') + '>الجدول / الموقع</th><th' + (pr ? '' : ' class="hide-sm"') + '>ملاحظات</th></tr></thead><tbody>' + L.map(function (x, i) {
       var h = pr ? '' : ' hide-sm', map = !pr && x.lat != null ? '<a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + (+x.lat) + ',' + (+x.lng) + '">الموقع على الخريطة</a>' : '';
-      return '<tr><td>' + (i + 1) + '</td><td class="n">' + esc(x.name) + '</td><td class="mu' + h + '">' + esc(x.unit) + '</td><td>' + DAYS[new Date(x.date + 'T00:00:00').getDay()] + ' ' + dmyY(x.date) + '</td><td><b>' + esc(x.time) + '</b></td><td>' + esc(x.label) + '</td><td class="mu' + h + '">' + esc(x.schedule) + '</td><td class="mu' + h + '">' + map + (map && x.notes.length ? ' · ' : '') + (x.notes.length ? '<span class="w">' + esc(x.notes.join('، ')) + '</span>' : '') + '</td></tr>';
+      return '<tr><td>' + (i + 1) + '</td>' + (pr ? '' : '<td>' + (x.selfie ? '<button type="button" class="sfb" data-sf="' + esc(x.id) + '" aria-label="عرض سيلفي ' + esc(x.name) + '"><img loading="lazy" alt="" src="' + faImg(x.id) + '"></button>' : '—') + '</td>') + '<td class="n">' + esc(x.name) + '</td><td class="mu' + h + '">' + esc(x.unit) + '</td><td>' + DAYS[new Date(x.date + 'T00:00:00').getDay()] + ' ' + dmyY(x.date) + '</td><td><b>' + esc(x.time) + '</b></td><td>' + esc(x.label) + '</td><td class="mu' + h + '">' + esc(x.schedule) + '</td><td class="mu' + h + '">' + map + (map && x.notes.length ? ' · ' : '') + (x.notes.length ? '<span class="w">' + esc(x.notes.join('، ')) + '</span>' : '') + '</td></tr>';
     }).join('') + '</tbody></table>';
   }
   function faDraw() {
@@ -2763,6 +2764,11 @@
     ['from', 'to'].forEach(function (k) { g(k).onchange = function () { if (!this.value) return; FA[k] = this.value; faLoad(); }; });
     g('label').onchange = function () { FA.label = this.value; faDraw(); }; g('q').oninput = function () { FA.q = this.value; faDraw(); };
     g('print').onclick = faPrint; g('csv').onclick = faCsv;
+    b.querySelector('.sc').onclick = function (ev) {
+      var t = ev.target.closest('[data-sf]'); if (!t) return;
+      var v = document.createElement('button'); v.type = 'button'; v.className = 'big'; v.setAttribute('aria-label', 'إغلاق الصورة'); v.innerHTML = '<img alt="" src="' + faImg(t.getAttribute('data-sf')) + '">';
+      v.onclick = function (e2) { e2.stopPropagation(); v.remove(); t.focus(); }; b.appendChild(v); v.focus();
+    };
     faLoad();
   }
   window.neFieldAttendance = faOpen;

@@ -310,7 +310,7 @@ function noticesFor(emp) {
 /* ---------------- الحضور بالباركود المجدول (موظفو التنفيذ خارج الشركة) ----------------
    الإدارة تحدد: المسؤول الذي يستلم الرمز، والموظفين الذين يمسحونه، وأوقات الإصدار، ومدة الصلاحية.
    في الوقت المحدد يُصدر الخادم رمزاً جديداً لا يمكن تخمينه ويُرسَل تلقائياً إلى تطبيق المسؤول،
-   ويمسحه الموظفون فيُسجَّل الحضور فوراً بتاريخ ووقت الخادم، بلا سيلفي (2026-12-26). الرمز يرفضه الخادم بعد انتهاء صلاحيته.
+   ويمسحه الموظفون ثم يلتقطون سيلفي إلزامياً، ووقت الحضور هو وقت المسح على الخادم (2026-12-26). الرمز يرفضه الخادم بعد انتهاء صلاحيته.
    الرمز اليدوي يمكن أن تمتد صلاحيته إلى تاريخ لاحق؛ ما زاد على 24 ساعة (daily) يُمسح مرة واحدة كل يوم. */
 const BG_MS = 3 * 3600e3; // توقيت بغداد ثابت +3
 function bgParts(ms) { const d = new Date((ms == null ? Date.now() : ms) + BG_MS); return { date: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), dow: d.getUTCDay() }; }
@@ -351,7 +351,7 @@ function attIssue(sc, label, validMin, startMs, slotTime, expMs) {
   if (db.attSessions.length > 5000) db.attSessions = db.attSessions.slice(-5000);
   const until = dmyhm(ses.expiresAt);
   if (resp) attNotify([resp.code], 'رمز ' + ses.label + ' – ' + sc.name, 'وصل رمز ' + ses.label + ' الجديد. افتح التطبيق واعرض الرمز للموظفين ليمسحوه. صالح حتى ' + until + '.');
-  attNotify(attEmployees(sc).map(e => e.code), 'سجّل ' + ses.label + ' – ' + sc.name, 'امسح رمز ' + ses.label + ' لدى ' + (resp ? resp.name : 'المسؤول') + (ses.daily ? ' كل يوم، حتى ' : ' قبل ') + until + '.');
+  attNotify(attEmployees(sc).map(e => e.code), 'سجّل ' + ses.label + ' – ' + sc.name, 'امسح رمز ' + ses.label + ' لدى ' + (resp ? resp.name : 'المسؤول') + ' ثم التقط سيلفي' + (ses.daily ? '، كل يوم حتى ' : ' قبل ') + until + '.');
   save(); return ses;
 }
 function attTick() {
@@ -718,20 +718,6 @@ route('POST', '/api/mobile/att-check', async (req, res) => {
   const at = nowIso(), resp = db.employees.find(e => e.id === r.ses.responsibleId) || {};
   send(res, 200, { ok: true, sessionId: r.ses.id, label: r.ses.label, name: r.ses.scheduleName, place: r.ses.place, responsible: resp.name || '', expiresAt: r.ses.expiresAt, checkedAt: at, ticket: attTicket(r.ses.id, a.employee.id, at) });
 });
-// التسجيل بخطوة واحدة: مسح الرمز = تسجيل الحضور بتاريخ ووقت الخادم. الموقع يُرفق إن توفّر ولا يمنع التسجيل
-route('POST', '/api/mobile/att-scan', async (req, res) => {
-  const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
-  if (!can(a.employee, 'attendance')) return send(res, 403, { error: 'forbidden', message: 'ليست لديك صلاحية: ' + PERMS.attendance });
-  const b = await readJson(req); const r = attCheck(a.employee, b.code);
-  if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
-  const ses = r.ses, at = nowIso(), g = b.gps || {}, okG = isFinite(g.lat) && isFinite(g.lng) && g.lat != null && g.lng != null;
-  const rec = { id: uid('at'), sessionId: ses.id, scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, place: ses.place || '', label: ses.label, date: attScanDate(ses, at), responsibleId: ses.responsibleId,
-    employeeId: a.employee.id, employeeName: a.employee.name, checkedAt: at, receivedAt: at, deviceId: a.session.deviceId, status: 'accepted', files: [],
-    gps: okG ? { lat: +g.lat, lng: +g.lng, accuracy: Math.round(+g.accuracy) || 0, mock: !!g.mock } : null };
-  rec.flags = attGpsFlags(rec, ses);
-  db.attScans.push(rec); save();
-  send(res, 200, { ok: true, id: rec.id, sessionId: ses.id, label: ses.label, name: ses.scheduleName, place: ses.place, checkedAt: at });
-});
 route('POST', '/api/mobile/att-issuer-gps', async (req, res) => {
   const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
   const b = await readJson(req); const ses = db.attSessions.find(x => x.id === b.id && x.responsibleId === a.employee.id);
@@ -749,6 +735,7 @@ route('POST', '/api/mobile/attScans', mobileUpload('attScans', 'selfies', (rec, 
   else if (Date.parse(rec.checkedAt) > Date.parse(ses.expiresAt)) { rec.status = 'rejected'; flags.push('الرمز منتهي الصلاحية'); }
   if (!ses.employeeIds.includes(emp.id)) { rec.status = 'rejected'; flags.push('الموظف ليس ضمن قائمة هذا الرمز'); }
   if (rec.status === 'accepted' && db.attScans.some(x => x !== rec && x.sessionId === ses.id && x.employeeId === emp.id && x.status === 'accepted' && (!ses.daily || x.date === rec.date))) { rec.status = 'rejected'; flags.push('تسجيل مكرر'); }
+  if (!rec.files.some(f => f.field === 'selfie')) { rec.status = 'rejected'; flags.push('لا توجد صورة سيلفي'); } // السيلفي إلزامي
   flags.push(...attGpsFlags(rec, ses));
   if (rec.status === 'accepted' && Date.now() - Date.parse(ses.expiresAt) > 5 * 60e3) flags.push('وصل متأخراً بسبب ضعف الاتصال (مُسح في الوقت)');
   return flags;

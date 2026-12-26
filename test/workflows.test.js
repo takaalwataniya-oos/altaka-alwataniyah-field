@@ -94,7 +94,7 @@ test('scheduled QR attendance: issue, check, scan accepted once', async () => {
   assert.equal((await gw.req('POST', '/api/mobile/att-check', { headers: B(other.token), body: { code } })).status, 400);
 });
 
-test('QR attendance: the scan alone records date and time; codes carry an expiry date', async () => {
+test('QR attendance: scan then selfie records date and time; codes carry an expiry date', async () => {
   const boss = await employee('3111', 'مسؤول ميداني', 'قسم التنفيذ الميداني', 'مشرف فريق', '2222');
   const w = await employee('3112', 'فني ميداني', 'قسم التنفيذ الميداني', 'فني', '3333');
   const hr = await employee('3113', 'موظف إداري', 'الشؤون الإدارية والدعم الإداري', 'موظف', '4444');
@@ -105,13 +105,20 @@ test('QR attendance: the scan alone records date and time; codes carry an expiry
   for (const bad of ['x', '2027-02-31T10:00', bg(-3600e3), bg(400 * DAY)]) assert.equal((await issue({ expiresAt: bad })).status, 400, bad);
   const s1 = (await issue({ label: 'حضور', expiresAt: bg(3 * DAY) })).json.session;
   assert.equal(new Date(Date.parse(s1.expiresAt) + 3 * 3600e3).toISOString().slice(0, 16), bg(3 * DAY)); assert.equal(s1.daily, true);
-  const scan = (t, code, gps) => gw.req('POST', '/api/mobile/att-scan', { headers: B(t), body: { code, gps } });
-  const t0 = Date.now(), ok = await scan(w.token, s1.code, { lat: 32.5, lng: 44.4, accuracy: 10 });
-  assert.equal(ok.status, 200, ok.body.toString()); assert.ok(Math.abs(Date.parse(ok.json.checkedAt) - t0) < 5000, 'server time');
+  let n = 0;
+  const scan = async (t, code, noSelfie) => {
+    const c = await gw.req('POST', '/api/mobile/att-check', { headers: B(t), body: { code } }); if (c.status !== 200) return c;
+    const mp = multipart({ clientId: 'qr-' + (++n), sessionId: c.json.sessionId, code, ticket: c.json.ticket, checkedAt: c.json.checkedAt, gps: { error: 'timeout' } }, noSelfie ? [] : [{ field: 'selfie', name: 's.jpg', type: 'image/jpeg', data: JPG }]);
+    return gw.req('POST', '/api/mobile/attScans', { headers: Object.assign(B(t), mp.headers), body: mp.body });
+  };
+  // بلا سيلفي: لا يُحتسب الحضور ويمكن إعادة المحاولة
+  assert.ok((await scan(w.token, s1.code, true)).json.flags.includes('لا توجد صورة سيلفي'));
+  const ok = await scan(w.token, s1.code);
+  assert.equal(ok.status, 200, ok.body.toString());
   assert.equal((await scan(w.token, s1.code)).status, 400, 'once per day');
   assert.equal((await scan(fin.token, s1.code)).status !== 200, true);
   const s2 = (await issue({ label: 'انصراف' })).json.session; assert.equal(s2.daily, false);
-  assert.equal((await scan(w.token, s2.code)).status, 200, 'no selfie or location needed');
+  assert.equal((await scan(w.token, s2.code)).status, 200, 'location is not required');
   const s3 = (await issue({ label: 'حضور' })).json.session;
   await gw.req('POST', '/api/admin/att-cancel', { headers: A(), body: { id: s3.id } });
   assert.match((await scan(w.token, s3.code)).json.message, /انتهت صلاحية/);
@@ -119,7 +126,10 @@ test('QR attendance: the scan alone records date and time; codes carry an expiry
   const day = bg(0).slice(0, 10), log = t => gw.req('GET', '/api/mobile/office/field-attendance?from=' + day + '&to=' + day, { headers: B(t) });
   const L = (await log(hr.token)).json.items.filter(x => x.name === 'فني ميداني');
   assert.deepEqual(L.map(x => x.label).sort(), ['انصراف', 'حضور']); assert.equal(L[0].date, day); assert.match(L[0].time, /^\d\d:\d\d$/);
-  assert.ok(L.every(x => !x.notes.some(n => /سيلفي/.test(n))));
+  assert.ok(L.every(x => x.selfie));
+  const pic = t => gw.req('GET', '/api/mobile/office/field-attendance/' + L[0].id + '/selfie', { headers: B(t) });
+  const im = await pic(hr.token); assert.equal(im.status, 200); assert.ok(Buffer.from(im.body).equals(JPG));
+  assert.equal((await pic(fin.token)).status, 403);
   assert.equal((await log(fin.token)).status, 403); assert.equal((await log(w.token)).status, 403);
   assert.equal((await gw.req('GET', '/api/mobile/office/field-attendance?from=2026-12-02&to=2026-12-01', { headers: B(hr.token) })).status, 400);
 });

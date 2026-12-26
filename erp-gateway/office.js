@@ -759,9 +759,16 @@ module.exports = function office(ctx) {
     const items = db().attScans.filter(x => x.status !== 'rejected').map(x => {
       const p = new Date(Date.parse(x.checkedAt || x.receivedAt) + 3 * 3600e3).toISOString(), em = emps.get(x.employeeId) || {}, g = x.gps || {};
       return { id: x.id, name: em.name || x.employeeName || '', unit: em.department || '', date: p.slice(0, 10), time: p.slice(11, 16), label: x.label || '', schedule: x.scheduleName || '', responsible: (emps.get(x.responsibleId) || {}).name || '',
-        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null, notes: (x.flags || []).filter(f => !/سيلفي/.test(f)) };
+        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null, selfie: (x.files || []).some(f => f.field === 'selfie'), notes: x.flags || [] };
     }).filter(x => x.date >= from && x.date <= to).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     send(res, 200, { items });
+  });
+  route('GET', '/api/mobile/office/field-attendance/:id/selfie', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canFieldAtt(e)) return send(res, 403, { error: 'forbidden' });
+    const x = db().attScans.find(y => y.id === prm.id), f = x && (x.files || []).find(y => y.field === 'selfie');
+    if (!f) return send(res, 404, { error: 'not_found' });
+    return sendStored(req, res, f.path);
   });
 
   /* ---------------- الزيارات الميدانية (المبيعات والتسويق): جدول أرشفة يملؤه الموظفون (2026-12-22) ---------------- */
