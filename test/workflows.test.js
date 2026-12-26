@@ -134,6 +134,30 @@ test('QR attendance: scan then selfie records date and time; codes carry an expi
   assert.equal((await gw.req('GET', '/api/mobile/office/field-attendance?from=2026-12-02&to=2026-12-01', { headers: B(hr.token) })).status, 400);
 });
 
+test('QR attendance: the scan registers at once, the selfie is added to the same record', async () => {
+  const boss = await employee('3121', 'مسؤول ب', 'قسم التنفيذ الميداني', 'مشرف', '2222');
+  const w = await employee('3122', 'موظف إداري ب', 'الإدارة المالية والحسابات', 'موظف', '3333'); // ملفه «مكتب» بلا صلاحية حضور
+  const x = await employee('3123', 'غير محدد', 'الإدارة المالية والحسابات', 'موظف', '4444');
+  const hr = await employee('3124', 'إداري ج', 'الشؤون الإدارية والدعم الإداري', 'موظف', '5555');
+  const sc = (await gw.req('POST', '/api/admin/attSchedules', { headers: A(), body: { name: 'فريق ب', responsibleId: boss.id, employeeIds: [w.id], slots: [], validMin: 30 } })).json.item;
+  const code = (await gw.req('POST', '/api/admin/att-issue', { headers: A(), body: { scheduleId: sc.id, label: 'حضور' } })).json.session.code;
+  const scan = t => gw.req('POST', '/api/mobile/att-scan', { headers: B(t), body: { code } });
+  const day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const row = async () => (await gw.req('GET', '/api/mobile/office/field-attendance?from=' + day + '&to=' + day, { headers: B(hr.token) })).json.items.filter(y => y.name === 'موظف إداري ب');
+  assert.notEqual((await scan(x.token)).status, 200, 'not listed');
+  assert.equal((await gw.req('GET', '/api/mobile/att', { headers: B(w.token) })).json.mine.length, 0);
+  const s = await scan(w.token); assert.equal(s.status, 200, s.body.toString()); assert.equal(s.json.again, false);
+  let L = await row(); assert.equal(L.length, 1, 'registered before the selfie'); assert.equal(L[0].selfie, false); assert.deepEqual(L[0].notes, ['لم يُلتقط السيلفي']);
+  assert.equal((await gw.req('GET', '/api/mobile/att', { headers: B(w.token) })).json.mine[0].label, 'حضور');
+  const again = await scan(w.token); assert.equal(again.json.id, s.json.id); assert.equal(again.json.again, true, 'rescan resumes the selfie');
+  const pic = (t, files) => { const mp = multipart({ clientId: 'sf-1', scanId: s.json.id, gps: { lat: 32.5, lng: 44.4, accuracy: 9 } }, files); return gw.req('POST', '/api/mobile/attSelfies', { headers: Object.assign(B(t), mp.headers), body: mp.body }); };
+  const F = [{ field: 'selfie', name: 's.jpg', type: 'image/jpeg', data: JPG }];
+  assert.equal((await pic(x.token, F)).status, 404, 'someone else'); assert.equal((await pic(w.token, [])).status, 400);
+  assert.equal((await pic(w.token, F)).status, 200); assert.equal((await pic(w.token, F)).json.duplicate, true);
+  L = await row(); assert.equal(L.length, 1); assert.equal(L[0].selfie, true); assert.equal(L[0].lat, 32.5); assert.deepEqual(L[0].notes, []);
+  assert.equal((await scan(w.token)).status, 400, 'done for this code');
+});
+
 test('ERP notification reaches the targeted employee only and read receipts flow back', async () => {
   const a = await employee('3201', 'مستلم', 'قسم التنفيذ الميداني', 'فني', '5555');
   const b = await employee('3202', 'غير مستلم', 'قسم التنفيذ الميداني', 'فني', '6666');

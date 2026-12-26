@@ -419,7 +419,11 @@ function recordVideo(o){return new Promise(async(resolve,reject)=>{CAM.resolve=r
 /** مسح الرمز: QR، ويُقرأ الباركود القديم المطبوع أيضاً */
 function scanCode(expected,title){return new Promise((resolve,reject)=>{
   if(cfg.demo){dlg(`<h3>الوضع التجريبي</h3><p>في الاستخدام الفعلي يُمسح الباركود بالكاميرا. للتجربة اضغط «متابعة».</p><input id="dCode" dir="ltr" value="${esc(expected||'')}"><div class="row" style="margin-top:12px"><button class="btn pri" id="dY">متابعة</button><button class="btn sec" id="dN">إلغاء</button></div>`);$('#dY').onclick=()=>{const v=$('#dCode').value;closeDlg();v?resolve(v):reject(new Error('cancel'))};$('#dN').onclick=()=>{closeDlg();reject(new Error('cancel'))};return}
-  if(NB&&NB.scan){window.__scanCb=(txt,err)=>{window.__scanCb=null;txt?resolve(String(txt)):reject(new Error(err||'cancel'))};try{NB.scan(title||'امسح الباركود');}catch(e){reject(e)}return}
+  if(NB&&NB.scan){
+    // تطبيق أندرويد يعيد النتيجة إلى النافذة العليا فقط، وهذه الصفحة تعمل داخل إطار في ERP: تُسجَّل الدالة في كل النوافذ الأعلى
+    const wins=[window];try{let w=window;while(w.parent&&w.parent!==w){w=w.parent;void w.location.href;wins.push(w)}}catch(_){}
+    const cb=(txt,err)=>{wins.forEach(w=>{try{if(w.__scanCb===cb)w.__scanCb=null}catch(_){}});txt?resolve(String(txt)):reject(new Error(err||'cancel'))};
+    wins.forEach(w=>{try{w.__scanCb=cb}catch(_){}});try{NB.scan(title||'امسح الرمز')}catch(e){reject(e)}return}
   if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){webScan(title).then(resolve,reject);return}
   reject(new Error('unsupported'))})}
 async function webScan(title){return new Promise(async(resolve,reject)=>{CAM.resolve=resolve;CAM.reject=reject;
@@ -591,7 +595,7 @@ function attHtml(){if(cfg.demo)return '';const A=attData();let h='';
 function attTickUi(){document.querySelectorAll('[data-exp]').forEach(e=>{e.textContent=leftTxt(e.dataset.exp);e.classList.toggle('end',Date.parse(e.dataset.exp)-nowC()<120000)})}
 setInterval(attTickUi,1000);
 let attSentGps={};
-async function pollAtt(){if(cfg.demo||!cfg.token||!cfg.server||!boot)return;try{const j=await apiJson('/api/mobile/att',{ms:12000});const before=JSON.stringify(boot.att||{});boot.att={issue:j.issue||[],due:j.due||[]};LS.set('boot',boot);
+async function pollAtt(){if(cfg.demo||!cfg.token||!cfg.server||!boot)return;try{const j=await apiJson('/api/mobile/att',{ms:12000});const before=JSON.stringify(boot.att||{});boot.att={issue:j.issue||[],due:j.due||[],mine:j.mine||[]};LS.set('boot',boot);
   if(JSON.stringify(boot.att)!==before){if(cur()==='sHome'){const b=$('#attBox');if(b)b.innerHTML=attHtml();else renderHome()}attFullUpd()}
   const mine=boot.att.issue.filter(x=>!attSentGps[x.id]);if(mine.length){const g=await getGps(12000);if(g&&g.lat!=null)for(const x of mine){attSentGps[x.id]=1;apiJson('/api/mobile/att-issuer-gps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,gps:g})}).catch(()=>{})}}}catch(_){}}
 setInterval(()=>{if(document.visibilityState==='visible')pollAtt()},20000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pollAtt()});
@@ -604,17 +608,20 @@ function attFullUpd(){const o=$('#attFull');if(!o||!attFullId)return;const x=att
 window.attFullClose=()=>{attFullId=null;const o=$('#attFull');if(o)o.remove();try{window.__wl&&window.__wl.release()}catch(_){}};
 window.attScan=async()=>{if(!needPerm('attendance','تسجيل الحضور'))return;if(cfg.demo)return toast('الوضع التجريبي');
   if(!navigator.onLine)return alertDlg('لا يوجد اتصال','التحقق من رمز الحضور يحتاج اتصالاً بالإنترنت لحظة المسح. اتصل بالإنترنت وحاول مجدداً.');
-  // مسح الرمز ← التحقق على الخادم (وقت الحضور) ← سيلفي إلزامي بالكاميرا المباشرة ← الإرسال. الموقع يُرفق إن توفّر
-  const gp=getGps(15000),wait=ms=>new Promise(f=>setTimeout(()=>f(null),ms));let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
-  v=String(v).trim();const scanAt=new Date(nowC()).toISOString();let chk;busy('جارٍ التحقق من الرمز…');
-  try{chk=await apiJson('/api/mobile/att-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v})})}catch(e){closeDlg();return alertDlg('لم يُقبل الرمز',esc(e.message))}
-  const g0=(await Promise.race([gp,wait(4000)]))||{error:'timeout'};closeDlg();if(NB&&NB.vibrate)NB.vibrate();
-  let sf;try{sf=await capturePhoto({facing:'user',label:chk.label+' – '+chk.name,gps:g0,title:'سيلفي – '+chk.label})}catch(e){if(e.message!=='cancel')return toast('لم يُسجَّل الحضور: التقاط السيلفي إلزامي',5000);return alertDlg('لم يُسجَّل الحضور','التقاط السيلفي إلزامي. امسح الرمز مجدداً والتقط الصورة قبل انتهاء صلاحيته.')}
-  const integ=integrity(),g=Object.assign({},(await Promise.race([gp,wait(1000)]))||g0,{mock:!!integ.mockLocation});
-  const meta={sessionId:chk.sessionId,code:v,ticket:chk.ticket,checkedAt:chk.checkedAt,scanAt,gps:g,deviceTime:new Date().toISOString(),correctedTime:new Date(nowC()).toISOString(),selfieAt:sf.at,integrity:integ,device:deviceStr()};
-  await queue('attScans',meta,[{field:'selfie',name:'att_'+Date.now()+'.jpg',blob:sf.blob,hash:sf.hash}],chk.label+' – '+chk.name,'🕘');
-  const A=attData();A.due=A.due.filter(x=>x.id!==chk.sessionId);if(cur()==='sHome')renderHome();
-  alertDlg('✓ تم تسجيل '+esc(chk.label),'سُجّل '+esc(chk.label)+' في '+esc(chk.name)+' بتاريخ '+expT(chk.checkedAt)+'.'+(navigator.onLine?'':' سيُرسل السيلفي عند توفّر الاتصال.'))};
+  // مسح الرمز = تسجيل الحضور فوراً على الخادم ← ثم السيلفي مباشرة بالكاميرا الأمامية ← يُضاف هو والموقع إلى السجل نفسه
+  const gp=getGps(20000);let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
+  v=String(v).trim();let r;busy('جارٍ تسجيل الحضور…');
+  try{r=await apiJson('/api/mobile/att-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v})})}catch(e){closeDlg();return alertDlg('لم يُسجَّل الحضور',esc(e.message))}
+  closeDlg();if(NB&&NB.vibrate)NB.vibrate();
+  const A=attData();A.due=A.due.filter(x=>x.id!==r.sessionId);if(!r.again)A.mine=(A.mine||[]).concat({label:r.label,at:r.checkedAt});if(cur()==='sHome')renderHome();
+  attSelfie(r,gp)};
+async function attSelfie(r,gp){const wait=ms=>new Promise(f=>setTimeout(()=>f(null),ms)),g0=(await Promise.race([gp,wait(300)]))||{error:'timeout'};
+  let sf;try{sf=await capturePhoto({facing:'user',label:r.label+' – '+r.name,gps:g0,title:'✓ سُجّل '+r.label+' '+hmT(r.checkedAt)+' · التقط السيلفي'})}
+  catch(e){dlg(`<h3>السيلفي مطلوب</h3><p>سُجّل ${esc(r.label)} الساعة ${hmT(r.checkedAt)}، لكن السيلفي لم يُلتقط، وسيظهر ذلك في السجل.${e.message==='cancel'?'':' تأكد من السماح للتطبيق باستخدام الكاميرا.'}</p><button class="btn pri w" id="sfY">التقاط السيلفي</button><button class="btn sec w" style="margin-top:8px" id="sfN">لاحقاً</button>`);
+    $('#sfY').onclick=()=>{closeDlg();attSelfie(r,gp)};$('#sfN').onclick=closeDlg;return}
+  const g=Object.assign({},(await Promise.race([gp,wait(3000)]))||g0,{mock:!!integrity().mockLocation});
+  await queue('attSelfies',{scanId:r.id,gps:g,selfieAt:sf.at,device:deviceStr()},[{field:'selfie',name:'att_'+Date.now()+'.jpg',blob:sf.blob,hash:sf.hash}],r.label+' – '+r.name,'🕘');
+  alertDlg('✓ تم تسجيل '+esc(r.label),'سُجّل '+esc(r.label)+' في '+esc(r.name)+' بتاريخ '+expT(r.checkedAt)+' مع السيلفي.'+(navigator.onLine?'':' سيُرسل السيلفي عند توفّر الاتصال.'))}
 
 
 /* ================= إدارة رموز الحضور (مدير النظام أو من مُنح الصلاحية) ================= */
@@ -682,9 +689,9 @@ window.aaExport=async(id,how)=>{const x=AA.sessions.find(y=>y.id===id);if(!x)ret
 
 async function renderHome(){const e=cfg.employee||{};const n=await pendingCount();const ts=tasks();
   const open=ts.filter(t=>nextStep(t));const done=ts.filter(t=>!nextStep(t));
-  const isToday=a=>a&&new Date(a).toLocaleDateString('en-CA',{timeZone:TZ})===todayStr();const todayIn=localEv().some(x=>x.step==='wh_in'&&x.emp===e.code&&isToday(x.at))||ts.some(t=>(t.progress||[]).some(p=>p.step==='wh_in'&&p.employeeId===e.id&&isToday(p.at)));
+  const isToday=a=>a&&new Date(a).toLocaleDateString('en-CA',{timeZone:TZ})===todayStr();const mine=((attData().mine)||[]).filter(x=>new Date(Date.parse(x.at)+10800000).toISOString().slice(0,10)===todayStr());const todayIn=localEv().some(x=>x.step==='wh_in'&&x.emp===e.code&&isToday(x.at))||ts.some(t=>(t.progress||[]).some(p=>p.step==='wh_in'&&p.employeeId===e.id&&isToday(p.at)));
   $('#sHome').innerHTML=`<div class="hello"><small>مرحباً</small><b>${esc(e.name)}</b><small>${esc(e.department||'')}${/^erp:/.test(e.code||'')?'':' · رقم '+esc(e.code)}</small>
-  ${has('attendance')?`<div class="chips"><span class="chip ${todayIn?'lime':''}">${todayIn?'✓ مسجّل حضور اليوم':'لم يُسجّل الحضور اليوم'}</span><span class="chip">${open.length} مهام مفتوحة</span>${n?`<span class="chip lime">${n} بانتظار الإرسال</span>`:''}</div>`:''}</div>
+  ${has('attendance')?`<div class="chips"><span class="chip ${todayIn||mine.length?'lime':''}">${mine.length?mine.map(x=>'✓ '+esc(x.label)+' '+hmT(x.at)).join(' · '):todayIn?'✓ مسجّل حضور اليوم':'لم يُسجّل الحضور اليوم'}</span><span class="chip">${open.length} مهام مفتوحة</span>${n?`<span class="chip lime">${n} بانتظار الإرسال</span>`:''}</div>`:''}</div>
   ${noticeBanner()}
   <div id="attBox">${attHtml()}</div>
   ${has('erp')&&!EMBED?`<button class="tile big w" style="width:100%;margin-bottom:12px" onclick="openErp()"><span class="i">🏢</span><b>منظومة ERP</b><small>${erpLive()?'مفتوحة — اضغط للعودة إليها':'المراسلات · الاستمارات · الأرشيف · أقسام إدارتك'}</small></button>`:''}

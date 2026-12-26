@@ -282,8 +282,11 @@ function permsOf(e) {
   if (e.erpUser && !out.includes('erp')) out.push('erp');
   (e.extraPerms || []).forEach(k => { if (EXTRA_PERMS.includes(k) && !out.includes(k)) out.push(k); });
   if (isSysAdmin(e) && !out.includes('attadmin')) out.push('attadmin');
+  // من أُضيف إلى جدول حضور فعّال أو رمز ساري يستطيع مسحه، ولو كان ملفه «موظف إداري»
+  if (!out.includes('attendance') && attListed(e)) out.push('attendance');
   return out;
 }
+function attListed(e) { const now = Date.now(), has = x => (x.employeeIds || []).includes(e.id); return !!e.id && (db.attSchedules.some(x => x.active !== false && has(x)) || db.attSessions.some(x => Date.parse(x.expiresAt) > now && has(x))); }
 function can(e, k) { return permsOf(e).includes(k); }
 // مدير النظام: دور مدير النظام في منظومة ERP، أو ملف «الإدارة العليا»
 const SYSADMIN_RE = /(^|[\s_-])(admin|administrator|sysadmin|superadmin|super[ _-]?admin|system[ _-]?admin)($|[\s_-])|مدير النظام|مسؤول النظام|مدير المنظومة/i;
@@ -310,7 +313,7 @@ function noticesFor(emp) {
 /* ---------------- الحضور بالباركود المجدول (موظفو التنفيذ خارج الشركة) ----------------
    الإدارة تحدد: المسؤول الذي يستلم الرمز، والموظفين الذين يمسحونه، وأوقات الإصدار، ومدة الصلاحية.
    في الوقت المحدد يُصدر الخادم رمزاً جديداً لا يمكن تخمينه ويُرسَل تلقائياً إلى تطبيق المسؤول،
-   ويمسحه الموظفون ثم يلتقطون سيلفي إلزامياً، ووقت الحضور هو وقت المسح على الخادم (2026-12-26). الرمز يرفضه الخادم بعد انتهاء صلاحيته.
+   ويمسحه الموظفون فيُسجَّل الحضور لحظة المسح بوقت الخادم، ثم يُطلب السيلفي مباشرة ويُضاف إلى السجل نفسه (2026-12-26). الرمز يرفضه الخادم بعد انتهاء صلاحيته.
    الرمز اليدوي يمكن أن تمتد صلاحيته إلى تاريخ لاحق؛ ما زاد على 24 ساعة (daily) يُمسح مرة واحدة كل يوم. */
 const BG_MS = 3 * 3600e3; // توقيت بغداد ثابت +3
 function bgParts(ms) { const d = new Date((ms == null ? Date.now() : ms) + BG_MS); return { date: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), dow: d.getUTCDay() }; }
@@ -380,7 +383,9 @@ function attGpsFlags(rec, ses) {
 }
 function attFor(emp) {
   const now = Date.now(), live = db.attSessions.filter(x => Date.parse(x.expiresAt) > now && Date.parse(x.startsAt) <= now + 60e3);
+  const today = bgParts(now).date;
   return {
+    mine: db.attScans.filter(x => x.employeeId === emp.id && x.status === 'accepted' && bgParts(Date.parse(x.checkedAt)).date === today).map(x => ({ label: x.label, at: x.checkedAt })), // تسجيلات اليوم
     issue: live.filter(x => x.responsibleId === emp.id).map(x => {
       const list = x.employeeIds.map(id => db.employees.find(e => e.id === id)).filter(Boolean);
       return { id: x.id, code: attCode(x.key), label: x.label, name: x.scheduleName, place: x.place, startsAt: x.startsAt, expiresAt: x.expiresAt, daily: !!x.daily,
@@ -717,6 +722,38 @@ route('POST', '/api/mobile/att-check', async (req, res) => {
   if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
   const at = nowIso(), resp = db.employees.find(e => e.id === r.ses.responsibleId) || {};
   send(res, 200, { ok: true, sessionId: r.ses.id, label: r.ses.label, name: r.ses.scheduleName, place: r.ses.place, responsible: resp.name || '', expiresAt: r.ses.expiresAt, checkedAt: at, ticket: attTicket(r.ses.id, a.employee.id, at) });
+});
+// مسح الرمز يسجّل الحضور فوراً. إعادة مسح الرمز نفسه قبل التقاط السيلفي تعيد السجل نفسه لإكمال الصورة
+route('POST', '/api/mobile/att-scan', async (req, res) => {
+  const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
+  if (!can(a.employee, 'attendance')) return send(res, 403, { error: 'forbidden', message: 'لست ضمن الموظفين المحددين لهذا الرمز. راجع المسؤول أو الإدارة.' });
+  const b = await readJson(req), out = (x, again) => send(res, 200, { ok: true, id: x.id, again, label: x.label, name: x.scheduleName, sessionId: x.sessionId, checkedAt: x.checkedAt });
+  const c = parseAttCode(b.code), s0 = c && c.valid && db.attSessions.find(x => x.key === c.key), old = s0 && attScanOf(s0, a.employee.id);
+  if (old && !old.files.some(f => f.field === 'selfie')) return out(old, true);
+  const r = attCheck(a.employee, b.code);
+  if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
+  const ses = r.ses, at = nowIso();
+  const rec = { id: uid('at'), sessionId: ses.id, scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, place: ses.place || '', label: ses.label, date: attScanDate(ses, at), responsibleId: ses.responsibleId,
+    employeeId: a.employee.id, employeeName: a.employee.name, checkedAt: at, receivedAt: at, deviceId: a.session.deviceId, status: 'accepted', files: [], gps: null, flags: [] };
+  db.attScans.push(rec); save(); out(rec, false);
+});
+// السيلفي والموقع بعد تسجيل الحضور (يُرسلان من صندوق الهاتف، ولو عاد الاتصال لاحقاً)
+route('POST', '/api/mobile/attSelfies', async (req, res) => {
+  const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
+  let body; try { body = await readBody(req); } catch (e) { return send(res, 413, { error: 'too_large' }); }
+  const mp = parseMultipart(body, req.headers['content-type']); let meta;
+  try { meta = JSON.parse(mp.fields.meta || '{}'); } catch (_) { return send(res, 400, { error: 'bad_meta' }); }
+  const rec = db.attScans.find(x => x.id === meta.scanId && x.employeeId === a.employee.id);
+  if (!rec) return send(res, 404, { error: 'not_found', message: 'سجل الحضور غير موجود' });
+  if (rec.files.some(f => f.field === 'selfie')) return send(res, 200, { ok: true, id: rec.id, duplicate: true, flags: rec.flags });
+  const up = mp.files.find(f => f.field === 'selfie');
+  if (!up) return send(res, 400, { error: 'selfie', message: 'لا توجد صورة سيلفي' });
+  const f = storeFile(up, 'selfies'), h = (meta.hashes || {})[f.original], g = meta.gps || {};
+  rec.files.push(f); rec.selfieAt = nowIso();
+  if (g.lat != null && isFinite(g.lat) && isFinite(g.lng)) rec.gps = { lat: +g.lat, lng: +g.lng, accuracy: Math.round(+g.accuracy) || 0, mock: !!g.mock };
+  rec.flags = attGpsFlags(rec, db.attSessions.find(x => x.id === rec.sessionId) || {});
+  if (h && h !== f.sha256) rec.flags.push('بصمة الصورة لا تطابق (تم تعديلها)');
+  save(); send(res, 200, { ok: true, id: rec.id, flags: rec.flags });
 });
 route('POST', '/api/mobile/att-issuer-gps', async (req, res) => {
   const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
