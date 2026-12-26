@@ -66,7 +66,8 @@ test('المسح الأول حضور، والثاني خروج، والثالث 
   await down(); await up({ ALTAKA_ATT_GAP_MIN: '0' }); await new Promise(r => setTimeout(r, 3600));
   assert.equal(rd().attSessions.length, 1, 'إعادة التشغيل لا تصدر رمزاً ثانياً');
   assert.equal((await req('GET', '/api/mobile/att', tok['1'])).json.due[0].label, 'خروج');
-  const s2 = await scan(tok['1'], code); assert.equal(s2.json.label, 'خروج'); await selfie(tok['1'], s2.json.id);
+  const s2 = await req('POST', '/api/mobile/att-scan', tok['1'], { code, via: 'gallery' }); assert.equal(s2.json.label, 'خروج'); await selfie(tok['1'], s2.json.id);
+  await new Promise(r => setTimeout(r, 600)); assert.deepEqual(rd().attScans.map(x => x.via), ['camera', 'gallery']);
   const s3 = await scan(tok['1'], code); assert.equal(s3.status, 400); assert.match(s3.json.message, /والخروج الساعة/);
   const at = (await req('GET', '/api/mobile/att', tok['1'])).json; assert.deepEqual(at.mine.map(x => x.label), ['حضور', 'خروج']); assert.equal(at.due.length, 0);
   assert.equal((await scan(tok['2'], code)).json.label, 'حضور', 'كل موظف على حدة');

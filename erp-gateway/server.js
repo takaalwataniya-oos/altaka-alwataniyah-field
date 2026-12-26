@@ -765,7 +765,7 @@ route('POST', '/api/mobile/att-scan', async (req, res) => {
   if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
   const ses = r.ses, at = nowIso();
   const rec = { id: uid('at'), sessionId: ses.id, scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, place: ses.place || '', label: r.label, toggle: !!ses.toggle, date: ses.toggle ? bgParts().date : attScanDate(ses, at), responsibleId: ses.responsibleId,
-    employeeId: a.employee.id, employeeName: a.employee.name, checkedAt: at, receivedAt: at, deviceId: a.session.deviceId, status: 'accepted', files: [], gps: null, flags: [] };
+    employeeId: a.employee.id, employeeName: a.employee.name, checkedAt: at, receivedAt: at, deviceId: a.session.deviceId, status: 'accepted', via: b.via === 'gallery' ? 'gallery' : 'camera', files: [], gps: null, flags: [] };
   db.attScans.push(rec); save(); out(rec, false);
 });
 // السيلفي والموقع بعد تسجيل الحضور (يُرسلان من صندوق الهاتف، ولو عاد الاتصال لاحقاً)

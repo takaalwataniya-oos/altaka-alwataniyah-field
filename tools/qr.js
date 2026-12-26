@@ -19,4 +19,11 @@ function decode(src){var w=src.videoWidth||src.naturalWidth||src.width,h=src.vid
   var t=TRY[turn++%TRY.length],sw=w,sh=h,x=0,y=0;if(t[0]<1){sw=sh=Math.round(Math.min(w,h)*t[0]);x=(w-sw)>>1;y=(h-sh)>>1}
   var k=Math.min(1,t[1]/Math.max(sw,sh)),W=Math.round(sw*k),H=Math.round(sh*k);cv=cv||document.createElement('canvas');cv.width=W;cv.height=H;
   var g=cv.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(src,x,y,sw,sh,0,0,W,H);var r=window.jsQR(g.getImageData(0,0,W,H).data,W,H,{inversionAttempts:'dontInvert'});return r&&r.data?r.data:null}
-return {svg:svg,decode:decode}})();
+// صورة ثابتة (لقطة شاشة أو من معرض الصور): الصورة كاملة ثم أجزاء متداخلة منها، بعدة مقاييس
+function decodeImage(src){var w=src.naturalWidth||src.width,h=src.naturalHeight||src.height;if(!w||!h||!window.jsQR)return null;var c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+  function at(x,y,sw,sh,m){var k=Math.min(1,m/Math.max(sw,sh)),W=Math.max(1,Math.round(sw*k)),H=Math.max(1,Math.round(sh*k));c.width=W;c.height=H;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(src,x,y,sw,sh,0,0,W,H);var r=window.jsQR(g.getImageData(0,0,W,H).data,W,H);return r&&r.data?r.data:null}
+  var v,M=[640,400,1000,1500],i,x,y,n;for(i=0;i<M.length;i++)if((v=at(0,0,w,h,M[i])))return v;
+  for(n=2;n<=3;n++){var s=Math.round(Math.min(w,h)*(n===2?1:0.55)),X=Math.ceil(w/s*2)-1,Y=Math.ceil(h/s*2)-1;
+    for(y=0;y<Y;y++)for(x=0;x<X;x++)if((v=at(Math.min(x*s/2,w-s),Math.min(y*s/2,h-s),s,s,500)))return v}
+  return null}
+return {svg:svg,decode:decode,decodeImage:decodeImage}})();

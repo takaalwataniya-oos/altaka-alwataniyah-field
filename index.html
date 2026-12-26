@@ -608,13 +608,25 @@ function attFullUpd(){const o=$('#attFull');if(!o||!attFullId)return;const x=att
 window.attFullClose=()=>{attFullId=null;const o=$('#attFull');if(o)o.remove();try{window.__wl&&window.__wl.release()}catch(_){}};
 window.attScan=async()=>{if(!needPerm('attendance','تسجيل الحضور'))return;if(cfg.demo)return toast('الوضع التجريبي');
   if(!navigator.onLine)return alertDlg('لا يوجد اتصال','التحقق من رمز الحضور يحتاج اتصالاً بالإنترنت لحظة المسح. اتصل بالإنترنت وحاول مجدداً.');
-  // مسح الرمز = تسجيل الحضور فوراً على الخادم ← ثم السيلفي مباشرة بالكاميرا الأمامية ← يُضاف هو والموقع إلى السجل نفسه
-  const gp=getGps(20000);let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
-  v=String(v).trim();let r;busy('جارٍ تسجيل الحضور…');
-  try{r=await apiJson('/api/mobile/att-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v})})}catch(e){closeDlg();return alertDlg('لم يُسجَّل الحضور',esc(e.message))}
+  dlg(`<h3>مسح رمز الحضور</h3><button class="btn pri w" id="asCam">📷 مسح الرمز بالكاميرا</button>
+    <button class="btn dk w" style="margin-top:10px" id="asGal">🖼 رفع صورة الرمز من معرض الصور</button><input type="file" accept="image/*" id="asFile" hidden>
+    <p class="mut" style="margin:10px 0">الرفع من المعرض لصورة الرمز فقط: لقطة شاشة أو صورة وصلتك. السيلفي يُلتقط بالكاميرا بعدها.</p><button class="btn sec w" onclick="closeDlg()">إلغاء</button>`);
+  $('#asCam').onclick=()=>{closeDlg();attCamera()};$('#asGal').onclick=()=>$('#asFile').click();
+  $('#asFile').onchange=async function(){const file=this.files[0];if(!file)return;const gp=getGps(20000);busy('جارٍ قراءة الرمز من الصورة…');await new Promise(r=>setTimeout(r,50));
+    const v=await readCodeImage(file);if(!v){dlg(`<h3>لم يُعثر على رمز في الصورة</h3><p>اختر صورة يظهر فيها رمز QR كاملاً وواضحاً.</p><button class="btn pri w" id="asAgain">المحاولة مجدداً</button><button class="btn sec w" style="margin-top:8px" onclick="closeDlg()">إغلاق</button>`);$('#asAgain').onclick=()=>attScan();return}
+    attRegister(v,gp,'gallery')}};
+// قراءة رمز الحضور من صورة محفوظة على الهاتف. الصورة لا تُرفع إلى الخادم، يُرسل الرمز المقروء منها فقط
+async function readCodeImage(file){const u=URL.createObjectURL(file);try{const im=new Image();im.src=u;await im.decode();let v=null;
+    if('BarcodeDetector' in window)try{const r=await new BarcodeDetector({formats:['qr_code','code_128']}).detect(im);if(r&&r[0])v=r[0].rawValue}catch(_){}
+    return v||(window.NEQR&&NEQR.decodeImage(im))||C128D.decode(im)||C128D.decodeRot(im)}catch(_){return null}finally{URL.revokeObjectURL(u)}}
+async function attCamera(){const gp=getGps(20000);let v;try{v=await scanCode('','امسح رمز الحضور من هاتف المسؤول')}catch(e){if(e.message==='unsupported')alertDlg('الماسح غير متوفر','هذا الجهاز لا يسمح بتشغيل الكاميرا.');return}
+  attRegister(v,gp)}
+// الرمز = تسجيل الحضور فوراً على الخادم ← ثم السيلفي مباشرة بالكاميرا الأمامية ← يُضاف هو والموقع إلى السجل نفسه
+async function attRegister(v,gp,via){v=String(v).trim();let r;busy('جارٍ تسجيل الحضور…');
+  try{r=await apiJson('/api/mobile/att-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:v,via})})}catch(e){closeDlg();return alertDlg('لم يُسجَّل الحضور',esc(e.message))}
   closeDlg();if(NB&&NB.vibrate)NB.vibrate();
   const A=attData();A.due=A.due.filter(x=>x.id!==r.sessionId);if(!r.again)A.mine=(A.mine||[]).concat({label:r.label,at:r.checkedAt});if(cur()==='sHome')renderHome();
-  attSelfie(r,gp)};
+  attSelfie(r,gp)}
 async function attSelfie(r,gp){const wait=ms=>new Promise(f=>setTimeout(()=>f(null),ms)),g0=(await Promise.race([gp,wait(300)]))||{error:'timeout'};
   let sf;try{sf=await capturePhoto({facing:'user',label:r.label+' – '+r.name,gps:g0,title:'✓ سُجّل '+r.label+' '+hmT(r.checkedAt)+' · التقط السيلفي'})}
   catch(e){dlg(`<h3>السيلفي مطلوب</h3><p>سُجّل ${esc(r.label)} الساعة ${hmT(r.checkedAt)}، لكن السيلفي لم يُلتقط، وسيظهر ذلك في السجل.${e.message==='cancel'?'':' تأكد من السماح للتطبيق باستخدام الكاميرا.'}</p><button class="btn pri w" id="sfY">التقاط السيلفي</button><button class="btn sec w" style="margin-top:8px" id="sfN">لاحقاً</button>`);

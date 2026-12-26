@@ -759,7 +759,7 @@ module.exports = function office(ctx) {
     const items = db().attScans.filter(x => x.status !== 'rejected').map(x => {
       const p = new Date(Date.parse(x.checkedAt || x.receivedAt) + 3 * 3600e3).toISOString(), em = emps.get(x.employeeId) || {}, g = x.gps || {};
       return { id: x.id, name: em.name || x.employeeName || '', unit: em.department || '', date: p.slice(0, 10), time: p.slice(11, 16), label: x.label || '', schedule: x.scheduleName || '', responsible: (emps.get(x.responsibleId) || {}).name || '',
-        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null, selfie: (x.files || []).some(f => f.field === 'selfie'), notes: ((x.files || []).some(f => f.field === 'selfie') ? [] : ['لم يُلتقط السيلفي']).concat(x.flags || []) };
+        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null, selfie: (x.files || []).some(f => f.field === 'selfie'), notes: ((x.files || []).some(f => f.field === 'selfie') ? [] : ['لم يُلتقط السيلفي']).concat(x.via === 'gallery' ? ['الرمز من صورة في المعرض'] : [], x.flags || []) };
     }).filter(x => x.date >= from && x.date <= to).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     send(res, 200, { items });
   });
