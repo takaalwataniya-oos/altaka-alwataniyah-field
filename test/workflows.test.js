@@ -94,6 +94,36 @@ test('scheduled QR attendance: issue, check, scan accepted once', async () => {
   assert.equal((await gw.req('POST', '/api/mobile/att-check', { headers: B(other.token), body: { code } })).status, 400);
 });
 
+test('QR attendance: the scan alone records date and time; codes carry an expiry date', async () => {
+  const boss = await employee('3111', 'مسؤول ميداني', 'قسم التنفيذ الميداني', 'مشرف فريق', '2222');
+  const w = await employee('3112', 'فني ميداني', 'قسم التنفيذ الميداني', 'فني', '3333');
+  const hr = await employee('3113', 'موظف إداري', 'الشؤون الإدارية والدعم الإداري', 'موظف', '4444');
+  const fin = await employee('3114', 'محاسب ثانٍ', 'الإدارة المالية والحسابات', 'محاسب', '5555');
+  const sc = (await gw.req('POST', '/api/admin/attSchedules', { headers: A(), body: { name: 'فريق ميداني', responsibleId: boss.id, employeeIds: [w.id], slots: [], validMin: 30 } })).json.item;
+  const issue = x => gw.req('POST', '/api/admin/att-issue', { headers: A(), body: Object.assign({ scheduleId: sc.id }, x) });
+  const bg = ms => new Date(Date.now() + 3 * 3600e3 + ms).toISOString().slice(0, 16), DAY = 86400e3;
+  for (const bad of ['x', '2027-02-31T10:00', bg(-3600e3), bg(400 * DAY)]) assert.equal((await issue({ expiresAt: bad })).status, 400, bad);
+  const s1 = (await issue({ label: 'حضور', expiresAt: bg(3 * DAY) })).json.session;
+  assert.equal(new Date(Date.parse(s1.expiresAt) + 3 * 3600e3).toISOString().slice(0, 16), bg(3 * DAY)); assert.equal(s1.daily, true);
+  const scan = (t, code, gps) => gw.req('POST', '/api/mobile/att-scan', { headers: B(t), body: { code, gps } });
+  const t0 = Date.now(), ok = await scan(w.token, s1.code, { lat: 32.5, lng: 44.4, accuracy: 10 });
+  assert.equal(ok.status, 200, ok.body.toString()); assert.ok(Math.abs(Date.parse(ok.json.checkedAt) - t0) < 5000, 'server time');
+  assert.equal((await scan(w.token, s1.code)).status, 400, 'once per day');
+  assert.equal((await scan(fin.token, s1.code)).status !== 200, true);
+  const s2 = (await issue({ label: 'انصراف' })).json.session; assert.equal(s2.daily, false);
+  assert.equal((await scan(w.token, s2.code)).status, 200, 'no selfie or location needed');
+  const s3 = (await issue({ label: 'حضور' })).json.session;
+  await gw.req('POST', '/api/admin/att-cancel', { headers: A(), body: { id: s3.id } });
+  assert.match((await scan(w.token, s3.code)).json.message, /انتهت صلاحية/);
+  // السجل: الشؤون الإدارية فقط
+  const day = bg(0).slice(0, 10), log = t => gw.req('GET', '/api/mobile/office/field-attendance?from=' + day + '&to=' + day, { headers: B(t) });
+  const L = (await log(hr.token)).json.items.filter(x => x.name === 'فني ميداني');
+  assert.deepEqual(L.map(x => x.label).sort(), ['انصراف', 'حضور']); assert.equal(L[0].date, day); assert.match(L[0].time, /^\d\d:\d\d$/);
+  assert.ok(L.every(x => !x.notes.some(n => /سيلفي/.test(n))));
+  assert.equal((await log(fin.token)).status, 403); assert.equal((await log(w.token)).status, 403);
+  assert.equal((await gw.req('GET', '/api/mobile/office/field-attendance?from=2026-12-02&to=2026-12-01', { headers: B(hr.token) })).status, 400);
+});
+
 test('ERP notification reaches the targeted employee only and read receipts flow back', async () => {
   const a = await employee('3201', 'مستلم', 'قسم التنفيذ الميداني', 'فني', '5555');
   const b = await employee('3202', 'غير مستلم', 'قسم التنفيذ الميداني', 'فني', '6666');

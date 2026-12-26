@@ -90,9 +90,11 @@ module.exports = function office(ctx) {
   const RECEPTION_RE = /استقبال|الاستعلامات|رسبشن|reception|سكرتار/i;
   function canSheets(e) { return !!e && (isTop(e) || inDept(e, 'adm') || (e.deptCodes || []).some(c => /^ADM-REC/i.test(c)) || RECEPTION_RE.test(String(e.department || '') + ' ' + String(e.jobTitle || '') + ' ' + (e.erpRoles || []).join(' '))); }
   function canSheetCols(e) { return !!e && (isTop(e) || (isMgr(e) && inDept(e, 'adm'))); }
+  // سجل حضور الموظفين الميدانيين (مسح رموز الحضور): الشؤون الإدارية والإدارة العليا ومن يدير رموز الحضور
+  function canFieldAtt(e) { return !!e && (isTop(e) || inDept(e, 'adm') || can(e, 'attadmin')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), visits: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), visits: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e), fieldAtt: canFieldAtt(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -745,6 +747,21 @@ module.exports = function office(ctx) {
     const x = db().swot.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
     if (!canEditSwot(e, x)) return send(res, 403, { error: 'forbidden' });
     db().swot = db().swot.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- الحضور والانصراف ← «الموظفون الميدانيون»: تاريخ ووقت كل مسح لرمز الحضور (2026-12-26) ---------------- */
+  route('GET', '/api/mobile/office/field-attendance', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canFieldAtt(e)) return send(res, 403, { error: 'forbidden', message: 'سجل حضور الموظفين الميدانيين للشؤون الإدارية' });
+    const D = /^\d{4}-\d{2}-\d{2}$/, from = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '';
+    if (!D.test(from) || !D.test(to) || to < from) return send(res, 400, { error: 'date', message: 'اختر فترة صحيحة' });
+    const emps = new Map(db().employees.map(x => [x.id, x]));
+    const items = db().attScans.filter(x => x.status !== 'rejected').map(x => {
+      const p = new Date(Date.parse(x.checkedAt || x.receivedAt) + 3 * 3600e3).toISOString(), em = emps.get(x.employeeId) || {}, g = x.gps || {};
+      return { id: x.id, name: em.name || x.employeeName || '', unit: em.department || '', date: p.slice(0, 10), time: p.slice(11, 16), label: x.label || '', schedule: x.scheduleName || '', responsible: (emps.get(x.responsibleId) || {}).name || '',
+        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null, notes: (x.flags || []).filter(f => !/سيلفي/.test(f)) };
+    }).filter(x => x.date >= from && x.date <= to).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    send(res, 200, { items });
   });
 
   /* ---------------- الزيارات الميدانية (المبيعات والتسويق): جدول أرشفة يملؤه الموظفون (2026-12-22) ---------------- */

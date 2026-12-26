@@ -2586,6 +2586,7 @@
       '#ne-as td{padding:8px;border-bottom:1px solid #edf1ef;text-align:center;font-weight:600}#ne-as td.n{text-align:right}#ne-as tr.r{cursor:pointer}#ne-as tr.r:hover td{background:#f6faf8}' +
       '#ne-as .w{color:#b26b00}#ne-as .x{color:#c0392b}#ne-as .g{color:#1e7a4f}#ne-as .mu{color:#7a8a83;font-weight:500;font-size:12.5px}#ne-as tr.dt td{background:#fbfcfb;text-align:right;font-weight:500;font-size:13px;line-height:1.9}' +
       '@media(max-width:700px){#ne-as{padding:0}#ne-as .bx{border-radius:0}#ne-as .hide-sm{display:none}}';
+    s.textContent += s.textContent.replace(/#ne-as/g, '#ne-fa');
     document.head.appendChild(s);
   }
 
@@ -2702,15 +2703,85 @@
     refresh();
   }
   window.neAttSummary = open;
+
+  /* «الموظفون الميدانيون»: تاريخ ووقت كل مسح لرمز الحضور (2026-12-26) — المصدر: البوابة /api/mobile/office/field-attendance */
+  var FA = { from: '', to: '', q: '', label: '', rows: null, err: null };
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dmyY(d) { return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4); }
+  function faOk() { var f = window.__NE && window.__NE.field; return !!(f && f.org && f.org.fieldAtt); }
+  function faRows() { var q = FA.q.trim(); return (FA.rows || []).filter(function (x) { return (!FA.label || x.label === FA.label) && (!q || (x.name + ' ' + x.unit + ' ' + x.schedule).indexOf(q) >= 0); }); }
+  function faTable(L, pr) {
+    return '<table class="ft"><thead><tr><th>ت</th><th>الموظف</th><th' + (pr ? '' : ' class="hide-sm"') + '>القسم</th><th>التاريخ</th><th>وقت المسح</th><th>النوع</th><th' + (pr ? '' : ' class="hide-sm"') + '>الجدول / الموقع</th><th' + (pr ? '' : ' class="hide-sm"') + '>ملاحظات</th></tr></thead><tbody>' + L.map(function (x, i) {
+      var h = pr ? '' : ' hide-sm', map = !pr && x.lat != null ? '<a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + (+x.lat) + ',' + (+x.lng) + '">الموقع على الخريطة</a>' : '';
+      return '<tr><td>' + (i + 1) + '</td><td class="n">' + esc(x.name) + '</td><td class="mu' + h + '">' + esc(x.unit) + '</td><td>' + DAYS[new Date(x.date + 'T00:00:00').getDay()] + ' ' + dmyY(x.date) + '</td><td><b>' + esc(x.time) + '</b></td><td>' + esc(x.label) + '</td><td class="mu' + h + '">' + esc(x.schedule) + '</td><td class="mu' + h + '">' + map + (map && x.notes.length ? ' · ' : '') + (x.notes.length ? '<span class="w">' + esc(x.notes.join('، ')) + '</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  function faDraw() {
+    var b = document.getElementById('ne-fa'); if (!b) return; var sc = b.querySelector('.sc'), msg = function (t) { sc.innerHTML = '<div style="padding:40px;text-align:center;color:#5b6b64">' + esc(t) + '</div>'; };
+    if (!FA.rows) { b.querySelector('.kp').innerHTML = ''; return msg(FA.err || 'جارٍ التحميل…'); }
+    var L = faRows(), ppl = {}; L.forEach(function (x) { ppl[x.name] = 1; });
+    b.querySelector('.kp').innerHTML = [['عمليات المسح', L.length], ['الموظفون', Object.keys(ppl).length]].map(function (k) { return '<div><b>' + k[1] + '</b><span>' + k[0] + '</span></div>'; }).join('');
+    if (L.length) sc.innerHTML = faTable(L); else msg(FA.rows.length ? 'لا نتائج لهذه التصفية' : 'لا توجد عمليات مسح في هذه الفترة');
+  }
+  function faLoad() {
+    FA.rows = null; FA.err = null; faDraw(); var key = FA.from + FA.to;
+    fetch('/api/mobile/office/field-attendance?from=' + FA.from + '&to=' + FA.to, { headers: { Authorization: 'Bearer ' + ((window.__NE.field && window.__NE.field.token) || '') } })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || 'تعذّر جلب السجل'); return j; }); })
+      .then(function (j) {
+        if (key !== FA.from + FA.to) return; FA.rows = j.items || [];
+        var s = document.querySelector('#ne-fa [data-k="label"]'), seen = {}; FA.rows.forEach(function (x) { if (x.label) seen[x.label] = 1; }); if (FA.label) seen[FA.label] = 1;
+        if (s) s.innerHTML = '<option value="">كل الأنواع</option>' + Object.keys(seen).map(function (k) { return '<option' + (k === FA.label ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('');
+        faDraw();
+      }).catch(function (e) { if (key !== FA.from + FA.to) return; FA.err = e.message; faDraw(); });
+  }
+  function faPrint() {
+    var L = faRows(); if (!L.length) return;
+    var me = (window.__NE && window.__NE.me) || {}, title = 'حضور الموظفين الميدانيين';
+    var body = '<p style="text-align:center;margin:0 0 8px;font-weight:700">من ' + dmyY(FA.from) + ' إلى ' + dmyY(FA.to) + '</p>' + faTable(L, true);
+    var cssP = 'table.ft{width:100%;border-collapse:collapse;font-size:11.5px}table.ft th,table.ft td{border:1px solid #9fb5ab;padding:4px 5px;text-align:center}table.ft th{background:#e8f0ec}table.ft td.n{text-align:right}';
+    var html = window.NEPrint && window.NEPrint.report ? window.NEPrint.report({ title: title, eyebrow: 'الحضور والانصراف', by: me.fullName || me.name || me.username || '', body: body, css: cssP, landscape: true })
+      : '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + title + '</title><style>body{font-family:system-ui,sans-serif;padding:20px}' + cssP + '</style></head><body>' + body + '</body></html>';
+    if (window.nePrintPreview) window.nePrintPreview(html, title); else { var w = window.open('', '_blank'); w.document.write(html); w.document.close(); }
+  }
+  function faCsv() {
+    var L = faRows(); if (!L.length) return;
+    var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var txt = '\ufeff' + [['الموظف', 'القسم', 'التاريخ', 'وقت المسح', 'النوع', 'الجدول / الموقع', 'المسؤول', 'ملاحظات']].concat(L.map(function (x) { return [x.name, x.unit, x.date, x.time, x.label, x.schedule, x.responsible, x.notes.join('، ')]; })).map(function (r) { return r.map(q).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = 'حضور-الموظفين-الميدانيين-' + FA.from + '-' + FA.to + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function faOpen() {
+    css(); if (document.getElementById('ne-fa')) return;
+    var d = new Date(); FA.from = iso(new Date(d.getFullYear(), d.getMonth(), 1)); FA.to = iso(d); FA.q = ''; FA.label = '';
+    var b = document.createElement('div'); b.id = 'ne-fa';
+    b.innerHTML = '<div class="bx" role="dialog" aria-label="الموظفون الميدانيون"><div class="hd"><b>الموظفون الميدانيون</b><button type="button" data-k="x">✕ إغلاق</button></div>' +
+      '<div class="tb"><label>من <input type="date" data-k="from" value="' + FA.from + '"></label><label>إلى <input type="date" data-k="to" value="' + FA.to + '"></label><select data-k="label" aria-label="النوع"><option value="">كل الأنواع</option></select>' +
+      '<input data-k="q" aria-label="بحث" placeholder="بحث باسم الموظف أو القسم" style="min-width:190px"><span style="flex:1"></span><button type="button" class="b p" data-k="print">طباعة</button><button type="button" class="b" data-k="csv">Excel (CSV)</button></div>' +
+      '<div class="kp"></div><div class="sc"></div></div>';
+    document.body.appendChild(b);
+    var g = function (k) { return b.querySelector('[data-k="' + k + '"]'); };
+    g('x').onclick = function () { b.remove(); }; b.onclick = function (ev) { if (ev.target === b) b.remove(); };
+    ['from', 'to'].forEach(function (k) { g(k).onchange = function () { if (!this.value) return; FA[k] = this.value; faLoad(); }; });
+    g('label').onchange = function () { FA.label = this.value; faDraw(); }; g('q').oninput = function () { FA.q = this.value; faDraw(); };
+    g('print').onclick = faPrint; g('csv').onclick = faCsv;
+    faLoad();
+  }
+  window.neFieldAttendance = faOpen;
+  function faBtn(ref) {
+    if (document.getElementById('ne-fa-tab') || !faOk()) return;
+    var b = ref.cloneNode(true); b.id = 'ne-fa-tab'; b.type = 'button'; b.textContent = 'الموظفون الميدانيون';
+    b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); faOpen(); };
+    ref.parentNode.insertBefore(b, ref.nextSibling);
+  }
   function tabBtn() {
-    if (!/^#\/attendance(\?|$|\/)/.test(location.hash || '') || document.getElementById('ne-as-tab')) return;
+    if (!/^#\/attendance(\?|$|\/)/.test(location.hash || '')) return;
+    var had = document.getElementById('ne-as-tab'); if (had) return faBtn(had);
     var ref = [].slice.call(document.querySelectorAll('#root main button, #root main a')).filter(function (x) { return (x.textContent || '').trim() === 'الاستيراد والتصدير'; })[0];
     if (!ref) return;
     var b = ref.cloneNode(true); b.id = 'ne-as-tab'; b.removeAttribute('href'); b.type = 'button';
     b.className = String(ref.className || ''); b.setAttribute('aria-selected', 'false');
     b.textContent = '⏱ ملخص التأخير والغياب';
     b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); open(); };
-    ref.parentNode.insertBefore(b, ref.nextSibling);
+    ref.parentNode.insertBefore(b, ref.nextSibling); faBtn(b);
   }
   var pend = 0;
   new MutationObserver(function () { if (pend || !/^#\/attendance/.test(location.hash || '')) return; pend = 1; setTimeout(function () { pend = 0; try { tabBtn(); } catch (e) { } }, 250); }).observe(document.documentElement, { childList: true, subtree: true });
