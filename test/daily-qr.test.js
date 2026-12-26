@@ -35,7 +35,7 @@ test.before(async () => {
   await down();
   const d = rd(); d.employees.forEach(e => { e.erpRoles = e.code === '3' ? ['office-employee موظف إداري'] : e.code === '1' || e.code === '2' ? ['field-employee موظف ميداني'] : []; }); d.attSessions = []; d.notifications = [];
   fs.writeFileSync(dbf(), JSON.stringify(d));
-  await up({ ALTAKA_ATT_GAP_MIN: '10' }); await new Promise(r => setTimeout(r, 3600));
+  await up({ ALTAKA_ATT_GAP_MIN: '2' }); await new Promise(r => setTimeout(r, 3600));
   for (const c of ['1', '2', '3']) tok[c] = await login(c);
 });
 test.after(async () => { await down(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -57,18 +57,20 @@ test('موظف إضافي يدخل في رمز اليوم فوراً ويخرج 
   const cnt = async () => (await req('GET', '/api/mobile/att', tok['3'])).json.issue.length;
   assert.equal((await set([id3])).status, 200); assert.equal(await cnt(), 1); assert.equal((await set([])).status, 200); assert.equal(await cnt(), 0);
 });
-test('المسح الأول حضور، والثاني خروج، والثالث مرفوض', async () => {
+test('يتناوب المسح: حضور، خروج، حضور، خروج بلا حد يومي', async () => {
   const code = (await req('GET', '/api/mobile/att', tok['1'])).json.issue[0].code;
   assert.notEqual((await scan(tok['3'], code)).status, 200);
   const s1 = await scan(tok['1'], code); assert.equal(s1.json.label, 'حضور');
   assert.equal((await scan(tok['1'], code)).json.id, s1.json.id, 'إكمال السيلفي لا خروج'); assert.equal((await selfie(tok['1'], s1.json.id)).status, 200);
-  const soon = await scan(tok['1'], code); assert.equal(soon.status, 400); assert.match(soon.json.message, /لتسجيل الخروج/);
+  const soon = await scan(tok['1'], code); assert.equal(soon.status, 400); assert.match(soon.json.message, /بعد دقيقتين/);
   await down(); await up({ ALTAKA_ATT_GAP_MIN: '0' }); await new Promise(r => setTimeout(r, 3600));
   assert.equal(rd().attSessions.length, 1, 'إعادة التشغيل لا تصدر رمزاً ثانياً');
   assert.equal((await req('GET', '/api/mobile/att', tok['1'])).json.due[0].label, 'خروج');
   const s2 = await req('POST', '/api/mobile/att-scan', tok['1'], { code, via: 'gallery' }); assert.equal(s2.json.label, 'خروج'); await selfie(tok['1'], s2.json.id);
   await new Promise(r => setTimeout(r, 600)); assert.deepEqual(rd().attScans.map(x => x.via), ['camera', 'gallery']);
-  const s3 = await scan(tok['1'], code); assert.equal(s3.status, 400); assert.match(s3.json.message, /والخروج الساعة/);
-  const at = (await req('GET', '/api/mobile/att', tok['1'])).json; assert.deepEqual(at.mine.map(x => x.label), ['حضور', 'خروج']); assert.equal(at.due.length, 0);
+  const st = async () => (await req('GET', '/api/mobile/att', tok['1'])).json;
+  assert.equal((await st()).due.length, 0, 'بعد الخروج لا تظهر مطالبة بالحضور');
+  for (const lb of ['حضور', 'خروج', 'حضور']) { const r = await scan(tok['1'], code); assert.equal(r.status, 200, r.body.toString()); assert.equal(r.json.label, lb); await selfie(tok['1'], r.json.id); }
+  assert.deepEqual((await st()).mine.map(x => x.label), ['حضور', 'خروج', 'حضور', 'خروج', 'حضور']); assert.equal((await st()).due[0].label, 'خروج');
   assert.equal((await scan(tok['2'], code)).json.label, 'حضور', 'كل موظف على حدة');
 });

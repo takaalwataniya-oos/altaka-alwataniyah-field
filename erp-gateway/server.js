@@ -330,9 +330,9 @@ function attNewKey() { let k; do { k = crypto.randomBytes(3).toString('hex').toU
 function attTicket(sessId, empId, at) { return crypto.createHmac('sha256', config.secret).update('AT|' + sessId + '|' + empId + '|' + at).digest('hex').slice(0, 16); }
 /* رمز يومي واحد لكل الموظفين الميدانيين (2026-12-26): يصدر كل يوم الساعة 00:00 بتوقيت بغداد، صالح 24 ساعة.
    allField: الأعضاء هم كل من دوره «موظف ميداني» أو «موظف التنفيذ» وقت المسح (الجدد يدخلون تلقائياً) + employeeIds إضافيون.
-   toggle: أول مسح في اليوم حضور، والثاني خروج. */
+   toggle: يتناوب المسح في اليوم بلا حد للعدد: حضور ثم خروج ثم حضور… */
 const FIELD_ROLE_RE = /field-employee|موظف ميداني|execution-officer|موظف التنفيذ|موظف تنفيذ/;
-const ATT_GAP_MIN = process.env.ALTAKA_ATT_GAP_MIN != null ? Number(process.env.ALTAKA_ATT_GAP_MIN) : 10; // مسح ثانٍ خلال هذه الدقائق لا يُحسب خروجاً
+const ATT_GAP_MIN = process.env.ALTAKA_ATT_GAP_MIN != null ? Number(process.env.ALTAKA_ATT_GAP_MIN) : 2; // مسح جديد خلال هذه الدقائق يُعد تكراراً بالخطأ ولا يُسجَّل
 function isFieldEmp(e) { return !!e && e.active !== false && (e.erpRoles || []).some(r => FIELD_ROLE_RE.test(r)); }
 // x: جدول أو رمز صادر. الرمز اليومي يتبع جدوله لحظة بلحظة، فمن يُضاف إليه أو يُزال منه يتأثر رمز اليوم نفسه
 function sesHas(x, e) {
@@ -369,7 +369,7 @@ function attIssue(sc, label, validMin, startMs, slotTime, expMs) {
   db.attSessions.push(ses);
   if (db.attSessions.length > 5000) db.attSessions = db.attSessions.slice(-5000);
   const until = dmyhm(ses.expiresAt);
-  if (sc.toggle) attNotify([...new Set(attEmployees(sc).concat(resp || []).map(e => e.code))], 'رمز الحضور والخروج اليوم', 'صدر رمز اليوم، صالح حتى ' + until + '. امسحه من «مسح رمز الحضور»: المسح الأول يسجّل الحضور، والمسح الثاني يسجّل الخروج، ومع كل مسح سيلفي.');
+  if (sc.toggle) attNotify([...new Set(attEmployees(sc).concat(resp || []).map(e => e.code))], 'رمز الحضور والخروج اليوم', 'صدر رمز اليوم، صالح حتى ' + until + '. امسحه من «مسح رمز الحضور»: المسح الأول يسجّل الحضور، والذي يليه الخروج، وهكذا كلما خرجت وعدت. ومع كل مسح سيلفي.');
   else if (resp) attNotify([resp.code], 'رمز ' + ses.label + ' – ' + sc.name, 'وصل رمز ' + ses.label + ' الجديد. افتح التطبيق واعرض الرمز للموظفين ليمسحوه. صالح حتى ' + until + '.');
   if (!sc.toggle) attNotify(attEmployees(sc).map(e => e.code), 'سجّل ' + ses.label + ' – ' + sc.name, 'امسح رمز ' + ses.label + ' لدى ' + (resp ? resp.name : 'المسؤول') + ' ثم التقط سيلفي' + (ses.daily ? '، كل يوم حتى ' : ' قبل ') + until + '.');
   save(); return ses;
@@ -393,6 +393,7 @@ function attScanDate(ses, iso) { return ses.daily || ses.toggle ? bgParts(iso ? 
 function attScanOf(ses, empId, any) { const d = ses.daily && !any ? attScanDate(ses) : null; return db.attScans.find(x => x.sessionId === ses.id && x.employeeId === empId && x.status !== 'rejected' && (!d || x.date === d)); }
 // ما الذي يسجّله المسح القادم لهذا الموظف بهذا الرمز؟ { label } أو { resume: سجل بلا سيلفي } أو { error }
 function attDay(empId) { const d = bgParts().date; return db.attScans.filter(x => x.toggle && x.employeeId === empId && x.status !== 'rejected' && x.date === d); }
+function attIsOut(empId) { const L = attDay(empId); return !!L.length && L[L.length - 1].label !== 'حضور'; } // آخر تسجيل اليوم خروج
 function attNext(ses, empId) {
   const noPic = x => !x.files.some(f => f.field === 'selfie');
   if (!ses.toggle) {
@@ -401,10 +402,10 @@ function attNext(ses, empId) {
   }
   const L = attDay(empId), last = L[L.length - 1]; if (!last) return { label: 'حضور' };
   const near = Date.now() - Date.parse(last.checkedAt) < ATT_GAP_MIN * 60e3;
-  if (noPic(last) && (near || L.length > 1)) return { resume: last, error: 'سجّلت ' + last.label + ' وبقي السيلفي.' };
-  if (L.length > 1) return { error: 'سجّلت الحضور الساعة ' + hmOf(L[0].checkedAt) + ' والخروج الساعة ' + hmOf(last.checkedAt) + ' لهذا اليوم.' };
-  if (near) return { error: 'سجّلت الحضور الساعة ' + hmOf(last.checkedAt) + '. لتسجيل الخروج امسح الرمز عند انتهاء العمل.' };
-  return { label: 'خروج' };
+  if (noPic(last) && near) return { resume: last, error: 'سجّلت ' + last.label + ' وبقي السيلفي.' };
+  const next = last.label === 'حضور' ? 'خروج' : 'حضور';
+  if (near) return { error: 'سجّلت ' + last.label + ' الساعة ' + hmOf(last.checkedAt) + '. يمكنك تسجيل ' + next + ' بعد دقيقتين من آخر مسح.' };
+  return { label: next };
 }
 function attGpsFlags(rec, ses) {
   const g = rec.gps || {}, flags = [];
@@ -423,7 +424,7 @@ function attFor(emp) {
       return { id: x.id, code: attCode(x.key), label: x.label, name: x.scheduleName, place: x.place, startsAt: x.startsAt, expiresAt: x.expiresAt, daily: !!x.daily, shared: x.responsibleId !== emp.id, toggle: !!x.toggle,
         people: list.map(e => ({ name: e.name, done: x.toggle ? attDay(e.id).length > 0 : !!attScanOf(x, e.id) })) };
     }),
-    due: live.filter(x => sesHas(x, emp) && attNext(x, emp.id).label).map(x => {
+    due: live.filter(x => sesHas(x, emp) && attNext(x, emp.id).label && !(x.toggle && attIsOut(emp.id))).map(x => {
       const r = db.employees.find(e => e.id === x.responsibleId) || {};
       return { id: x.id, label: attNext(x, emp.id).label, toggle: !!x.toggle, name: x.scheduleName, place: x.place, responsible: r.name || '', expiresAt: x.expiresAt };
     })
@@ -821,7 +822,7 @@ route('GET', '/api/mobile/attadm', (req, res) => {
     employees: db.employees.filter(e => e.active !== false).map(e => ({ id: e.id, code: e.code, name: e.name, department: e.department, jobTitle: e.jobTitle, profile: profileOf(e), attadmin: can(e, 'attadmin'), fixed: can(e, 'attadmin') && !(e.extraPerms || []).includes('attadmin') })),
     schedules: db.attSchedules.filter(x => x.active !== false || x.allField).map(x => Object.assign({}, x, { count: attEmployees(x).length })).sort((x, y) => (y.allField ? 1 : 0) - (x.allField ? 1 : 0)),
     sessions: db.attSessions.filter(x => x.date === today || Date.parse(x.expiresAt) > now).slice(-200).map(x => { const L = attEmployees(x).map(e => e.id);
-      return Object.assign({}, x, { code: attCode(x.key), employeeIds: L, done: L.filter(id => x.toggle ? attDay(id).length > 0 : attScanOf(x, id)), out: x.toggle ? L.filter(id => attDay(id).length > 1) : [] }); }),
+      return Object.assign({}, x, { code: attCode(x.key), employeeIds: L, done: L.filter(id => x.toggle ? attDay(id).length > 0 : attScanOf(x, id)), out: x.toggle ? L.filter(attIsOut) : [] }); }),
     scans: db.attScans.slice(-150).reverse().map(x => ({ id: x.id, employeeName: x.employeeName, label: x.label, scheduleName: x.scheduleName, checkedAt: x.checkedAt || x.receivedAt, status: x.status, flags: x.flags || [], distanceM: x.distanceM, gps: x.gps, selfie: ((x.files || []).find(f => f.field === 'selfie') || {}).path || null })) });
 });
 route('POST', '/api/mobile/attadm/schedule', async (req, res) => {
