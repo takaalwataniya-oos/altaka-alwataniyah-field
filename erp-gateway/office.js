@@ -534,13 +534,13 @@ module.exports = function office(ctx) {
     let r = b.id ? db().workReports.find(x => x.id === b.id) : null;
     if (r && (r.employeeId !== e.id || r.status === 'approved' || (r.auto && !r.confirm) || r.kind !== b.kind)) return send(res, 403, { error: 'forbidden', message: 'لا يمكن تعديل تقرير معتمد أو مجمّع تلقائياً' });
     const big = !!(r && r.confirm);
-    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, big ? 400 : 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, big ? 440 : 400), details: clip(t.details, 2000) })).filter(t => t.task.trim());
+    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, big ? 400 : 40).map(t => ({ task: clip(t.task, 300), status: clip(t.status, 20), pct: clip(t.pct, 8), notes: clip(t.notes, 2000), details: clip(t.details, 2000) })).filter(t => t.task.trim());
     if (!tasks.length && !String(b.summary || '').trim()) return send(res, 400, { error: 'empty', message: 'اكتب مهمة واحدة على الأقل' });
     const data = {
       kind: b.kind, date: b.date, dateTo: /^\d{4}-\d{2}-\d{2}$/.test(String(b.dateTo || '')) ? b.dateTo : '', day: clip(b.day, 20),
       tasks, support: (Array.isArray(b.support) ? b.support : []).slice(0, big ? 300 : 30).map(x => ({ info: clip(x.info, 1500), problem: clip(x.problem, 1500), solution: clip(x.solution, 1500) })).filter(x => (x.info + x.problem + x.solution).trim()),
       obstacles: clip(b.obstacles, big ? 6000 : 2000), plan: (Array.isArray(b.plan) ? b.plan : []).slice(0, 15).map(x => clip(x, 300)).filter(x => x.trim()),
-      summary: clip(b.summary, 4000), metrics: (Array.isArray(b.metrics) ? b.metrics : []).slice(0, 40).map(m => ({ name: clip(m.name, 120), value: clip(m.value, 120) })).filter(m => m.name.trim())
+      remarks: clip(b.remarks, 4000), summary: clip(b.summary, 4000), metrics: (Array.isArray(b.metrics) ? b.metrics : []).slice(0, 40).map(m => ({ name: clip(m.name, 120), value: clip(m.value, 120) })).filter(m => m.name.trim())
     };
     if (!r) {
       r = Object.assign({ id: uid('RP'), employeeId: e.id, employeeName: e.name, dept: (b.dept && DEPT_NAME[b.dept] && (isTop(e) || inDept(e, b.dept))) ? b.dept : deptOf(e), unit: e.department || '', jobTitle: e.jobTitle || '', files: [], createdAt: nowIso() }, data);
