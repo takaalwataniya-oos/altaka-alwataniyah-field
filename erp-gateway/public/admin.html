@@ -74,11 +74,12 @@ textarea{min-height:70px}
 .code{border:2px solid var(--dk);border-radius:14px;padding:14px;text-align:center;background:#fff;page-break-inside:avoid}
 .code .h{font-weight:700;color:var(--dk);font-size:16px}
 .code .s{color:var(--mut);font-size:13px;margin-bottom:8px}
-.code svg{width:100%;height:110px}
+.code svg{width:min(100%,240px);height:auto;aspect-ratio:1}
 .code .txt{font-family:monospace;font-size:11px;direction:ltr;color:#333}
 @media print{aside,.noprint{display:none!important}main{padding:0}.card{border:0}}
 @media(max-width:820px){aside{position:fixed;bottom:0;top:auto;height:auto;width:100%;z-index:10;flex-direction:row}aside .brand,aside .out{display:none}aside nav{display:flex;overflow-x:auto;padding:6px}aside nav button{white-space:nowrap;font-size:13px;padding:8px}main{padding:14px 10px 90px}.kv{grid-template-columns:1fr}}
 </style>
+<script src="/app/tools/qr.js"></script>
 </head>
 <body>
 <div id="loginView" class="login">
@@ -279,11 +280,11 @@ window.delEq=async id=>{await api('/api/admin/equipment/'+id,{method:'DELETE'});
 
 /* الباركود */
 V.codes=()=>{const ws=D.warehouses.filter(w=>w.active!==false);const ts=D.tasks.filter(t=>!['cancelled','closed','completed'].includes(t.status));
-  return head('طباعة الباركود')+`<div class="card noprint"><p class="mut" style="margin-top:0">كل باركود موقّع إلكترونياً من الخادم، ولا يمكن إنشاء باركود صالح خارج النظام. باركود المخزن يُلصق عند مدخل المخزن، وباركود الزبون يُسلّم مع أمر العمل أو يُلصق عند الزبون.</p><button class="btn" onclick="window.print()">طباعة هذه الصفحة</button></div>
+  return head('طباعة الباركود')+`<div class="card noprint"><p class="mut" style="margin-top:0">كل رمز QR موقّع إلكترونياً من الخادم، ولا يمكن إنشاء رمز صالح خارج النظام. الباركود المطبوع سابقاً يبقى صالحاً. باركود المخزن يُلصق عند مدخل المخزن، وباركود الزبون يُسلّم مع أمر العمل أو يُلصق عند الزبون.</p><button class="btn" onclick="window.print()">طباعة هذه الصفحة</button></div>
   <div class="card"><h2>باركود المخازن (الحضور · مغادرة المخزن · إرجاع المعدات)</h2><div class="codes">${ws.map(w=>codeCard(w.name,'امسح هذا الباركود عند الوصول وعند المغادرة وعند إرجاع المعدات',w.code)).join('')}</div></div>
   <div class="card"><h2>باركود مواقع الزبائن (الوصول · إتمام العمل)</h2><div class="codes">${ts.map(t=>codeCard('موقع الزبون: '+t.customerName,t.title,t.siteCode)).join('')||'<p class="mut">لا توجد مهام مفتوحة.</p>'}</div></div>`};
-function codeCard(h,s,code){return `<div class="code"><div class="h">${esc(h)}</div><div class="s">${esc(s)}</div>${code128(code)}<div class="txt">${esc(code)}</div><div class="s" style="margin:6px 0 0">الطاقة الوطنية – تطبيق الموظف الميداني</div></div>`}
-window.printCodes=list=>{const w=window.open('','_blank');w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>باركود</title><style>body{font-family:Tahoma,sans-serif}.code{border:2px solid #002816;border-radius:14px;padding:14px;text-align:center;width:420px;margin:20px auto}.h{font-weight:700;font-size:18px}.s{color:#555;font-size:13px;margin-bottom:8px}svg{width:100%;height:120px}.txt{font-family:monospace;font-size:11px;direction:ltr}</style></head><body>${list.map(x=>codeCard(...x)).join('')}<script>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close()};
+function codeCard(h,s,code){return `<div class="code"><div class="h">${esc(h)}</div><div class="s">${esc(s)}</div>${window.NEQR?NEQR.svg(code):code128(code)}<div class="txt">${esc(code)}</div><div class="s" style="margin:6px 0 0">الطاقة الوطنية – تطبيق الموظف الميداني</div></div>`}
+window.printCodes=list=>{const w=window.open('','_blank');w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>باركود</title><style>body{font-family:Tahoma,sans-serif}.code{border:2px solid #002816;border-radius:14px;padding:14px;text-align:center;width:420px;margin:20px auto}.h{font-weight:700;font-size:18px}.s{color:#555;font-size:13px;margin-bottom:8px}svg{width:260px;height:260px}.txt{font-family:monospace;font-size:11px;direction:ltr}</style></head><body>${list.map(x=>codeCard(...x)).join('')}<script>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close()};
 
 
 /* الحضور بالرمز المجدول */

@@ -123,7 +123,7 @@ textarea{min-height:90px;resize:vertical}
 .cambar .shot{width:76px;height:76px;border-radius:50%;background:#fff;border:6px solid var(--lime);min-width:0;padding:0}
 .cambar .shot.vid{background:#d32f2f}
 .cambar .shot.stop{background:#fff;border-radius:18px;width:64px;height:64px;border-color:#d32f2f}
-.scanbox{position:absolute;top:50%;left:50%;width:90%;height:22%;transform:translate(-50%,-50%);border:3px solid var(--lime);border-radius:16px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+.scanbox{position:absolute;top:50%;left:50%;width:min(70vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid var(--lime);border-radius:16px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
 .tool{position:fixed;inset:0;z-index:45;background:#fff;display:flex;flex-direction:column}
 .toolbar{background:var(--dk);color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
 .toolbar button{font:inherit;font-size:15px;border:0;border-radius:11px;background:var(--lime);color:var(--dk);font-weight:700;padding:8px 14px}
@@ -136,18 +136,19 @@ textarea{min-height:90px;resize:vertical}
 .attc{background:#fff;border:2px solid var(--dk);border-radius:16px;padding:14px;margin-bottom:12px}
 .attc.due{border-color:var(--lime);background:#f6fbe9}
 .attc h3{margin:0 0 4px;font-size:17px;color:var(--dk)}.attc .mut{font-size:13px}
-.attc .bc{background:#fff;padding:10px 4px;margin:10px 0 4px;border-radius:10px;border:1px solid var(--line)}.attc .bc svg{width:100%;height:110px;display:block}
+.attc .bc{background:#fff;padding:10px 4px;margin:10px 0 4px;border-radius:10px;border:1px solid var(--line)}.attc .bc svg{width:min(100%,240px);height:auto;aspect-ratio:1;display:block;margin:auto}
 .attc .cd{font-weight:700;color:var(--dk);font-size:15px}.attc .cd.end{color:var(--err)}
 .attc .ppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.attc .ppl span{font-size:12px;border-radius:20px;padding:2px 9px;background:#eef2ef;color:var(--mut)}.attc .ppl span.on{background:#e3f4d0;color:var(--ok);font-weight:600}
 #attFull{position:fixed;inset:0;z-index:90;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;text-align:center}
-#attFull .bcw{width:100%;max-width:900px;background:#fff;padding:0 4px}#attFull svg{width:100%;height:34vh;display:block}
-@media (orientation:portrait){#attFull .bcw{width:72vh;max-width:none;transform:rotate(90deg);margin:calc(36vh - 22vw) 0}#attFull svg{height:44vw}}#attFull h2{margin:0 0 6px;color:var(--dk)}#attFull .cd{font-size:22px;font-weight:700;margin:12px 0;color:var(--dk)}
+#attFull .bcw{background:#fff}#attFull svg{width:min(88vw,56vh);height:min(88vw,56vh);display:block}
+#attFull h2{margin:0 0 6px;color:var(--dk)}#attFull .cd{font-size:22px;font-weight:700;margin:12px 0;color:var(--dk)}
 .tiles2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .tile.big{background:linear-gradient(135deg,#fff 0%,#f1f8e4 100%);border-color:#cfe39a}
 @media(max-width:360px){.grid{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}}
 
 body.embed.only-tasks #sHome .tiles,body.embed.only-tasks #sHome .tiles2{display:none}
 </style>
+<script src="tools/qr.js"></script>
 </head>
 <body>
 <header><div class="in">
@@ -415,18 +416,19 @@ function recordVideo(o){return new Promise(async(resolve,reject)=>{CAM.resolve=r
     CAM.rec.start(1000);$('#camShot').className='shot stop';$('#camRec').classList.remove('hidden');$('#camFlip').classList.add('hidden');
     CAM.timer=setInterval(()=>{const el=Math.floor((nowC()-CAM.t0)/1000);$('#camRec').textContent='● '+el+' / '+maxSec+' ث';$('#camStamp').innerHTML='';if(el>=maxSec&&CAM.rec)CAM.rec.stop()},500)}
 })}
-/** مسح الباركود */
+/** مسح الرمز: QR، ويُقرأ الباركود القديم المطبوع أيضاً */
 function scanCode(expected,title){return new Promise((resolve,reject)=>{
   if(cfg.demo){dlg(`<h3>الوضع التجريبي</h3><p>في الاستخدام الفعلي يُمسح الباركود بالكاميرا. للتجربة اضغط «متابعة».</p><input id="dCode" dir="ltr" value="${esc(expected||'')}"><div class="row" style="margin-top:12px"><button class="btn pri" id="dY">متابعة</button><button class="btn sec" id="dN">إلغاء</button></div>`);$('#dY').onclick=()=>{const v=$('#dCode').value;closeDlg();v?resolve(v):reject(new Error('cancel'))};$('#dN').onclick=()=>{closeDlg();reject(new Error('cancel'))};return}
   if(NB&&NB.scan){window.__scanCb=(txt,err)=>{window.__scanCb=null;txt?resolve(String(txt)):reject(new Error(err||'cancel'))};try{NB.scan(title||'امسح الباركود');}catch(e){reject(e)}return}
   if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){webScan(title).then(resolve,reject);return}
   reject(new Error('unsupported'))})}
 async function webScan(title){return new Promise(async(resolve,reject)=>{CAM.resolve=resolve;CAM.reject=reject;
-  $('#cam').classList.remove('hidden');$('#scanBox').classList.remove('hidden');$('#camTitle').textContent=title||'امسح الباركود';$('#camStamp').textContent='وجّه الكاميرا نحو الباركود';$('#camShot').className='hidden';$('#camFlip').classList.add('hidden');$('#camSp').classList.remove('hidden');
+  $('#cam').classList.remove('hidden');$('#scanBox').classList.remove('hidden');$('#camTitle').textContent=title||'امسح الرمز';$('#camStamp').textContent='ضع الرمز كاملاً داخل المربع';$('#camShot').className='hidden';$('#camFlip').classList.add('hidden');$('#camSp').classList.remove('hidden');
   try{await camStart('environment',false,true)}catch(e){CAM.reject=null;camErr(e);return reject(e)}
   let det=null;if('BarcodeDetector' in window){try{det=new BarcodeDetector({formats:['code_128','qr_code']})}catch(_){}}
   let busy=false;CAM.scanIv=setInterval(async()=>{if(busy)return;busy=true;try{let v=null;const vid=$('#camV');
-    if(det){const r=await det.detect(vid);if(r&&r[0])v=r[0].rawValue}if(!v)v=C128D.decode(vid)||C128D.decodeRot(vid);
+    if(det){try{const r=await det.detect(vid);if(r&&r[0])v=r[0].rawValue}catch(_){det=null}}
+    if(!v&&window.NEQR)v=NEQR.decode(vid);if(!v)v=C128D.decode(vid)||C128D.decodeRot(vid);
     if(v){const res=CAM.resolve;CAM.resolve=CAM.reject=null;camStop();$('#camShot').className='shot';if(NB&&NB.vibrate)NB.vibrate();else if(navigator.vibrate)navigator.vibrate(80);res(v)}}catch(_){}busy=false},180)})}
 
 /* ================= تطبيقا الكشف والتنفيذ (خاصية إضافية) ================= */
@@ -566,6 +568,8 @@ function taskById(id){return tasks().find(t=>t.id===id)}
 
 /* ================= الحضور بالرمز المجدول ================= */
 const C128=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+// رمز QR للحضور؛ الباركود القديم احتياط فقط إن لم يُحمَّل ملف tools/qr.js
+function codeSvg(t){return window.NEQR?NEQR.svg(t):code128(t)}
 function code128(text){const vals=[104];for(const ch of text){const c=ch.charCodeAt(0);vals.push(c>=32&&c<=127?c-32:0)}let sum=104;for(let i=1;i<vals.length;i++)sum+=vals[i]*i;vals.push(sum%103);vals.push(106);
   let x=10,bars='';vals.forEach(v=>{const p=C128[v];for(let i=0;i<p.length;i++){const w=+p[i];if(i%2===0)bars+=`<rect x="${x}" y="0" width="${w}" height="60"/>`;x+=w}});
   return `<svg viewBox="0 0 ${x+10} 60" preserveAspectRatio="none" shape-rendering="crispEdges"><rect width="${x+10}" height="60" fill="#fff"/><g fill="#000">${bars}</g></svg>`}
@@ -577,7 +581,7 @@ const hmT=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone:TZ,hour:'2-digit',
 function attHtml(){if(cfg.demo)return '';const A=attData();let h='';
   A.issue.filter(x=>Date.parse(x.expiresAt)>nowC()).forEach(x=>{const d=x.people.filter(p=>p.done).length;
     h+=`<div class="attc"><h3>📢 رمز ${esc(x.label)} – ${esc(x.name)}</h3><div class="mut">اعرض هذا الرمز على الموظفين ليمسحوه من تطبيقهم. صالح حتى ${expT(x.expiresAt)}.</div>
-    <div class="bc" onclick="attFull('${x.id}')">${code128(x.code)}</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="cd" data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span><b>${d} / ${x.people.length} سجّلوا</b></div>
+    <div class="bc" onclick="attFull('${x.id}')">${codeSvg(x.code)}</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="cd" data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span><b>${d} / ${x.people.length} سجّلوا</b></div>
     <div class="ppl">${x.people.map(p=>`<span class="${p.done?'on':''}">${p.done?'✓ ':''}${esc(p.name)}</span>`).join('')}</div>
     <button class="btn dk w" style="margin-top:10px" onclick="attFull('${x.id}')">⛶ عرض الرمز بملء الشاشة</button></div>`});
   if(has('attendance'))A.due.filter(x=>Date.parse(x.expiresAt)>nowC()).forEach(x=>{
@@ -596,7 +600,7 @@ window.attFull=id=>{attFullId=id;let o=$('#attFull');if(!o){o=document.createEle
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(_){}};
 function attFullUpd(){const o=$('#attFull');if(!o||!attFullId)return;const x=attData().issue.find(y=>y.id===attFullId);
   if(!x||Date.parse(x.expiresAt)<=nowC()){o.innerHTML=`<h2>انتهت صلاحية الرمز</h2><p>سيظهر الرمز الجديد تلقائياً في الوقت المحدد.</p><button class="btn pri" onclick="attFullClose()">إغلاق</button>`;return}
-  const d=x.people.filter(p=>p.done).length;o.innerHTML=`<h2>رمز ${esc(x.label)} – ${esc(x.name)}</h2><div class="mut">امسحه من تطبيق الموظف ← «مسح رمز الحضور»</div><div class="bcw">${code128(x.code)}</div><div class="mut">صالح حتى ${expT(x.expiresAt)}</div><div class="cd" data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</div><b>${d} / ${x.people.length} سجّلوا</b><button class="btn sec" style="margin-top:16px" onclick="attFullClose()">إغلاق</button>`}
+  const d=x.people.filter(p=>p.done).length;o.innerHTML=`<h2>رمز ${esc(x.label)} – ${esc(x.name)}</h2><div class="mut">امسحه من تطبيق الموظف ← «مسح رمز الحضور»</div><div class="bcw">${codeSvg(x.code)}</div><div class="mut">صالح حتى ${expT(x.expiresAt)}</div><div class="cd" data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</div><b>${d} / ${x.people.length} سجّلوا</b><button class="btn sec" style="margin-top:16px" onclick="attFullClose()">إغلاق</button>`}
 window.attFullClose=()=>{attFullId=null;const o=$('#attFull');if(o)o.remove();try{window.__wl&&window.__wl.release()}catch(_){}};
 window.attScan=async()=>{if(!needPerm('attendance','تسجيل الحضور'))return;if(cfg.demo)return toast('الوضع التجريبي');
   if(!navigator.onLine)return alertDlg('لا يوجد اتصال','التحقق من رمز الحضور يحتاج اتصالاً بالإنترنت لحظة المسح. اتصل بالإنترنت وحاول مجدداً.');
@@ -657,14 +661,14 @@ window.aaIssue=id=>{const sc=AA.schedules.find(x=>x.id===id);dlg(`<h3>إصدار
   $('#iGo').onclick=async()=>{try{const j=await jpost('/api/mobile/attadm/issue',{scheduleId:id,label:$('#iL').value,expiresAt:$('#iX').value||'x'});closeDlg();toast('أُرسل الرمز إلى المسؤول');aaTab='codes';await aaLoad();renderAttAdm();aaCode(j.session.id)}catch(e){toast(e.message)}}};
 window.aaCancel=async id=>{if(!(await confirmDlg('إلغاء الرمز','سيتوقف قبول هذا الرمز فوراً. متابعة؟','إلغاء الرمز','رجوع')))return;try{await jpost('/api/mobile/attadm/cancel',{id});await aaLoad();renderAttAdm()}catch(e){toast(e.message)}};
 window.aaCode=id=>{const x=AA.sessions.find(y=>y.id===id);if(!x)return;
-  dlg(`<h3>رمز ${esc(x.label)} – ${esc(x.scheduleName)}</h3><div class="mut">صالح حتى ${expT(x.expiresAt)} · <span data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span></div><div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin:10px 0">${code128(x.code)}</div><div class="mut" dir="ltr" style="text-align:center;font-family:monospace">${x.code}</div>
+  dlg(`<h3>رمز ${esc(x.label)} – ${esc(x.scheduleName)}</h3><div class="mut">صالح حتى ${expT(x.expiresAt)} · <span data-exp="${x.expiresAt}">${leftTxt(x.expiresAt)}</span></div><div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin:10px 0">${codeSvg(x.code)}</div><div class="mut" dir="ltr" style="text-align:center;font-family:monospace">${x.code}</div>
   <div class="row" style="margin-top:12px"><button class="btn pri" onclick="aaExport('${id}','png')">⬇ تنزيل صورة</button>${navigator.share?`<button class="btn sec" onclick="aaExport('${id}','share')">مشاركة</button>`:''}<button class="btn sec" onclick="aaExport('${id}','print')">🖨 طباعة</button></div>
-  <button class="btn sec w" style="margin-top:8px" onclick="closeDlg()">إغلاق</button>`);$('.dlg svg')&&($('.dlg svg').style.cssText='width:100%;height:110px;display:block')};
-async function aaPng(x){const W=1200,H=640,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  <button class="btn sec w" style="margin-top:8px" onclick="closeDlg()">إغلاق</button>`);$('.dlg svg')&&($('.dlg svg').style.cssText='width:min(100%,260px);height:auto;aspect-ratio:1;display:block;margin:auto')};
+async function aaPng(x){const W=1200,H=1300,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
   g.fillStyle='#002816';g.fillRect(0,0,W,14);g.direction='rtl';g.textAlign='center';g.font='bold 46px Cairo, Tahoma, sans-serif';g.fillText('رمز '+x.label+' – '+x.scheduleName,W/2,90);
   g.fillStyle='#4d5d54';g.font='28px Cairo, Tahoma, sans-serif';g.fillText('الطاقة الوطنية · صالح حتى '+expT(x.expiresAt),W/2,140);
-  const svg=code128(x.code).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="340" ');const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await im.decode();g.imageSmoothingEnabled=false;g.drawImage(im,50,180,1100,340);
-  g.fillStyle='#000';g.font='30px monospace';g.direction='ltr';g.fillText(x.code,W/2,580);return await new Promise(r=>c.toBlob(r,'image/png'))}
+  const svg=codeSvg(x.code).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" ');const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await im.decode();g.imageSmoothingEnabled=false;g.drawImage(im,100,180,1000,1000);
+  g.fillStyle='#000';g.font='30px monospace';g.direction='ltr';g.fillText(x.code,W/2,1230);return await new Promise(r=>c.toBlob(r,'image/png'))}
 async function saveBlob(blob,name){const AB=window.AndroidBridge||(function(){try{return parent.AndroidBridge}catch(_){return null}})();
   if(AB&&(AB.saveFile||AB.shareFile)){const d=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(blob)});const o=AB.saveFile?AB.saveFile(d,name,blob.type):AB.shareFile(d,name,blob.type);if(String(o||'').indexOf('ok')===0)return toast('تم الحفظ في التنزيلات');}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
