@@ -286,7 +286,7 @@ function permsOf(e) {
   if (!out.includes('attendance') && attListed(e)) out.push('attendance');
   return out;
 }
-function attListed(e) { const now = Date.now(), has = x => (x.employeeIds || []).includes(e.id); return !!e.id && (db.attSchedules.some(x => x.active !== false && has(x)) || db.attSessions.some(x => Date.parse(x.expiresAt) > now && has(x))); }
+function attListed(e) { const now = Date.now(), has = x => sesHas(x, e); return !!e.id && (db.attSchedules.some(x => x.active !== false && has(x)) || db.attSessions.some(x => Date.parse(x.expiresAt) > now && has(x))); }
 function can(e, k) { return permsOf(e).includes(k); }
 // مدير النظام: دور مدير النظام في منظومة ERP، أو ملف «الإدارة العليا»
 const SYSADMIN_RE = /(^|[\s_-])(admin|administrator|sysadmin|superadmin|super[ _-]?admin|system[ _-]?admin)($|[\s_-])|مدير النظام|مسؤول النظام|مدير المنظومة/i;
@@ -328,7 +328,23 @@ function parseAttCode(code) {
 }
 function attNewKey() { let k; do { k = crypto.randomBytes(3).toString('hex').toUpperCase(); } while (db.attSessions.some(x => x.key === k && Date.parse(x.expiresAt) > Date.now() - 86400e3)); return k; }
 function attTicket(sessId, empId, at) { return crypto.createHmac('sha256', config.secret).update('AT|' + sessId + '|' + empId + '|' + at).digest('hex').slice(0, 16); }
-function attEmployees(sc) { return (sc.employeeIds || []).map(id => db.employees.find(e => e.id === id)).filter(e => e && e.active !== false); }
+/* رمز يومي واحد لكل الموظفين الميدانيين (2026-12-26): يصدر كل يوم الساعة 00:00 بتوقيت بغداد، صالح 24 ساعة.
+   allField: الأعضاء هم كل من دوره «موظف ميداني» أو «موظف التنفيذ» وقت المسح (الجدد يدخلون تلقائياً) + employeeIds إضافيون.
+   toggle: أول مسح في اليوم حضور، والثاني خروج. */
+const FIELD_ROLE_RE = /field-employee|موظف ميداني|execution-officer|موظف التنفيذ|موظف تنفيذ/;
+const ATT_GAP_MIN = process.env.ALTAKA_ATT_GAP_MIN != null ? Number(process.env.ALTAKA_ATT_GAP_MIN) : 10; // مسح ثانٍ خلال هذه الدقائق لا يُحسب خروجاً
+function isFieldEmp(e) { return !!e && e.active !== false && (e.erpRoles || []).some(r => FIELD_ROLE_RE.test(r)); }
+// x: جدول أو رمز صادر. الرمز اليومي يتبع جدوله لحظة بلحظة، فمن يُضاف إليه أو يُزال منه يتأثر رمز اليوم نفسه
+function sesHas(x, e) {
+  if (!e) return false; if (!x.allField) return (x.employeeIds || []).includes(e.id);
+  const sc = x.scheduleId ? db.attSchedules.find(y => y.id === x.scheduleId) || x : x;
+  return isFieldEmp(e) || (sc.employeeIds || []).includes(e.id);
+}
+function attEmployees(sc) { return db.employees.filter(e => e.active !== false && sesHas(sc, e)); }
+if (!db.attSchedules.some(x => x.allField)) {
+  db.attSchedules.push({ id: 'SC_FIELD_DAILY', name: 'الموظفون الميدانيون', place: '', responsibleId: '', employeeIds: [], allField: true, toggle: true, slots: [{ time: '00:00', label: 'الحضور والخروج' }], days: [], validMin: 1440, radiusM: 300, active: true, createdAt: nowIso() });
+  save();
+}
 function attNotify(codes, title, body) {
   if (!codes.length) return;
   db.notifications.push({ id: uid('N'), createdAt: nowIso(), reads: {}, title, body, from: 'نظام الحضور', fromUnit: '', priority: 'high', audience: 'list', codes: codes.map(String), active: true, kind: 'att' });
@@ -348,18 +364,19 @@ function attIssue(sc, label, validMin, startMs, slotTime, expMs) {
   const exp = expMs || st + vm * 60e3;
   const resp = db.employees.find(e => e.id === sc.responsibleId);
   const ses = { id: uid('AS'), key: attNewKey(), scheduleId: sc.id, scheduleName: sc.name, place: sc.place || '', label: label || 'حضور',
-    date: bgParts(st).date, slot: slotTime || null, responsibleId: sc.responsibleId, employeeIds: (sc.employeeIds || []).slice(), radiusM: sc.radiusM || 300,
+    date: bgParts(st).date, slot: slotTime || null, responsibleId: sc.responsibleId, employeeIds: attEmployees(sc).map(e => e.id), allField: !!sc.allField, toggle: !!sc.toggle, radiusM: sc.radiusM || 300,
     startsAt: new Date(st).toISOString(), expiresAt: new Date(exp).toISOString(), daily: exp - st > 24 * 3600e3, createdAt: nowIso() };
   db.attSessions.push(ses);
   if (db.attSessions.length > 5000) db.attSessions = db.attSessions.slice(-5000);
   const until = dmyhm(ses.expiresAt);
-  if (resp) attNotify([resp.code], 'رمز ' + ses.label + ' – ' + sc.name, 'وصل رمز ' + ses.label + ' الجديد. افتح التطبيق واعرض الرمز للموظفين ليمسحوه. صالح حتى ' + until + '.');
-  attNotify(attEmployees(sc).map(e => e.code), 'سجّل ' + ses.label + ' – ' + sc.name, 'امسح رمز ' + ses.label + ' لدى ' + (resp ? resp.name : 'المسؤول') + ' ثم التقط سيلفي' + (ses.daily ? '، كل يوم حتى ' : ' قبل ') + until + '.');
+  if (sc.toggle) attNotify([...new Set(attEmployees(sc).concat(resp || []).map(e => e.code))], 'رمز الحضور والخروج اليوم', 'صدر رمز اليوم، صالح حتى ' + until + '. امسحه من «مسح رمز الحضور»: المسح الأول يسجّل الحضور، والمسح الثاني يسجّل الخروج، ومع كل مسح سيلفي.');
+  else if (resp) attNotify([resp.code], 'رمز ' + ses.label + ' – ' + sc.name, 'وصل رمز ' + ses.label + ' الجديد. افتح التطبيق واعرض الرمز للموظفين ليمسحوه. صالح حتى ' + until + '.');
+  if (!sc.toggle) attNotify(attEmployees(sc).map(e => e.code), 'سجّل ' + ses.label + ' – ' + sc.name, 'امسح رمز ' + ses.label + ' لدى ' + (resp ? resp.name : 'المسؤول') + ' ثم التقط سيلفي' + (ses.daily ? '، كل يوم حتى ' : ' قبل ') + until + '.');
   save(); return ses;
 }
 function attTick() {
   const now = Date.now(), P = bgParts(now);
-  db.attSchedules.filter(sc => sc.active !== false && sc.responsibleId).forEach(sc => {
+  db.attSchedules.filter(sc => sc.active !== false && (sc.responsibleId || sc.allField)).forEach(sc => {
     if (Array.isArray(sc.days) && sc.days.length && !sc.days.includes(P.dow)) return;
     (sc.slots || []).forEach(sl => {
       if (!/^\d\d:\d\d$/.test(sl.time || '')) return;
@@ -372,8 +389,23 @@ function attTick() {
 }
 setInterval(attTick, 20e3).unref(); setTimeout(attTick, 3000).unref();
 // تسجيل الموظف بهذا الرمز: الرمز الممتد لأيام يُحسب لكل يوم على حدة (any: في أي يوم)
-function attScanDate(ses, iso) { return ses.daily ? bgParts(iso ? Date.parse(iso) : Date.now()).date : ses.date; }
+function attScanDate(ses, iso) { return ses.daily || ses.toggle ? bgParts(iso ? Date.parse(iso) : Date.now()).date : ses.date; }
 function attScanOf(ses, empId, any) { const d = ses.daily && !any ? attScanDate(ses) : null; return db.attScans.find(x => x.sessionId === ses.id && x.employeeId === empId && x.status !== 'rejected' && (!d || x.date === d)); }
+// ما الذي يسجّله المسح القادم لهذا الموظف بهذا الرمز؟ { label } أو { resume: سجل بلا سيلفي } أو { error }
+function attDay(empId) { const d = bgParts().date; return db.attScans.filter(x => x.toggle && x.employeeId === empId && x.status !== 'rejected' && x.date === d); }
+function attNext(ses, empId) {
+  const noPic = x => !x.files.some(f => f.field === 'selfie');
+  if (!ses.toggle) {
+    const old = attScanOf(ses, empId); if (!old) return { label: ses.label };
+    return noPic(old) ? { resume: old, error: 'سجّلت ' + ses.label + ' وبقي السيلفي.' } : { error: 'سجّلت ' + ses.label + ' بهذا الرمز ' + (ses.daily ? 'اليوم' : 'مسبقاً') + '.' };
+  }
+  const L = attDay(empId), last = L[L.length - 1]; if (!last) return { label: 'حضور' };
+  const near = Date.now() - Date.parse(last.checkedAt) < ATT_GAP_MIN * 60e3;
+  if (noPic(last) && (near || L.length > 1)) return { resume: last, error: 'سجّلت ' + last.label + ' وبقي السيلفي.' };
+  if (L.length > 1) return { error: 'سجّلت الحضور الساعة ' + hmOf(L[0].checkedAt) + ' والخروج الساعة ' + hmOf(last.checkedAt) + ' لهذا اليوم.' };
+  if (near) return { error: 'سجّلت الحضور الساعة ' + hmOf(last.checkedAt) + '. لتسجيل الخروج امسح الرمز عند انتهاء العمل.' };
+  return { label: 'خروج' };
+}
 function attGpsFlags(rec, ses) {
   const g = rec.gps || {}, flags = [];
   if (g.lat == null) flags.push('الموقع غير متوفر');
@@ -386,14 +418,14 @@ function attFor(emp) {
   const today = bgParts(now).date;
   return {
     mine: db.attScans.filter(x => x.employeeId === emp.id && x.status === 'accepted' && bgParts(Date.parse(x.checkedAt)).date === today).map(x => ({ label: x.label, at: x.checkedAt })), // تسجيلات اليوم
-    issue: live.filter(x => x.responsibleId === emp.id).map(x => {
-      const list = x.employeeIds.map(id => db.employees.find(e => e.id === id)).filter(Boolean);
-      return { id: x.id, code: attCode(x.key), label: x.label, name: x.scheduleName, place: x.place, startsAt: x.startsAt, expiresAt: x.expiresAt, daily: !!x.daily,
-        people: list.map(e => ({ name: e.name, done: !!attScanOf(x, e.id) })) };
+    issue: live.filter(x => x.responsibleId === emp.id || (x.allField && sesHas(x, emp))).map(x => {
+      const list = x.responsibleId === emp.id ? attEmployees(x) : []; // أسماء الزملاء وحالتهم للمسؤول فقط
+      return { id: x.id, code: attCode(x.key), label: x.label, name: x.scheduleName, place: x.place, startsAt: x.startsAt, expiresAt: x.expiresAt, daily: !!x.daily, shared: x.responsibleId !== emp.id, toggle: !!x.toggle,
+        people: list.map(e => ({ name: e.name, done: x.toggle ? attDay(e.id).length > 0 : !!attScanOf(x, e.id) })) };
     }),
-    due: live.filter(x => x.employeeIds.includes(emp.id) && !attScanOf(x, emp.id)).map(x => {
+    due: live.filter(x => sesHas(x, emp) && attNext(x, emp.id).label).map(x => {
       const r = db.employees.find(e => e.id === x.responsibleId) || {};
-      return { id: x.id, label: x.label, name: x.scheduleName, place: x.place, responsible: r.name || '', expiresAt: x.expiresAt };
+      return { id: x.id, label: attNext(x, emp.id).label, toggle: !!x.toggle, name: x.scheduleName, place: x.place, responsible: r.name || '', expiresAt: x.expiresAt };
     })
   };
 }
@@ -405,9 +437,9 @@ function attCheck(emp, code) {
   if (!ses) return { error: 'رمز غير معروف.' };
   if (Date.now() < Date.parse(ses.startsAt) - 60e3) return { error: 'لم يبدأ وقت هذا الرمز بعد.' };
   if (Date.now() >= Date.parse(ses.expiresAt)) return { error: 'انتهت صلاحية هذا الرمز (' + dmyhm(ses.expiresAt) + '). اطلب من المسؤول الرمز الجديد.' };
-  if (!ses.employeeIds.includes(emp.id)) return { error: 'لست ضمن الموظفين المحددين لهذا الرمز. راجع المسؤول أو الإدارة.' };
-  if (attScanOf(ses, emp.id)) return { error: 'سجّلت ' + ses.label + ' بهذا الرمز ' + (ses.daily ? 'اليوم' : 'مسبقاً') + '.' };
-  return { ses };
+  if (!sesHas(ses, emp)) return { error: 'لست ضمن الموظفين المحددين لهذا الرمز. راجع المسؤول أو الإدارة.' };
+  const n = attNext(ses, emp.id); if (!n.label) return { error: n.error, resume: n.resume };
+  return { ses, label: n.label };
 }
 
 /* ---------------- منطق المهام والخطوات ---------------- */
@@ -721,19 +753,18 @@ route('POST', '/api/mobile/att-check', async (req, res) => {
   const b = await readJson(req); const r = attCheck(a.employee, b.code);
   if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
   const at = nowIso(), resp = db.employees.find(e => e.id === r.ses.responsibleId) || {};
-  send(res, 200, { ok: true, sessionId: r.ses.id, label: r.ses.label, name: r.ses.scheduleName, place: r.ses.place, responsible: resp.name || '', expiresAt: r.ses.expiresAt, checkedAt: at, ticket: attTicket(r.ses.id, a.employee.id, at) });
+  send(res, 200, { ok: true, sessionId: r.ses.id, label: r.label, name: r.ses.scheduleName, place: r.ses.place, responsible: resp.name || '', expiresAt: r.ses.expiresAt, checkedAt: at, ticket: attTicket(r.ses.id, a.employee.id, at) });
 });
 // مسح الرمز يسجّل الحضور فوراً. إعادة مسح الرمز نفسه قبل التقاط السيلفي تعيد السجل نفسه لإكمال الصورة
 route('POST', '/api/mobile/att-scan', async (req, res) => {
   const a = mobileAuth(req); if (!a) return send(res, 401, { error: 'unauthorized' });
   if (!can(a.employee, 'attendance')) return send(res, 403, { error: 'forbidden', message: 'لست ضمن الموظفين المحددين لهذا الرمز. راجع المسؤول أو الإدارة.' });
   const b = await readJson(req), out = (x, again) => send(res, 200, { ok: true, id: x.id, again, label: x.label, name: x.scheduleName, sessionId: x.sessionId, checkedAt: x.checkedAt });
-  const c = parseAttCode(b.code), s0 = c && c.valid && db.attSessions.find(x => x.key === c.key), old = s0 && attScanOf(s0, a.employee.id);
-  if (old && !old.files.some(f => f.field === 'selfie')) return out(old, true);
   const r = attCheck(a.employee, b.code);
+  if (r.resume) return out(r.resume, true);
   if (r.error) return send(res, 400, { error: 'invalid', message: r.error });
   const ses = r.ses, at = nowIso();
-  const rec = { id: uid('at'), sessionId: ses.id, scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, place: ses.place || '', label: ses.label, date: attScanDate(ses, at), responsibleId: ses.responsibleId,
+  const rec = { id: uid('at'), sessionId: ses.id, scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, place: ses.place || '', label: r.label, toggle: !!ses.toggle, date: ses.toggle ? bgParts().date : attScanDate(ses, at), responsibleId: ses.responsibleId,
     employeeId: a.employee.id, employeeName: a.employee.name, checkedAt: at, receivedAt: at, deviceId: a.session.deviceId, status: 'accepted', files: [], gps: null, flags: [] };
   db.attScans.push(rec); save(); out(rec, false);
 });
@@ -765,13 +796,14 @@ route('POST', '/api/mobile/attScans', mobileUpload('attScans', 'selfies', (rec, 
   const flags = [], ses = db.attSessions.find(x => x.id === rec.sessionId);
   rec.status = 'accepted';
   if (!ses) { rec.status = 'rejected'; return ['جلسة حضور غير معروفة']; }
-  Object.assign(rec, { scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, label: ses.label, date: attScanDate(ses, rec.checkedAt), responsibleId: ses.responsibleId });
+  Object.assign(rec, { scheduleId: ses.scheduleId, scheduleName: ses.scheduleName, label: attNext(ses, emp.id).label || ses.label, toggle: !!ses.toggle, date: attScanDate(ses, rec.checkedAt), responsibleId: ses.responsibleId });
   const okTicket = rec.ticket && rec.checkedAt && attTicket(ses.id, emp.id, rec.checkedAt) === rec.ticket;
   const c = parseAttCode(rec.code);
   if (!okTicket || !c || !c.valid || c.key !== ses.key) { rec.status = 'rejected'; flags.push('لم يُتحقق من الرمز عبر الخادم'); }
   else if (Date.parse(rec.checkedAt) > Date.parse(ses.expiresAt)) { rec.status = 'rejected'; flags.push('الرمز منتهي الصلاحية'); }
-  if (!ses.employeeIds.includes(emp.id)) { rec.status = 'rejected'; flags.push('الموظف ليس ضمن قائمة هذا الرمز'); }
-  if (rec.status === 'accepted' && db.attScans.some(x => x !== rec && x.sessionId === ses.id && x.employeeId === emp.id && x.status === 'accepted' && (!ses.daily || x.date === rec.date))) { rec.status = 'rejected'; flags.push('تسجيل مكرر'); }
+  if (!sesHas(ses, emp)) { rec.status = 'rejected'; flags.push('الموظف ليس ضمن قائمة هذا الرمز'); }
+  if (rec.status === 'accepted' && ses.toggle && !attNext(ses, emp.id).label) { rec.status = 'rejected'; flags.push('تسجيل مكرر'); }
+  if (rec.status === 'accepted' && !ses.toggle && db.attScans.some(x => x !== rec && x.sessionId === ses.id && x.employeeId === emp.id && x.status === 'accepted' && (!ses.daily || x.date === rec.date))) { rec.status = 'rejected'; flags.push('تسجيل مكرر'); }
   if (!rec.files.some(f => f.field === 'selfie')) { rec.status = 'rejected'; flags.push('لا توجد صورة سيلفي'); } // السيلفي إلزامي
   flags.push(...attGpsFlags(rec, ses));
   if (rec.status === 'accepted' && Date.now() - Date.parse(ses.expiresAt) > 5 * 60e3) flags.push('وصل متأخراً بسبب ضعف الاتصال (مُسح في الوقت)');
@@ -787,14 +819,16 @@ route('GET', '/api/mobile/attadm', (req, res) => {
   const today = bgParts().date, now = Date.now();
   send(res, 200, { serverTime: nowIso(), canGrant: isSysAdmin(a.employee),
     employees: db.employees.filter(e => e.active !== false).map(e => ({ id: e.id, code: e.code, name: e.name, department: e.department, jobTitle: e.jobTitle, profile: profileOf(e), attadmin: can(e, 'attadmin'), fixed: can(e, 'attadmin') && !(e.extraPerms || []).includes('attadmin') })),
-    schedules: db.attSchedules.filter(x => x.active !== false),
-    sessions: db.attSessions.filter(x => x.date === today || Date.parse(x.expiresAt) > now).slice(-200).map(x => Object.assign({}, x, { code: attCode(x.key), done: x.employeeIds.filter(id => attScanOf(x, id)) })),
+    schedules: db.attSchedules.filter(x => x.active !== false || x.allField).map(x => Object.assign({}, x, { count: attEmployees(x).length })).sort((x, y) => (y.allField ? 1 : 0) - (x.allField ? 1 : 0)),
+    sessions: db.attSessions.filter(x => x.date === today || Date.parse(x.expiresAt) > now).slice(-200).map(x => { const L = attEmployees(x).map(e => e.id);
+      return Object.assign({}, x, { code: attCode(x.key), employeeIds: L, done: L.filter(id => x.toggle ? attDay(id).length > 0 : attScanOf(x, id)), out: x.toggle ? L.filter(id => attDay(id).length > 1) : [] }); }),
     scans: db.attScans.slice(-150).reverse().map(x => ({ id: x.id, employeeName: x.employeeName, label: x.label, scheduleName: x.scheduleName, checkedAt: x.checkedAt || x.receivedAt, status: x.status, flags: x.flags || [], distanceM: x.distanceM, gps: x.gps, selfie: ((x.files || []).find(f => f.field === 'selfie') || {}).path || null })) });
 });
 route('POST', '/api/mobile/attadm/schedule', async (req, res) => {
   const a = attAdm(req, res); if (!a) return;
   const b = await readJson(req); let it = b.id ? db.attSchedules.find(x => x.id === b.id) : null; const isNew = !it;
   if (isNew) it = { id: uid('SC'), createdAt: nowIso(), createdBy: a.employee.id };
+  if (isNew) it.active = true;
   const err = cleanSchedule(it, b); if (err) return send(res, 400, { error: 'invalid', message: err });
   it.updatedAt = nowIso(); if (isNew) db.attSchedules.push(it); attLog(a, (isNew ? 'إنشاء' : 'تعديل') + ' جدول ' + it.name); save(); send(res, 200, { ok: true, item: it });
 });
@@ -807,7 +841,7 @@ route('POST', '/api/mobile/attadm/issue', async (req, res) => {
   const b = await readJson(req); const sc = db.attSchedules.find(x => x.id === b.scheduleId && x.active !== false);
   if (!sc) return send(res, 404, { error: 'not_found', message: 'الجدول غير موجود' });
   const ex = attExpiry(b); if (ex.error) return send(res, 400, { error: 'expiresAt', message: ex.error });
-  const ses = attIssue(sc, String(b.label || 'حضور').slice(0, 40), b.validMin || sc.validMin, null, null, ex.ms); ses.issuedBy = a.employee.id; attLog(a, 'إصدار رمز ' + ses.label + ' – ' + sc.name); save();
+  const ses = attIssue(sc, sc.toggle ? 'الحضور والخروج' : String(b.label || 'حضور').slice(0, 40), b.validMin || sc.validMin, null, null, ex.ms); ses.issuedBy = a.employee.id; attLog(a, 'إصدار رمز ' + ses.label + ' – ' + sc.name); save();
   send(res, 200, { ok: true, session: Object.assign({}, ses, { code: attCode(ses.key) }) });
 });
 route('POST', '/api/mobile/attadm/cancel', async (req, res) => {
@@ -979,12 +1013,13 @@ crud('tasks', 'T', (it, b, isNew) => {
 
 function cleanSchedule(it, b) {
   if (!String(b.name || '').trim()) return 'اسم الجدول مطلوب (مثل: فريق تنفيذ مشروع ...)';
-  if (!db.employees.some(e => e.id === b.responsibleId)) return 'اختر الموظف المسؤول الذي يستلم الرمز';
+  if (!it.allField && !db.employees.some(e => e.id === b.responsibleId)) return 'اختر الموظف المسؤول الذي يستلم الرمز';
   const ids = (Array.isArray(b.employeeIds) ? b.employeeIds : []).filter(id => db.employees.some(e => e.id === id));
-  if (!ids.length) return 'اختر الموظفين الذين سيمسحون الرمز';
-  const slots = (Array.isArray(b.slots) ? b.slots : []).filter(x => /^\d\d:\d\d$/.test(x.time || '')).map(x => ({ time: x.time, label: String(x.label || 'حضور').slice(0, 40) }));
+  if (!it.allField && !ids.length) return 'اختر الموظفين الذين سيمسحون الرمز';
+  const slots = (Array.isArray(b.slots) ? b.slots : []).filter(x => /^\d\d:\d\d$/.test(x.time || '')).map(x => ({ time: x.time, label: it.toggle ? 'الحضور والخروج' : String(x.label || 'حضور').slice(0, 40) }));
+  if (it.allField && slots.length !== 1) return 'اختر وقت إصدار الرمز اليومي';
   const vm = Number(b.validMin); if (!(vm >= 1 && vm <= 24 * 60)) return 'مدة الصلاحية بين 1 دقيقة و24 ساعة';
-  Object.assign(it, { name: String(b.name).trim(), place: String(b.place || '').trim(), responsibleId: b.responsibleId, employeeIds: ids, slots,
+  Object.assign(it, { name: String(b.name).trim(), place: String(b.place || '').trim(), responsibleId: b.responsibleId || '', employeeIds: ids, slots,
     days: (Array.isArray(b.days) ? b.days : []).map(Number).filter(d => d >= 0 && d <= 6), validMin: vm, radiusM: num(b.radiusM) || 300, active: b.active !== false });
 }
 crud('attSchedules', 'SC', cleanSchedule);
@@ -993,7 +1028,7 @@ route('POST', '/api/admin/att-issue', async (req, res, url) => {
   const b = await readJson(req); const sc = db.attSchedules.find(x => x.id === b.scheduleId && x.active !== false);
   if (!sc) return send(res, 404, { error: 'not_found', message: 'الجدول غير موجود' });
   const ex = attExpiry(b); if (ex.error) return send(res, 400, { error: 'expiresAt', message: ex.error });
-  const ses = attIssue(sc, String(b.label || 'حضور').slice(0, 40), b.validMin || sc.validMin, null, null, ex.ms);
+  const ses = attIssue(sc, sc.toggle ? 'الحضور والخروج' : String(b.label || 'حضور').slice(0, 40), b.validMin || sc.validMin, null, null, ex.ms);
   send(res, 200, { ok: true, session: Object.assign({}, ses, { code: attCode(ses.key) }) });
 });
 route('POST', '/api/admin/att-cancel', async (req, res, url) => {
