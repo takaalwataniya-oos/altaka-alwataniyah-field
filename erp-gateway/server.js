@@ -1261,7 +1261,54 @@ async function handleErp(req, res, p) {
     if (j.userName === '__sso__') { const resp = takeSso(j.password); return resp ? send(res, 200, resp) : send(res, 401, { code: 'sso_expired', message: 'انتهت صلاحية رمز الدخول — سجّل الدخول مجدداً' }); }
     return proxyErp(req, res, p, buf);
   }
+  const rq = req.method === 'PUT' && /^\/api\/hrms\/doc\/hrrequests\/([^/]+)$/.exec(p);
+  if (rq) return requestDecision(req, res, p, rq[1]);
   return proxyErp(req, res, p);
+}
+
+/* --- اعتماد طلبات الموظفين مرة واحدة فقط (2026-12-30) ---
+   خادم ERP يمرّر الطلب «المسؤول المباشر ← القسم المختص» حسب المراحل المخزّنة لديه، فكان اعتماد المسؤول المباشر
+   يعيد الطلب إلى «بانتظار الاعتماد» فيعتمده مسؤول ثانٍ وتُسجَّل الإجازة مرتين. هنا — لكل الأجهزة:
+   1) تُحذف مرحلة القسم من الطلب المخزّن قبل قرار المسؤول المباشر، فيصبح قراره نهائياً.
+      تبقى مرحلة «قسم إدارة الجودة» ومرحلة «المدير المفوّض» حيث ضُبطتا في الاستمارة.
+   2) الطلب الذي صدر فيه قرار لا يُقبل عليه قرار ثانٍ، والقرارات المتزامنة على الطلب نفسه تُنفَّذ بالدور. */
+const decideQueue = new Map();
+const DECIDED = ['approved', 'rejected', 'cancelled'];
+function isQualityForm(def, units) {
+  if (!def) return false;
+  const ids = [def.unitId].concat((def.perms && def.perms.approve && def.perms.approve.units) || []);
+  return ids.some(id => units.some(u => u && u.id === id && /جود/.test(u.nameAr || u.name || '')));
+}
+async function requestDecision(req, res, p, id) {
+  const buf = await readBody(req, MAX_BODY);
+  let doc = null; try { doc = JSON.parse(buf.toString('utf8')); } catch (_) {}
+  if (!doc || !['approved', 'rejected', 'returned'].includes(doc.status)) return proxyErp(req, res, p, buf);
+  const prev = decideQueue.get(id) || Promise.resolve();
+  const run = prev.then(() => decideOnce(req, res, p, id, doc, buf)).catch(e => {
+    console.error('requestDecision', e && e.message); if (!res.headersSent) send(res, 502, { error: 'erp_unreachable', message: 'تعذّر الوصول إلى خادم منظومة ERP على الحاسبة الأم' });
+  });
+  decideQueue.set(id, run); await run;
+  if (decideQueue.get(id) === run) decideQueue.delete(id);
+}
+async function decideOnce(req, res, p, id, doc, buf) {
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const ld = await erpCall('GET', '/api/hrms/load', null, token);
+  if (ld.status !== 200 || !ld.json) return send(res, ld.status || 502, ld.json || { error: 'erp_unreachable', message: 'تعذّر الوصول إلى خادم منظومة ERP على الحاسبة الأم' });
+  const C = ld.json.collections || {}, cur = (C.hrrequests || {})[id];
+  if (cur && DECIDED.includes(cur.status) && (doc.status !== cur.status || (doc.decidedAt || '') !== (cur.decidedAt || '')))
+    return send(res, 409, { code: 'already_decided', message: 'صدر قرار في هذا الطلب مسبقاً' + (cur.decidedBy && cur.decidedBy.name ? ' من ' + cur.decidedBy.name : '') + ' — لا يُعتمد الطلب أكثر من مرة' });
+  if (cur && doc.status === 'approved' && cur.status === 'pending' && cur.stage === 'manager' && Array.isArray(cur.stages) && cur.stages.includes('dept')) {
+    const def = (C.formdefs || {})[cur.formId];
+    let units = [];
+    if (def) { const tr = await erpCall('GET', '/api/org/tree', null, token); units = Array.isArray(tr.json) ? tr.json : (tr.json && (tr.json.units || tr.json.items || tr.json.data)) || []; }
+    if (!isQualityForm(def, units)) {
+      const stages = cur.stages.filter(x => x !== 'dept');
+      const t = await erpCall('PUT', p, Object.assign({}, cur, { stages }), token);
+      if (t.status !== 200) return send(res, t.status || 502, t.json || { error: 'erp_unreachable', message: 'تعذّر حفظ الاعتماد — أعد المحاولة' });
+      doc.stages = stages; buf = Buffer.from(JSON.stringify(doc));
+    }
+  }
+  await new Promise(done => { res.once('finish', done); res.once('close', done); proxyErp(req, res, p, buf); });
 }
 
 /* ---------------- الخادم ---------------- */

@@ -1900,7 +1900,65 @@
           r.stages = r.stages.filter(function (x) { return x !== 'dept'; });
         });
       }
-      setInterval(function () { try { wrapDb(); fixOld(); trimStages(); } catch (e) {} }, 1500); try { wrapDb(); fixOld(); trimStages(); } catch (e) {}
+      /* (2026-12-30) اعتماد واحد وأثر واحد: لا يُنفَّذ القرار مرتين بالنقر المزدوج، ولا على طلب صدر فيه قرار من مسؤول آخر.
+         وسجل الإجازة/العهدة الناتج عن الاعتماد يحمل معرّفاً ثابتاً مشتقاً من الطلب، فلا يتكرر مهما أُعيدت المحاولة. */
+      var deciding = null;
+      function wrapDecide() {
+        var A = window.__actions; if (!A || !A.rqDecide || A.rqDecide.__neOnce) return;
+        var orig = A.rqDecide;
+        var once = async function (t) {
+          var id = t.getAttribute('data-id'), foot = t.parentNode;
+          if (deciding) { tst('يُنفَّذ القرار الآن — انتظر لحظة', ''); return; }
+          deciding = { id: id, n: {} };
+          var bs = foot ? [].slice.call(foot.querySelectorAll('[data-act="rqDecide"]')) : []; bs.forEach(function (b) { b.disabled = true; });
+          try {
+            var r = await fetch('/api/hrms/load', { headers: { Authorization: 'Bearer ' + window.parent.neErpAuth.token() }, cache: 'no-store' });
+            var j = r.ok ? await r.json() : null, cur = j && j.collections && j.collections.hrrequests && j.collections.hrrequests[id];
+            if (cur && cur.status !== 'pending') {
+              tst('صدر قرار في هذا الطلب مسبقاً' + (cur.decidedBy && cur.decidedBy.name ? ' من ' + cur.decidedBy.name : '') + ' — لا يُعتمد أكثر من مرة', 'err');
+              try { A.closeModal(); } catch (e) {} return;
+            }
+            await orig(t);
+          } catch (e) { tst('تعذّر تنفيذ القرار: ' + (e.message || e), 'err'); }
+          finally { deciding = null; bs.forEach(function (b) { b.disabled = false; }); }
+        };
+        once.__neOnce = true; once.__guarded = true; A.rqDecide = once;
+      }
+      function wrapEffects() {
+        var s = G('state'), db = s && s.db; if (!db || db.__neOnce) return; db.__neOnce = 1;
+        var orig = db.collection;
+        db.collection = function (n) {
+          var c = orig.apply(db, arguments);
+          if ((n === 'attendance' || n === 'custody') && deciding && c) {
+            var ctx = deciding;
+            return Object.assign({}, c, { add: async function (doc) {
+              var k = ctx.n[n] = (ctx.n[n] || 0) + 1, d = c.doc('rq-' + ctx.id + (n === 'custody' ? '-' + k : ''));
+              await d.set(doc); return d;
+            } });
+          }
+          return c;
+        };
+      }
+      // الرصيد: اليوم الواحد من نوع الإجازة نفسه يُحسب مرة واحدة ولو تكرر سجله
+      function wrapBalance() {
+        if (typeof window.leaveSummary !== 'function' || window.leaveSummary.__neOnce || typeof window.workDaysIn !== 'function') return;
+        var orig = window.leaveSummary;
+        var f = function (empId, year) {
+          var out = orig(empId, year), s = G('state'), wk = window.hrS().weekend, seen = {}, sum = { annual: 0, sick: 0, emergency: 0, unpaid: 0 };
+          (s.attendance || []).forEach(function (a) {
+            if (a.employeeId !== empId || a.kind !== 'leave' || !a.leaveFrom) return;
+            var k = a.leaveType || 'annual', d = new Date(a.leaveFrom + 'T00:00:00'), end = new Date((a.leaveTo || a.leaveFrom) + 'T00:00:00');
+            for (var i = 0; d <= end && i < 800; i++, d.setDate(d.getDate() + 1)) {
+              if (d.getFullYear() !== +year || wk.indexOf(d.getDay()) >= 0) continue;
+              var key = k + d.getTime(); if (seen[key]) continue; seen[key] = 1; sum[k] = (sum[k] || 0) + 1;
+            }
+          });
+          return Object.assign(out, sum, { remaining: out.entitlement - sum.annual });
+        };
+        f.__neOnce = true; window.leaveSummary = f;
+      }
+      function once() { wrapDb(); fixOld(); trimStages(); wrapDecide(); wrapEffects(); wrapBalance(); }
+      setInterval(function () { try { once(); } catch (e) {} }, 1500); try { once(); } catch (e) {}
       new MutationObserver(function () { try { enhance(); } catch (e) {} }).observe(document.documentElement, { childList: true, subtree: true });
     })();
   }
