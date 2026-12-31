@@ -94,7 +94,7 @@ module.exports = function office(ctx) {
   function canFieldAtt(e) { return !!e && (isTop(e) || inDept(e, 'adm') || can(e, 'attadmin')); }
   function orgOf(e) {
     const k = deptOf(e);
-    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), visits: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e), fieldAtt: canFieldAtt(e) };
+    return { dept: k, depts: deptsOf(e), deptNames: deptsOf(e).map(x => DEPT_NAME[x] || x), deptName: DEPT_NAME[k] || '', unit: e.department || '', isMgr: isMgr(e), isTop: isTop(e), projArc: canProjArc(e), sheets: canSheets(e), sheetCols: canSheetCols(e), swot: !!e && (isTop(e) || inDept(e, 'sales')), visits: !!e && (isTop(e) || inDept(e, 'sales')), mkt: !!e && (isTop(e) || inDept(e, 'sales')), pricing: !!e && (isTop(e) || inDept(e, 'fin')), autoReports: inDept(e, 'sales'), legal: canLegal(e), notice: canNotice(e), fieldAtt: canFieldAtt(e) };
   }
   function active(e) { return e && e.active !== false; }
   function staff() { return db().employees.filter(active); }
@@ -803,6 +803,79 @@ module.exports = function office(ctx) {
     // جدول أرشفة: المحذوف يُحفظ في visitsTrash مع اسم من حذفه
     (db().visitsTrash = db().visitsTrash || []).push(Object.assign({}, x, { deletedBy: e.name, deletedAt: nowIso() }));
     db().visits = db().visits.filter(y => y.id !== x.id); save(); send(res, 200, { ok: true });
+  });
+
+  /* ---------------- تسعير المشاريع (الإدارة المالية والحسابات): جداول مستوردة من Excel تُسعَّر وتُطبع بفورمة الشركة (2026-12-31) ---------------- */
+  if (!Array.isArray(db().pricings)) db().pricings = [];
+  const NO_PRICING = { error: 'forbidden', message: 'تسعير المشاريع لموظفي الإدارة المالية والحسابات' };
+  const PR_ROLES = ['', 'qty', 'price', 'total'], PR_MAX = { tables: 20, cols: 30, rows: 2000 };
+  function canPricing(e) { return !!e && (isTop(e) || inDept(e, 'fin')); }
+  function canEditPricing(e, x) { return isTop(e) || x.by === e.id || (isMgr(e) && inDept(e, 'fin')); }
+  function prNum(v) {
+    let t = String(v == null ? '' : v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+    const m = /-?\d[\d.]*|-?\.\d+/.exec(t); if (!m) return NaN;
+    t = m[0]; if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');
+    return Number(t);
+  }
+  const prRound = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  // إجمالي السطر = الكمية × سعر الوحدة، وإن غاب أحدهما فالمبلغ المكتوب في عمود الإجمالي
+  function prTableTotal(t) {
+    const at = r => t.cols.findIndex(c => c.role === r), q = at('qty'), p = at('price'), s = at('total');
+    return prRound(t.rows.reduce((sum, r) => {
+      const a = q < 0 ? NaN : prNum(r[q]), b = p < 0 ? NaN : prNum(r[p]), v = isFinite(a) && isFinite(b) ? prRound(a * b) : s < 0 ? NaN : prNum(r[s]);
+      return sum + (isFinite(v) ? v : 0);
+    }, 0));
+  }
+  function prTables(a) {
+    return (Array.isArray(a) ? a : []).slice(0, PR_MAX.tables).map(t => {
+      const used = {};
+      const cols = (Array.isArray(t && t.cols) ? t.cols : []).slice(0, PR_MAX.cols).map(c => { let r = PR_ROLES.includes(c && c.role) ? c.role : ''; if (r && used[r]) r = ''; used[r] = 1; return { t: clip(c && c.t, 120).trim(), role: r }; });
+      const rows = (Array.isArray(t && t.rows) ? t.rows : []).slice(0, PR_MAX.rows).map(r => cols.map((c, i) => clip(Array.isArray(r) ? r[i] : '', 2000).trim())).filter(r => r.some(Boolean));
+      return { title: clip(t && t.title, 200).trim(), cols, rows };
+    }).filter(t => t.cols.length);
+  }
+  function prSum(x) { x.sum = prRound(x.tables.reduce((n, t) => n + prTableTotal(t), 0)); x.net = prRound(x.sum - (prNum(x.discount) || 0)); }
+  const prRow = (e, x) => ({ id: x.id, no: x.no, date: x.date, project: x.project, customer: x.customer, currency: x.currency, sum: x.sum, net: x.net, byName: x.byName, createdAt: x.createdAt, updatedAt: x.updatedAt, updatedBy: x.updatedBy || '', canEdit: canEditPricing(e, x) });
+  const prFull = (e, x) => Object.assign({}, x, { by: undefined, canEdit: canEditPricing(e, x) });
+  function prNo() {
+    const pre = 'PQ-' + new Date(Date.now() + 3 * 3600e3).getUTCFullYear() + '-';
+    return pre + String(db().pricings.concat(db().pricingsTrash || []).filter(x => String(x.no).startsWith(pre)).reduce((m, x) => Math.max(m, Number(String(x.no).slice(pre.length)) || 0), 0) + 1).padStart(3, '0');
+  }
+  route('GET', '/api/mobile/office/pricing', (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canPricing(e)) return send(res, 403, NO_PRICING);
+    send(res, 200, { items: db().pricings.slice().reverse().map(x => prRow(e, x)) });
+  });
+  route('GET', '/api/mobile/office/pricing/:id', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canPricing(e)) return send(res, 403, NO_PRICING);
+    const x = db().pricings.find(y => y.id === prm.id); if (!x) return send(res, 404, { error: 'not_found', message: 'التسعيرة غير موجودة، ربما حُذفت' });
+    send(res, 200, { item: prFull(e, x) });
+  });
+  route('POST', '/api/mobile/office/pricing', async (req, res, url) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canPricing(e)) return send(res, 403, NO_PRICING);
+    const b = await readJson(req);
+    const big = (Array.isArray(b.tables) ? b.tables : []).find(t => t && ((t.rows || []).length > PR_MAX.rows || (t.cols || []).length > PR_MAX.cols));
+    if (big || (b.tables || []).length > PR_MAX.tables) return send(res, 400, { error: 'too_big', message: 'الحد الأعلى ' + PR_MAX.tables + ' جدولاً، وفي الجدول ' + PR_MAX.rows + ' سطر و' + PR_MAX.cols + ' عموداً' });
+    const d = { date: /^\d{4}-\d\d-\d\d$/.test(b.date) ? b.date : nowIso().slice(0, 10), currency: b.currency === 'USD' ? 'USD' : 'IQD', tables: prTables(b.tables) };
+    [['project', 200], ['customer', 200], ['phone', 100], ['address', 300], ['projNo', 60], ['validDays', 10], ['discount', 40], ['terms', 6000]].forEach(k => { d[k[0]] = clip(b[k[0]], k[1]).trim(); });
+    if (!d.project) return send(res, 400, { error: 'project', message: 'اكتب اسم المشروع' });
+    let x = b.id ? db().pricings.find(y => y.id === b.id) : null;
+    if (b.id && !x) return send(res, 404, { error: 'not_found', message: 'التسعيرة غير موجودة، ربما حُذفت' });
+    if (x && !canEditPricing(e, x)) return send(res, 403, { error: 'forbidden', message: 'يعدّل التسعيرةَ من أعدّها أو مدير الإدارة المالية' });
+    if (x && b.rev !== x.rev) return send(res, 409, { error: 'changed', message: 'عدّل ' + (x.updatedBy || x.byName) + ' هذه التسعيرة قبل حفظك — أعد فتحها ثم عدّل' });
+    if (!x) { x = Object.assign({ id: uid('PQ'), no: prNo(), by: e.id, byName: e.name, createdAt: nowIso(), rev: 0 }, d); db().pricings.push(x); }
+    else Object.assign(x, d, { updatedBy: e.name });
+    x.rev++; prSum(x); x.updatedAt = nowIso(); save(); send(res, 200, { ok: true, item: prFull(e, x) });
+  });
+  route('POST', '/api/mobile/office/pricing/:id/delete', (req, res, url, prm) => {
+    const e = auth(req, res, url); if (!e) return;
+    if (!canPricing(e)) return send(res, 403, NO_PRICING);
+    const x = db().pricings.find(y => y.id === prm.id); if (!x) return send(res, 200, { ok: true });
+    if (!canEditPricing(e, x)) return send(res, 403, { error: 'forbidden', message: 'يحذف التسعيرةَ من أعدّها أو مدير الإدارة المالية' });
+    (db().pricingsTrash = db().pricingsTrash || []).push(Object.assign({}, x, { deletedBy: e.name, deletedAt: nowIso() }));
+    db().pricings = db().pricings.filter(y => y !== x); save(); send(res, 200, { ok: true });
   });
 
   /* ---------------- محاضر الاجتماعات: يكتبها موظفو القسم ويعتمدها مدير القسم ---------------- */

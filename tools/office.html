@@ -71,6 +71,21 @@ textarea.ne-input{min-height:90px;resize:vertical;line-height:1.7}
 @media(max-width:700px){.vs-f{grid-template-columns:1fr}
  .vs-t,.vs-t tbody,.vs-t tr,.vs-t td{display:block;width:100%}.vs-t thead{display:none}.vs-t tr{padding:10px 4px;border-bottom:1px solid var(--ne-line)}.vs-t td{border:0;padding:4px 8px}.vs-t td.i{display:none}.vs-t td.b{display:flex;gap:8px;width:100%}.vs-t td.b .ne-btn{width:auto;margin:0;min-height:40px}.vs-t td.b:empty{display:none}
  .vs-t td[data-l]::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--ne-ink-500)}}
+/* تسعير المشاريع */
+.pq-f{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 16px}.pq-f label>span,.pq-s label>span{display:block;font-size:14px;font-weight:600;color:var(--ne-ink-700);margin-bottom:4px}.pq-f i{color:var(--ne-red);font-style:normal}.pq-f .w2{grid-column:span 2}
+.pq-t .sg-wrap{max-height:70vh}.pq-t table.sg th{padding:4px 6px;vertical-align:top}.pq-t table.sg th.k{padding:9px 6px}
+.pq-t th input{width:100%;min-width:90px;border:0;border-bottom:1px solid #4d7a6d;background:transparent;color:#fff;font:inherit;font-weight:600;padding:4px 2px;outline:none}.pq-t th input:focus{border-color:#fff;background:#21564a}
+.pq-t th .r{display:flex;gap:4px;margin-top:4px}.pq-t th select{flex:1;min-width:0;border:0;border-radius:6px;background:#2a5a4d;color:#fff;font:inherit;font-size:12.5px;font-weight:500;padding:3px 4px}.pq-t th button{border:0;background:none;color:#cfe3da;cursor:pointer;font-size:14px;padding:0 6px}.pq-t th button:hover{color:#fff}
+.pq-t td .num{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}.pq-t td .calc{background:#f0f7f3;font-weight:600}
+.pq-t .ft{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.pq-t .ft b{font-size:16px}
+.pq-ti{flex:1;min-width:180px;font-weight:700}
+.pq-s{display:grid;grid-template-columns:1fr 320px;gap:20px}.pq-s textarea.ne-input{min-height:130px}
+.pq-tot div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--ne-line)}.pq-tot .net{font-size:19px;font-weight:700;color:var(--ne-800);border:0}.pq-tot input{max-width:150px}
+.pq-in{border:2px dashed #b9cfc4;border-radius:14px;padding:18px;text-align:center;background:#fbfdfc}.pq-in.on{background:#eaf6ef;border-color:var(--ne-800)}
+.pq-in textarea{min-height:64px;margin-top:12px;text-align:center}
+.pq-pv{overflow:auto;max-height:240px;border:1px solid var(--ne-line);border-radius:10px;margin-top:8px}.pq-pv table{border-collapse:collapse;font-size:13.5px;min-width:100%}.pq-pv td,.pq-pv th{border:1px solid #e2eae6;padding:4px 8px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}.pq-pv th{background:#eef6f2}
+@media(max-width:900px){.pq-f{grid-template-columns:1fr 1fr}.pq-s{grid-template-columns:1fr}}
+@media(max-width:560px){.pq-f{grid-template-columns:1fr}.pq-f .w2{grid-column:auto}}
 /* الجداول */
 .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .sg-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--ne-line);border-radius:14px;background:#fff}
@@ -244,6 +259,7 @@ var IC={
  rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M8 7h8M8 11h6"/></svg>',
  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
+ calc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3M8 18h.01M12 18h.01"/></svg>',
  visit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12z"/><circle cx="12" cy="10" r="3"/></svg>',
  swot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
  mkt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/><path d="M21 9v4"/></svg>',
@@ -260,6 +276,7 @@ function tabs(cur){
   t.splice(3,0,['minutes','محاضر الاجتماعات']);
   t.splice(4,0,['inbox','الكتب الواردة للقسم']);
   if(S.me.visits)t.push(['visits','الزيارات الميدانية']);
+  if(S.me.pricing)t.push(['pricing','تسعير المشاريع']);
   if(S.me.mkt)t.push(['marketing','التسويق الشهري']);
   if(S.me.swot)t.push(['swot','تحليل SWOT']);
   if(S.me.legal)t.push(['legal','مهام الشؤون القانونية']);
@@ -730,6 +747,245 @@ async function viewSheet(key){
   };
 }
 
+/* ---------- تسعير المشاريع (الإدارة المالية والحسابات): استقبال الجداول وتسعيرها وطباعتها بفورمة الشركة ---------- */
+/*PQ-CORE*/
+var PQ_ROLE={'':'نص',qty:'الكمية',price:'سعر الوحدة',total:'الإجمالي'};
+function pqDig(s){return String(s==null?'':s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.')}
+function pqNum(v){var t=pqDig(v).replace(/[,٬\s]/g,''),m=/-?\d[\d.]*|-?\.\d+/.exec(t);if(!m)return NaN;t=m[0];if((t.match(/\./g)||[]).length>1)t=t.replace(/\./g,'');return Number(t)}
+function pqRound(n){return Math.round((n+Number.EPSILON)*100)/100}
+function pqFmt(n){return isFinite(n)?Number(n).toLocaleString('en-US',{maximumFractionDigits:2}):''}
+function pqAt(t,r){for(var i=0;i<t.cols.length;i++)if(t.cols[i].role===r)return i;return -1}
+function pqAuto(t,r){var q=pqAt(t,'qty'),p=pqAt(t,'price');if(q<0||p<0)return NaN;var a=pqNum(r[q]),b=pqNum(r[p]);return isFinite(a)&&isFinite(b)?pqRound(a*b):NaN}
+function pqRowTotal(t,r){var v=pqAuto(t,r),s=pqAt(t,'total');return isFinite(v)?v:s<0?NaN:pqNum(r[s])}
+function pqTableTotal(t){return pqRound(t.rows.reduce(function(n,r){var v=pqRowTotal(t,r);return n+(isFinite(v)?v:0)},0))}
+function pqNorm(s){return String(s||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim()}
+function pqRole(h){
+  h=pqNorm(h);if(!h)return '';
+  if(/اجمالي|مجموع|المبلغ|total|amount/.test(h))return 'total';
+  if(/سعر|كلفه|تكلفه|price|cost|rate/.test(h))return 'price';
+  if(/كميه|العدد|^عدد|qty|quantity/.test(h))return 'qty';
+  return '';
+}
+function pqIsHead(r){var k=0,n=0;r.forEach(function(c){c=pqNorm(c);if(!c)return;n++;if(pqRole(c)||/^(ت|م|no|#|البند|الماده|الوصف|البيان|التفاصيل|الوحده|المواصفات|اسم الماده|الموديل|النوع|الملاحظات|ملاحظات|item|description|unit|notes)\.?$/.test(c))k++});return k>=2&&k>=n/3}
+// سطر العناوين: أول سطر فيه عنوانان معروفان، وإلا أول سطر فيه خليتان فأكثر. يرجع -1 إذا كانت البيانات بلا عناوين
+function pqHeadRow(g){
+  for(var i=0;i<Math.min(g.length,30);i++)if(pqIsHead(g[i]))return i;
+  for(i=0;i<g.length;i++){var f=g[i].filter(function(c){return String(c).trim()});if(f.length>=2)return f.some(function(c){return /^[-\d.,٠-٩٬٫\s]+$/.test(c)})?-1:i}
+  return -1;
+}
+// من شبكة خلايا إلى جدول تسعير: يحدد الأعمدة ويحذف الفارغ وسطور المجموع وعمود التسلسل ويضيف أعمدة السعر الناقصة
+function pqFromGrid(g,hr,title){
+  g=g.map(function(r){return r.map(function(c){return String(c==null?'':c).trim()})});
+  var w=g.reduce(function(n,r){return Math.max(n,r.length)},0),body=g.slice(hr+1),out={title:title||'',cols:[],rows:[]},info={sumRows:0,diff:0,added:[]},keep=[],used={};
+  for(var i=0;i<w;i++){
+    var h=hr>=0?(g[hr][i]||''):'';if(!h&&!body.some(function(r){return r[i]}))continue;
+    if(/^(ت|م|#|no\.?|seq\.?|التسلسل|تسلسل|الرقم)$/.test(pqNorm(h)))continue;
+    var ro=pqRole(h);if(ro&&used[ro])ro='';if(ro)used[ro]=1;
+    keep.push(i);out.cols.push({t:h||('عمود '+(keep.length)),role:ro});
+  }
+  body.forEach(function(r){
+    var v=keep.map(function(i){return r[i]||''});if(!v.some(Boolean))return;
+    var tx=v.filter(function(c){return c&&!/^[-\d.,٠-٩٬٫\s]+$/.test(c)}),q=pqAt(out,'qty'),p=pqAt(out,'price');
+    if(tx.length&&/^(ال)?(مجموع|اجمالي)( |$|:)|^(sub ?|grand )?total\b/.test(pqNorm(tx[0]))&&!(p>=0&&v[p]&&q>=0&&v[q])){info.sumRows++;return}
+    out.rows.push(v);
+  });
+  // عمود سعر بلا كمية ولا إجمالي: هو مبلغ السطر
+  if(pqAt(out,'price')>=0&&pqAt(out,'qty')<0&&pqAt(out,'total')<0)out.cols[pqAt(out,'price')].role='total';
+  function add(role,t){out.cols.push({t:t,role:role});out.rows.forEach(function(r){r.push('')});info.added.push(t)}
+  if(pqAt(out,'total')<0){if(pqAt(out,'qty')>=0&&pqAt(out,'price')<0)add('price','سعر الوحدة');add('total','الإجمالي')}
+  var ti=pqAt(out,'total');out.rows.forEach(function(r){var a=pqAuto(out,r),b=pqNum(r[ti]);if(isFinite(a)&&isFinite(b)&&Math.abs(a-b)>Math.max(1,Math.abs(a)*0.0001))info.diff++});
+  out.info=info;return out;
+}
+function pqTsv(s){ // نص ملصوق من Excel: خلايا بفاصل جدولة، والخلية متعددة الأسطر بين علامتي اقتباس
+  var rows=[],r=[],c='',q=false,i=0;s=String(s).replace(/\r\n?/g,'\n');
+  for(;i<s.length;i++){var x=s[i];
+    if(q){if(x==='"'){if(s[i+1]==='"'){c+='"';i++}else q=false}else c+=x}
+    else if(x==='"'&&c==='')q=true;else if(x==='\t'){r.push(c);c=''}else if(x==='\n'){r.push(c);rows.push(r);r=[];c=''}else c+=x}
+  if(c||r.length){r.push(c);rows.push(r)}return rows;
+}
+var PQ_O=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'],PQ_T=['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'],PQ_H=['','مائة','مائتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'],PQ_S=[0,['ألف','ألفان','آلاف'],['مليون','مليونان','ملايين'],['مليار','ملياران','مليارات']];
+function pq999(n){var h=Math.floor(n/100),r=n%100,o=[];if(h)o.push(PQ_H[h]);if(r)o.push(r<20?PQ_O[r]:(r%10?PQ_O[r%10]+' و':'')+PQ_T[Math.floor(r/10)]);return o.join(' و')}
+function pqWords(n){n=Math.floor(n);if(n>=1e12)return '';if(!n)return 'صفر';var p=[],i=0;for(;n>0;i++){var g=n%1000;n=Math.floor(n/1000);if(!g)continue;var s=PQ_S[i];p.unshift(!i?pq999(g):g===1?s[0]:g===2?s[1]:pq999(g)+' '+(g<=10?s[2]:s[0]))}return p.join(' و')}
+function pqInWords(n,cur){if(!(n>0))return '';var a=Math.floor(n),f=Math.round((n-a)*100),w=pqWords(a);if(!w)return '';return w+(cur==='USD'?' دولار أمريكي'+(f?' و'+pqWords(f)+' سنتاً':''):' دينار عراقي')+' لا غير'}
+/*/PQ-CORE*/
+var PQ_CUR={IQD:'د.ع',USD:'$'},PQ_CN={IQD:'دينار عراقي',USD:'دولار أمريكي'};
+function pqMoney(n,c){return '<bdi>'+pqFmt(n||0)+'</bdi> '+PQ_CUR[c]}
+function pqLib(){ // قارئ ملفات Excel الموجود في منظومة ERP نفسها (لا يحتاج إنترنت)
+  return pqLib.p=pqLib.p||new Promise(function(ok,no){if(window.XLSX)return ok(window.XLSX);var s=document.createElement('script');s.src='/hr/vendor/xlsx.full.min.js';s.onload=function(){window.XLSX?ok(window.XLSX):no(new Error('تعذّر تحميل قارئ Excel'))};s.onerror=function(){pqLib.p=null;no(new Error('تعذّر تحميل قارئ Excel — تحقق من الاتصال ثم أعد المحاولة'))};document.head.appendChild(s)});
+}
+function pqCell(c){if(!c||c.v==null||c.t==='e')return '';if(c.t==='d'||c.v instanceof Date){var d=c.v;return isNaN(d)?'':d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}if(typeof c.v==='number')return /%/.test(c.z||'')?(c.w||String(c.v)):String(+c.v.toFixed(6));return String(c.v)}
+async function pqReadFile(f){
+  if(!/\.(xlsx|xlsm|xlsb|xls|ods|csv|txt)$/i.test(f.name))throw new Error('«'+f.name+'» ليس ملف جدول. الأنواع المقبولة: Excel ‏(xlsx, xls) وCSV. من Word أو PDF انسخ الجدول والصقه.');
+  if(f.size>20*1024*1024)throw new Error('حجم «'+f.name+'» أكبر من 20 ميغابايت');
+  var X=await pqLib(),b=await f.arrayBuffer(),wb;
+  try{
+    if(/\.(csv|txt)$/i.test(f.name)){var s;try{s=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){s=new TextDecoder('windows-1256').decode(b)}wb=X.read(s.replace(/^\ufeff/,''),{type:'string',raw:true})}
+    else wb=X.read(b,{type:'array',cellDates:true,cellNF:true});
+  }catch(e){throw new Error(/password|encrypt/i.test(e.message)?'«'+f.name+'» محمي بكلمة مرور — احفظ نسخة بلا حماية ثم ارفعها':'تعذّرت قراءة «'+f.name+'» — تأكد أنه ملف Excel سليم')}
+  var base=f.name.replace(/\.[^.]+$/,'');
+  return wb.SheetNames.map(function(n){
+    var sh=wb.Sheets[n],g=[];if(!sh||!sh['!ref'])return null;var R=X.utils.decode_range(sh['!ref']);
+    if(((wb.Workbook||{}).Sheets||[]).some(function(z){return z.name===n&&z.Hidden}))return null;
+    for(var r=R.s.r;r<=Math.min(R.e.r,R.s.r+5000);r++){var a=[];for(var c=R.s.c;c<=Math.min(R.e.c,R.s.c+60);c++)a.push(pqCell(sh[X.utils.encode_cell({r:r,c:c})]));if(a.some(Boolean))g.push(a)}
+    return g.length?{name:wb.SheetNames.length>1?n:base,grid:g}:null;
+  }).filter(Boolean);
+}
+function pqFromClip(dt){
+  var h=dt.getData('text/html'),out=[];
+  if(/<table/i.test(h)){var d=new DOMParser().parseFromString(h,'text/html');
+    $$('table',d).forEach(function(t){if(t.querySelector('table'))return;var g=[].map.call(t.rows,function(r){var a=[];[].forEach.call(r.cells,function(c){a.push(c.textContent.replace(/\s+/g,' ').trim());for(var i=1;i<Math.min(c.colSpan||1,60);i++)a.push('')});return a}).filter(function(r){return r.some(Boolean)});if(g.length)out.push({name:'',grid:g})})}
+  if(!out.length){var g=pqTsv(dt.getData('text/plain')).filter(function(r){return r.some(function(c){return c.trim()})});if(g.some(function(r){return r.length>1}))out.push({name:'',grid:g})}
+  return out;
+}
+async function viewPricings(){
+  await new Promise(function(r){setTimeout(r)});if(S.pqSave)try{await S.pqSave}catch(e){} // حفظ تلقائي جارٍ عند الخروج من تسعيرة
+  var items=(await api('/pricing')).items,q='';
+  render(head('calc','تسعير المشاريع','استقبال جداول الكميات والمواد من Excel، وتسعيرها، وطباعتها بفورمة الشركة','<a class="ne-btn pri" href="#pricing/new">+ تسعيرة جديدة</a>')+tabs('pricing')+
+   '<div class="ne-card"><div class="bd"><div class="sg-bar"><input class="ne-input" id="pqQ" type="search" aria-label="بحث في التسعيرات" placeholder="بحث بالمشروع أو الزبون أو الرقم" style="max-width:340px"><span class="muted ne-small" id="pqN"></span></div><div id="pqL" style="overflow-x:auto"></div></div></div>');
+  function draw(){
+    var k=pqNorm(q),L=!k?items:items.filter(function(x){return pqNorm([x.no,x.project,x.customer,x.byName].join(' ')).indexOf(k)>=0});
+    $('#pqN').textContent='العدد: '+L.length+(q?' من '+items.length:'');
+    $('#pqL').innerHTML=!L.length?'<div class="ne-empty"><b>'+(q?'لا نتائج مطابقة':'لا تسعيرات بعد')+'</b>'+(q?'غيّر كلمات البحث':'اضغط «تسعيرة جديدة» ثم ارفع ملف Excel أو الصق الجدول')+'</div>':
+     '<table class="ne-table vs-t"><thead><tr><th>الرقم</th><th>المشروع</th><th>الزبون</th><th>التاريخ</th><th>المبلغ الصافي</th><th>أعدّها</th><th></th></tr></thead><tbody>'+L.map(function(x){return '<tr class="clk" data-o="'+esc(x.id)+'"><td data-l="الرقم" class="a"><bdi>'+esc(x.no)+'</bdi></td><td data-l="المشروع"><b>'+esc(x.project)+'</b></td><td data-l="الزبون">'+(esc(x.customer)||'—')+'</td><td data-l="التاريخ" class="a">'+dmy(x.date)+'</td><td data-l="المبلغ الصافي" class="a"><b>'+pqMoney(x.net,x.currency)+'</b></td><td data-l="أعدّها">'+esc(x.byName)+'</td><td class="a b">'+(x.canEdit?'<button class="ne-btn sm" data-d="'+esc(x.id)+'" style="color:var(--ne-red)">حذف</button>':'')+'</td></tr>'}).join('')+'</tbody></table>';
+  }
+  draw();$('#pqQ').oninput=function(){q=this.value.trim();draw()};
+  $('#pqL').onclick=async function(ev){
+    var b=ev.target.closest('[data-d]'),r=ev.target.closest('[data-o]');
+    if(!b){if(r)location.hash='#pricing/'+r.dataset.o;return}
+    var x=items.filter(function(y){return y.id===b.dataset.d})[0];if(!confirm('حذف تسعيرة «'+x.project+'» ('+x.no+')؟'))return;
+    b.disabled=true;try{await api('/pricing/'+encodeURIComponent(x.id)+'/delete',{method:'POST'});items=items.filter(function(y){return y!==x});draw();toast('حُذفت التسعيرة')}catch(e){toast(e.message,true);b.disabled=false}
+  };
+}
+function pqPrint(x){
+  var c=x.currency,multi=x.tables.length>1,wide=x.tables.some(function(t){return t.cols.length>7});
+  function kv(a){var o='';for(var i=0;i<a.length;i+=2)o+='<tr>'+[a[i],a[i+1]].map(function(f){return f?'<td class="l">'+f[0]+'</td><td>'+f[1]+'</td>':'<td class="l"></td><td></td>'}).join('')+'</tr>';return o}
+  var info=[['اسم المشروع',esc(x.project)],['رقم التسعيرة','<bdi>'+esc(x.no||'—')+'</bdi>'],['التاريخ',dmy(x.date)]];
+  [['customer','السادة / السيد'],['phone','رقم الهاتف'],['address','العنوان'],['projNo','رقم المشروع']].forEach(function(k){if(x[k[0]])info.push([k[1],k[0]==='phone'||k[0]==='projNo'?'<bdi>'+esc(x[k[0]])+'</bdi>':esc(x[k[0]])])});
+  info.push(['العملة',PQ_CN[c]]);
+  var b='<div class="ttl">تسعير مشروع</div><table class="ft pqi">'+kv(info)+'</table>';
+  x.tables.forEach(function(t,ti){
+    b+=(t.title||multi?'<div class="pqh">'+esc(t.title||'الجدول '+(ti+1))+'</div>':'')+'<table class="ft pqt"><thead><tr><th style="width:26px">ت</th>'+t.cols.map(function(k){return '<th>'+esc(k.t)+'</th>'}).join('')+'</tr></thead><tbody>'+
+     t.rows.map(function(r,i){return '<tr><td class="c">'+(i+1)+'</td>'+t.cols.map(function(k,j){if(!k.role)return '<td>'+esc(r[j]).replace(/\n/g,'<br>')+'</td>';var v=k.role==='total'?pqRowTotal(t,r):pqNum(r[j]);return '<td class="m">'+(k.role==='qty'?esc(r[j]):isFinite(v)?'<bdi>'+pqFmt(v)+'</bdi>':esc(r[j]))+'</td>'}).join('')+'</tr>'}).join('')+
+     (multi?'<tr class="s"><td colspan="'+t.cols.length+'">مجموع '+esc(t.title||'الجدول '+(ti+1))+'</td><td class="m">'+pqMoney(pqTableTotal(t),c)+'</td></tr>':'')+'</tbody></table>'});
+  var sum=pqRound(x.tables.reduce(function(n,t){return n+pqTableTotal(t)},0)),d=pqNum(x.discount)||0,net=pqRound(sum-d),w=pqInWords(net,c);
+  b+='<table class="ft pqs">'+(d?'<tr><td class="l">المجموع</td><td class="m">'+pqMoney(sum,c)+'</td></tr><tr><td class="l">الخصم</td><td class="m">'+pqMoney(d,c)+'</td></tr>':'')+'<tr class="n"><td class="l">المبلغ الإجمالي</td><td class="m">'+pqMoney(net,c)+'</td></tr>'+(w?'<tr><td class="l">المبلغ كتابةً</td><td>'+esc(w)+'</td></tr>':'')+'</table>'+
+   (x.terms?'<div class="pqh">الشروط والملاحظات</div><div style="white-space:pre-wrap">'+esc(x.terms)+'</div>':'')+(x.validDays?'<div class="nt">التسعيرة سارية لمدة '+esc(x.validDays)+' يوماً من تاريخها.</div>':'')+
+   '<div class="sg"><div>قسم الحسابات</div><div>المدير المالي</div><div>المدير المفوّض</div></div>';
+  printHtml('تسعير مشروع '+(x.no||'')+' — '+x.project,b,{unit:'الإدارة المالية والحسابات',footNo:x.no||'',footLabel:'رقم التسعيرة',landscape:wide,css:'.pqi td{width:32%}.pqi td.l{width:18%}.pqh{font-weight:800;color:#194239;font-size:14px;margin:12px 0 5px}.pqt thead{display:table-header-group}.pqt tr{break-inside:avoid}.pqt .c{text-align:center}.pqt .m,.pqs .m{white-space:nowrap;font-variant-numeric:tabular-nums}.pqt .s td{background:#f1f7f4;font-weight:700}.pqs{margin-top:10px;break-inside:avoid}.pqs .n td{background:#194239;color:#fff;font-weight:800;font-size:14px}.pqh{break-after:avoid}.sg{break-inside:avoid}'});
+}
+async function viewPricing(id){
+  var isNew=id==='new',x=isNew?{date:today(),currency:'IQD',validDays:'',discount:'',terms:'',tables:[],canEdit:true}:(await api('/pricing/'+encodeURIComponent(id))).item;
+  var ed=x.canEdit,dis=ed?'':' disabled',dirty=false,saving=null,projs=[];
+  if(ed)try{projs=(await api('/projects?scope=active')).projects||[]}catch(e){}
+  function f(k,t,o){o=o||{};return '<label class="'+(o.w?'w2':'')+'"><span>'+t+(o.r?' <i>*</i>':'')+'</span><input class="ne-input" data-f="'+k+'" type="'+(o.t||'text')+'" value="'+esc(x[k]||'')+'"'+(o.a||'')+dis+'></label>'}
+  render('<div id="pqR">'+head('calc',isNew?'تسعيرة جديدة':x.project,isNew?'':'<bdi>'+esc(x.no)+'</bdi> · أعدّها '+esc(x.byName)+' · آخر تعديل '+when(x.updatedAt),(ed?'<button class="ne-btn pri" id="pqSv">حفظ</button>':'')+'<button class="ne-btn" id="pqPr">🖨 طباعة بفورمة الشركة</button><button class="ne-btn" id="pqX">⬇ Excel</button><a class="ne-btn" href="#pricing">→ رجوع</a>')+
+   '<div class="ne-card"><header><h2>بيانات المشروع</h2></header><div class="bd"><div class="pq-f">'+f('project','اسم المشروع',{r:1,w:1,a:' maxlength="200"'})+f('customer','الزبون / الجهة',{w:1,a:' maxlength="200"'})+f('phone','الهاتف',{a:' inputmode="tel" style="direction:ltr;text-align:right"'})+f('address','العنوان',{a:' maxlength="300"'})+f('projNo','رقم المشروع في البرنامج',{a:' list="pqPl" placeholder="اختياري"'})+f('date','التاريخ',{t:'date'})+
+   '<label><span>العملة</span><select class="ne-input" data-f="currency"'+dis+'><option value="IQD">دينار عراقي</option><option value="USD"'+(x.currency==='USD'?' selected':'')+'>دولار أمريكي</option></select></label>'+f('validDays','مدة السريان (يوم)',{a:' inputmode="numeric"'})+'</div><datalist id="pqPl">'+projs.map(function(p){return '<option value="'+esc(p.no)+'">'+esc(p.customer.name)+'</option>'}).join('')+'</datalist></div></div>'+
+   (ed?'<div class="ne-card"><header><h2>استقبال الجداول</h2></header><div class="bd"><div class="pq-in" id="pqIn"><div class="row" style="justify-content:center"><label class="ne-btn pri">رفع ملف Excel<input type="file" id="pqFi" accept=".xlsx,.xlsm,.xlsb,.xls,.ods,.csv" multiple hidden></label><button class="ne-btn" id="pqNt">+ جدول فارغ</button></div><textarea class="ne-input" id="pqPs" aria-label="لصق جدول" placeholder="أو انسخ الجدول من Excel أو Word والصقه هنا (Ctrl+V)"></textarea></div></div></div>':'')+
+   '<div id="pqT"></div><div class="ne-card"><header><h2>المجموع والشروط</h2></header><div class="bd pq-s"><label><span>الشروط والملاحظات</span><textarea class="ne-input" data-f="terms" maxlength="6000"'+dis+'>'+esc(x.terms||'')+'</textarea></label><div class="pq-tot"><div><span>المجموع</span><b id="pqS"></b></div><div><span>الخصم</span><input class="ne-input" data-f="discount" inputmode="decimal" aria-label="الخصم" style="direction:ltr;text-align:right" value="'+esc(x.discount||'')+'"'+dis+'></div><div class="net"><span>الصافي</span><span id="pqNet"></span></div><p class="ne-small muted" id="pqW"></p></div></div></div></div>');
+  var root=$('#pqR');
+  function touch(){dirty=true;var b=$('#pqSv');if(b)b.textContent='حفظ *'}
+  function sums(){var s=pqRound(x.tables.reduce(function(n,t,i){var v=pqTableTotal(t),e=$('[data-ts="'+i+'"]');if(e)e.innerHTML=pqMoney(v,x.currency);return n+v},0)),net=pqRound(s-(pqNum(x.discount)||0));$('#pqS').innerHTML=pqMoney(s,x.currency);$('#pqNet').innerHTML=pqMoney(net,x.currency);$('#pqW').textContent=net<0?'الخصم أكبر من المجموع':pqInWords(net,x.currency)}
+  function cell(t,r,ci){
+    var c=t.cols[ci],v=r[ci]==null?'':r[ci],a=c.role==='total'?pqAuto(t,r):NaN,at=' data-c="'+ci+'" aria-label="'+esc(c.t)+'"'+dis;
+    if(isFinite(a))return '<td><input class="num calc"'+at+' value="'+pqFmt(a)+'" readonly title="الكمية × سعر الوحدة"></td>';
+    if(c.role==='price'||c.role==='total')return '<td><input class="num" inputmode="decimal"'+at+' value="'+esc(v!==''&&isFinite(pqNum(v))&&/^[-\d.,٠-٩٬٫\s]+$/.test(v)?pqFmt(pqNum(v)):v)+'"></td>';
+    if(c.role==='qty')return '<td><input class="num" inputmode="decimal"'+at+' value="'+esc(v)+'"></td>';
+    return '<td><textarea rows="1"'+at+'>'+esc(v)+'</textarea></td>';
+  }
+  function rowH(t,r,i){return '<tr data-r="'+i+'"><td class="n">'+(i+1)+'</td>'+t.cols.map(function(c,j){return cell(t,r,j)}).join('')+(ed?'<td class="x"><button type="button" data-rd aria-label="حذف السطر '+(i+1)+'" title="حذف السطر">✕</button></td>':'')+'</tr>'}
+  function cw(c,t,j){if(c.role)return c.role==='qty'?110:150;var m=t.rows.slice(0,60).reduce(function(n,r){return Math.max(n,String(r[j]||'').length)},String(c.t).length);return Math.min(340,Math.max(110,m*8))}
+  function drawT(){
+    $('#pqT').innerHTML=x.tables.map(function(t,i){return '<div class="ne-card pq-t" data-t="'+i+'"><div class="bd"><div class="sg-bar"><input class="ne-input pq-ti" data-tt aria-label="عنوان الجدول" placeholder="عنوان الجدول '+(i+1)+' (اختياري)" value="'+esc(t.title)+'"'+dis+'>'+(ed?'<button class="ne-btn sm" data-ac>+ عمود</button><button class="ne-btn sm" data-dt style="color:var(--ne-red)">حذف الجدول</button>':'')+'</div>'+
+     '<div class="sg-wrap"><table class="sg"><thead><tr><th class="k">ت</th>'+t.cols.map(function(c,j){return '<th style="min-width:'+cw(c,t,j)+'px" data-h="'+j+'"><input data-hn aria-label="اسم العمود" value="'+esc(c.t)+'"'+dis+'>'+(ed?'<div class="r"><select data-hr aria-label="نوع العمود">'+Object.keys(PQ_ROLE).map(function(k){return '<option value="'+k+'"'+(k===c.role?' selected':'')+'>'+PQ_ROLE[k]+'</option>'}).join('')+'</select><button type="button" data-hd aria-label="حذف العمود" title="حذف العمود">✕</button></div>':'')+'</th>'}).join('')+(ed?'<th></th>':'')+'</tr></thead><tbody>'+t.rows.map(function(r,k){return rowH(t,r,k)}).join('')+'</tbody></table></div>'+
+     '<div class="ft">'+(ed?'<button class="ne-btn sm" data-ar>+ سطر</button>':'')+'<span class="muted ne-small">'+t.rows.length+' سطر</span><span class="sp"></span><span>مجموع الجدول: <b data-ts="'+i+'"></b></span></div></div></div>'}).join('');
+    $$('#pqT textarea').forEach(fit);sums();
+  }
+  drawT();
+  function TT(el){return x.tables[+el.closest('[data-t]').dataset.t]}
+  function reRow(tr,t,skip){var r=t.rows[+tr.dataset.r],s=pqAt(t,'total');if(s<0||s===skip)return;var td=tr.children[s+1],tmp=document.createElement('tbody');tmp.innerHTML='<tr>'+cell(t,r,s)+'</tr>';td.replaceWith(tmp.firstChild.firstChild)}
+  // استيراد: معاينة الأوراق وسطر العناوين قبل الإضافة
+  function importDlg(src){
+    if(!src.length)return toast('لم أجد جدولاً في ما أُرسل',true);
+    src.forEach(function(s){s.hr=pqHeadRow(s.grid);s.on=true});
+    var bg=dialog('الجداول المستلمة ('+src.length+')','<p class="ne-note mb">حدّد الجداول المطلوبة وتأكد من سطر العناوين. سطور المجموع لا تُستورد لأن البرنامج يحسبها.</p>'+src.map(function(s,i){return '<div class="ne-card"><div class="bd"><div class="row"><label class="row" style="flex:1"><input type="checkbox" data-on="'+i+'" checked style="width:18px;height:18px"> <b>'+esc(s.name||'جدول ملصوق')+'</b> <span class="muted ne-small">'+s.grid.length+' سطر</span></label><label class="row ne-small">سطر العناوين <select class="ne-input" data-hr="'+i+'" style="width:auto;max-width:260px"><option value="-1">بلا عناوين</option>'+s.grid.slice(0,30).map(function(r,k){return '<option value="'+k+'"'+(k===s.hr?' selected':'')+'>'+(k+1)+': '+esc(r.filter(Boolean).join(' | ').slice(0,40))+'</option>'}).join('')+'</select></label></div><div class="pq-pv" data-pv="'+i+'"></div></div></div>'}).join(''),'<button class="ne-btn sm acc" data-go>إضافة إلى التسعيرة</button>');
+    function pv(i){var t=src[i].out=pqFromGrid(src[i].grid,src[i].hr,src[i].name);$('[data-pv="'+i+'"]',bg).innerHTML='<table><tr>'+t.cols.map(function(c){return '<th>'+esc(c.t)+(c.role?' <small>('+PQ_ROLE[c.role]+')</small>':'')+'</th>'}).join('')+'</tr>'+t.rows.slice(0,6).map(function(r){return '<tr>'+r.map(function(v){return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table>'}
+    src.forEach(function(s,i){pv(i)});
+    bg.addEventListener('change',function(ev){var d=ev.target.dataset;if(d.on)src[+d.on].on=ev.target.checked;if(d.hr){src[+d.hr].hr=+ev.target.value;pv(+d.hr)}});
+    $('[data-go]',bg).onclick=function(){
+      var L=src.filter(function(s){return s.on&&s.out.cols.length&&s.out.rows.length}),dif=0,sr=0,bad=L.filter(function(s){return s.out.rows.length>2000||s.out.cols.length>30})[0];
+      if(!L.length)return toast('حدّد جدولاً واحداً على الأقل فيه بيانات',true);
+      if(bad)return toast('«'+(bad.name||'الجدول')+'» أكبر من الحد (2000 سطر و30 عموداً)',true);
+      if(x.tables.length+L.length>20)return toast('الحد الأعلى 20 جدولاً في التسعيرة',true);
+      L.forEach(function(s){dif+=s.out.info.diff;sr+=s.out.info.sumRows;x.tables.push({title:s.out.title,cols:s.out.cols,rows:s.out.rows})});
+      bg.remove();touch();drawT();toast(L.length===1?'أُضيف الجدول':'أُضيفت '+L.length+' جداول');
+      if(dif)dialog('تنبيه: مبالغ مختلفة','<p style="font-size:16px;line-height:1.9">في '+dif+' سطر، الإجمالي المكتوب في الملف لا يساوي الكمية × سعر الوحدة. اعتمد البرنامج حاصل الضرب، فراجع هذه السطور قبل الطباعة.</p>');
+      $('#pqT').lastElementChild.scrollIntoView({block:'start'});
+    };
+  }
+  async function takeFiles(fs){var all=[],bad=0;toast('جارٍ قراءة الملف…');for(var i=0;i<fs.length;i++){try{all=all.concat(await pqReadFile(fs[i]))}catch(e){bad++;toast(e.message,true)}}if(all.length)importDlg(all);else if(!bad)toast('الملف لا يحتوي بيانات',true)}
+  function payload(){var d={id:x.id,rev:x.rev,tables:x.tables.map(function(t){return{title:t.title,cols:t.cols,rows:t.rows.map(function(r){var s=pqAt(t,'total'),v=pqAuto(t,r);if(s<0||!isFinite(v))return r;r=r.slice();r[s]=String(v);return r})}})};['project','customer','phone','address','projNo','date','currency','validDays','discount','terms'].forEach(function(k){d[k]=x[k]||''});return d}
+  async function saveNow(auto){
+    if(saving)await saving.catch(function(){});if(auto&&!dirty)return;
+    var d=payload();if(!d.project.trim()){if(!auto){toast('اكتب اسم المشروع',true);$('[data-f=project]').focus();return}if(!x.tables.length)return;d.project='تسعيرة بلا اسم'}
+    dirty=false;S.pqSave=saving=api('/pricing',{json:d});
+    try{var j=await saving;x.id=j.item.id;x.rev=j.item.rev;x.no=j.item.no;if(!auto){toast('حُفظت التسعيرة '+x.no);if(!dirty)$('#pqSv').textContent='حفظ';if(isNew){isNew=false;history.replaceState(null,'','#pricing/'+x.id);$('.ne-ph h1').textContent=x.project}}else toast('حُفظت التسعيرة '+x.no+' تلقائياً')}
+    catch(e){dirty=true;toast('لم تُحفظ: '+e.message,true);throw e}finally{saving=null}
+  }
+  if(ed){
+    window.__neFlush=function(){if($('#pqSv'))saveNow(true).catch(function(){})};
+    window.addEventListener('hashchange',function(){saveNow(true).catch(function(){})},{once:true});
+    $('#pqSv').onclick=async function(){var b=this;b.disabled=true;try{await saveNow()}catch(e){}b.disabled=false};
+    root.oninput=function(ev){
+      var el=ev.target,k=el.dataset.f;
+      if(k){x[k]=el.value;touch();if(k==='discount')sums();
+        if(k==='projNo'){var p=projs.filter(function(y){return y.no===el.value})[0];if(p)[['project','مشروع '+p.type+' — '+p.customer.name],['customer',p.customer.name],['phone',p.customer.phone],['address',p.customer.address]].forEach(function(a){if(!x[a[0]]&&a[1]){x[a[0]]=a[1];$('[data-f='+a[0]+']').value=a[1]}})}return}
+      if(!el.closest('[data-t]'))return;var t=TT(el);
+      if(el.hasAttribute('data-tt')){t.title=el.value;touch()}
+      else if(el.hasAttribute('data-hn')){t.cols[+el.closest('th').dataset.h].t=el.value;touch()}
+      else if(el.dataset.c!==undefined&&!el.readOnly){var tr=el.closest('tr'),c=+el.dataset.c;t.rows[+tr.dataset.r][c]=el.value;if(el.tagName==='TEXTAREA')fit(el);if(t.cols[c].role==='qty'||t.cols[c].role==='price')reRow(tr,t,c);touch();sums()}
+    };
+    root.onchange=function(ev){
+      var el=ev.target;if(el.dataset.f==='currency'){x.currency=el.value;touch();sums();return}
+      if(el.id==='pqFi'){var fs=[].slice.call(el.files);el.value='';if(fs.length)takeFiles(fs);return}
+      if(el.hasAttribute('data-hr')&&el.closest('th')){var t=TT(el),j=+el.closest('th').dataset.h;t.cols.forEach(function(c,k){if(k===j)c.role=el.value;else if(el.value&&c.role===el.value)c.role=''});touch();drawT();return}
+      if(el.dataset.c!==undefined&&!el.readOnly){var tt=TT(el),r=tt.cols[+el.dataset.c].role;if((r==='price'||r==='total')&&/^[-\d.,٠-٩٬٫\s]+$/.test(el.value))el.value=pqFmt(pqNum(el.value))}
+    };
+    root.onclick=function(ev){
+      if(ev.target.id==='pqNt'){x.tables.push({title:'',cols:[{t:'المادة / العمل',role:''},{t:'الوحدة',role:''},{t:'الكمية',role:'qty'},{t:'سعر الوحدة',role:'price'},{t:'الإجمالي',role:'total'}],rows:[['','','','',''],['','','','',''],['','','','','']]});touch();drawT();$('#pqT').lastElementChild.scrollIntoView({block:'center'});return}
+      var b=ev.target.closest('button');if(!b||!b.closest('[data-t]'))return;var t=TT(b),i=x.tables.indexOf(t);
+      if(b.hasAttribute('data-ar')){t.rows.push(t.cols.map(function(){return ''}));var tb=$('[data-t="'+i+'"] tbody'),tmp=document.createElement('tbody');tmp.innerHTML=rowH(t,t.rows[t.rows.length-1],t.rows.length-1);tb.appendChild(tmp.firstChild);$('[data-c]',tb.lastElementChild).focus();touch()}
+      else if(b.hasAttribute('data-rd')){var r=+b.closest('tr').dataset.r;if(t.rows[r].some(Boolean)&&!confirm('حذف السطر '+(r+1)+'؟'))return;t.rows.splice(r,1);touch();drawT()}
+      else if(b.hasAttribute('data-hd')){var j=+b.closest('th').dataset.h;if(t.cols.length<2)return toast('لا يمكن حذف آخر عمود',true);if(t.rows.some(function(q){return q[j]})&&!confirm('حذف العمود «'+t.cols[j].t+'» وبياناته؟'))return;t.cols.splice(j,1);t.rows.forEach(function(q){q.splice(j,1)});touch();drawT()}
+      else if(b.hasAttribute('data-ac')){if(t.cols.length>=30)return toast('الحد الأعلى 30 عموداً',true);var at=t.cols.findIndex(function(c){return c.role});if(at<0)at=t.cols.length;t.cols.splice(at,0,{t:'عمود جديد',role:''});t.rows.forEach(function(q){q.splice(at,0,'')});touch();drawT();var n=$('[data-t="'+i+'"] [data-h="'+at+'"] [data-hn]');n.focus();n.select()}
+      else if(b.hasAttribute('data-dt')){if(!confirm('حذف الجدول «'+(t.title||i+1)+'»؟'))return;x.tables.splice(i,1);touch();drawT()}
+    };
+    root.onpaste=function(ev){
+      if(ev.target.id==='pqPs'){ev.preventDefault();if(ev.clipboardData.files.length&&!ev.clipboardData.types.includes('text/html'))return takeFiles([].slice.call(ev.clipboardData.files));importDlg(pqFromClip(ev.clipboardData));return}
+      // لصق عدة خلايا داخل الجدول يبدأ من الخلية الحالية
+      var el=ev.target;if(!el.dataset||el.dataset.c===undefined)return;var g=pqTsv(ev.clipboardData.getData('text/plain'));if(g.length<2&&(g[0]||[]).length<2)return;
+      ev.preventDefault();var t=TT(el),r0=+el.closest('tr').dataset.r,c0=+el.dataset.c;if(r0+g.length>2000)return toast('الحد الأعلى 2000 سطر في الجدول',true);
+      g.forEach(function(row,i){while(t.rows.length<=r0+i)t.rows.push(t.cols.map(function(){return ''}));row.forEach(function(v,j){if(c0+j<t.cols.length)t.rows[r0+i][c0+j]=v.trim()})});touch();drawT();
+    };
+    var dz=$('#pqIn');dz.ondragover=function(ev){ev.preventDefault();dz.classList.add('on')};dz.ondragleave=function(){dz.classList.remove('on')};dz.ondrop=function(ev){ev.preventDefault();dz.classList.remove('on');if(ev.dataTransfer.files.length)takeFiles([].slice.call(ev.dataTransfer.files))};
+  }
+  $('#pqPr').onclick=async function(){
+    if(!x.tables.some(function(t){return t.rows.some(function(r){return r.some(Boolean)})}))return toast('أضف جدولاً قبل الطباعة',true);
+    if(ed&&(dirty||!x.no)){try{await saveNow()}catch(e){return}if(!x.no)return}
+    pqPrint(Object.assign({},x,{tables:x.tables.map(function(t){return{title:t.title,cols:t.cols,rows:t.rows.filter(function(r){return r.some(Boolean)})}}).filter(function(t){return t.rows.length})}));
+  };
+  $('#pqX').onclick=async function(){
+    if(!x.tables.length)return toast('لا جداول للتصدير',true);
+    try{var X=await pqLib(),wb=X.utils.book_new(),nm={};wb.Workbook={Views:[{RTL:true}]};
+      x.tables.forEach(function(t,i){
+        var a=[['ت'].concat(t.cols.map(function(c){return c.t}))].concat(t.rows.map(function(r,k){return [k+1].concat(t.cols.map(function(c,j){if(!c.role)return r[j]||'';var v=c.role==='total'?pqRowTotal(t,r):pqNum(r[j]);return isFinite(v)?v:(r[j]||'')}))}));
+        a.push(['','المجموع'].concat(t.cols.slice(1).map(function(c){return c.role==='total'?pqTableTotal(t):''})));
+        var ws=X.utils.aoa_to_sheet(a);ws['!cols']=[{wch:5}].concat(t.cols.map(function(c,j){return{wch:Math.min(50,Math.max(12,cw(c,t,j)/8))}}));
+        var n=(t.title||'جدول '+(i+1)).replace(/[\\\/?*\[\]:]/g,' ').slice(0,28).trim()||'جدول '+(i+1),b=n,k=2;while(nm[n.toLowerCase()])n=b.slice(0,25)+' '+k++;nm[n.toLowerCase()]=1;X.utils.book_append_sheet(wb,ws,n)});
+      X.writeFile(wb,('تسعير '+(x.project||'')+' '+(x.no||'')).replace(/[\\\/:*?"<>|]/g,' ').trim()+'.xlsx')}catch(e){toast(e.message,true)}
+  };
+}
+
 /* ---------- تحليل SWOT (المبيعات والتسويق) ---------- */
 /* ---------- الزيارات الميدانية (المبيعات والتسويق): إدخال وأرشفة ---------- */
 var VSC=[['place','اسم الدائرة أو المركز'],['person','اسم الشخص الذي تمت المقابلة معه'],['phone','الرقم'],['notes','الملاحظات']];
@@ -1055,6 +1311,7 @@ async function route(){
     else if(h[0]==='sheets')await viewSheets();
     else if(h[0]==='swot')await (h[1]?viewSwot(h[1]):viewSwots());
     else if(h[0]==='visits')await viewVisits();
+    else if(h[0]==='pricing')await (h[1]?viewPricing(h[1]):viewPricings());
     else if(h[0]==='inbox')await viewInbox();
     else if(h[0]==='marketing')await (h[1]&&h[1]!=='mine'&&h[1]!=='review'?viewMkt(h[1]):viewMkts(h[1]||'all'));
     else if(h[0]==='minutes')await viewMinutes(h[1]||'dept');
@@ -1066,7 +1323,7 @@ async function route(){
     else await viewProjects();
   }catch(e){fail(e)}
 }
-window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/|legaltask\/|marketing\/(?!mine|review))/.test(h)){history.back();return true}return false};
+window.appBack=function(){var d=$('.dlg-bg');if(d){d.remove();return true}var h=location.hash||'';if(/^#(p|new|report|docs\/|sheet\/|swot\/|minute\/|pricing\/|legaltask\/|marketing\/(?!mine|review))/.test(h)){history.back();return true}return false};
 (async function(){
   try{await session();S.me=await api('/me');S.me.canSerials=S.me.isMgr||['ops','eng','pur','sales','fin'].indexOf(S.me.dept)>=0}
   catch(e){return fail(e)}

@@ -210,7 +210,7 @@
     pur: ['shopping-cart', 'طلبات الشراء والموردون والمخازن'], leg: ['scale', 'الأعمال القانونية الشهرية والسنوية']
   };
   var SVI = { form: 'clipboard-list', rep: 'file-text', doc: 'book-open', users: 'users-round', mail: 'mail', chart: 'chart-column', arch: 'archive', grid: 'table', hire: 'user-plus', clock: 'clock-4', finger: 'fingerprint', org: 'network', lib: 'library', grad: 'graduation-cap', proj: 'folder-kanban', money: 'banknote', calc: 'calculator', tasks: 'list-checks', scan: 'qr-code', execution: 'hard-hat', obstacles: 'triangle-alert', attadm: 'qr-code', box: 'package', ser: 'barcode', field: 'map-pinned', survey: 'clipboard-check', mkt: 'megaphone', swot: 'grid-2x2', add: 'plus' };
-  var OFI = { projects: 'folder-kanban', archive: 'archive', reports: 'file-text', docs: 'book-open', minutes: 'users-round', inbox: 'inbox', visits: 'map-pinned', marketing: 'megaphone', swot: 'grid-2x2', serials: 'barcode', sheets: 'table', notices: 'megaphone', pubarc: 'archive' };
+  var OFI = { projects: 'folder-kanban', archive: 'archive', reports: 'file-text', docs: 'book-open', minutes: 'users-round', inbox: 'inbox', visits: 'map-pinned', pricing: 'calculator', marketing: 'megaphone', swot: 'grid-2x2', serials: 'barcode', sheets: 'table', notices: 'megaphone', pubarc: 'archive' };
   var FLI = { scan: 'qr-code', mytasks: 'list-checks', survey: 'clipboard-check', execution: 'hard-hat', obstacles: 'triangle-alert', attadm: 'qr-code', reports: 'upload', notices: 'bell', log: 'history' };
   function svId(x, d) { return x.go.replace('{k}', d ? d.k : ''); }
   function officeItems() { return A.office().map(function (x) { return { id: 'o:' + x.h, t: x.t, ic: OFI[x.h], run: x.fn || function () { A.openPanel('office', x.h, x.t); }, ext: !!x.fn }; }); }
@@ -387,6 +387,7 @@
     if (formSub().length) L.push({ t: 'استمارة أو طلب', ic: 'clipboard-list', id: 'r:/hr/forms?tab=myreq' });
     if (hasDept('sales')) L.push({ t: 'مشروع جديد', ic: 'folder-kanban', run: function () { A.openPanel('office', 'new', 'مشروع جديد'); } });
     if (A.office().some(function (x) { return x.h === 'visits'; })) L.push({ t: 'زيارة ميدانية', ic: 'map-pinned', run: function () { A.openPanel('office', 'visits', 'الزيارات الميدانية'); } });
+    if (hasDept('fin') && A.office().some(function (x) { return x.h === 'pricing'; })) L.push({ t: 'تسعير مشروع', ic: 'calculator', run: function () { A.openPanel('office', 'pricing/new', 'تسعير المشاريع'); } });
     if (A.office().some(function (x) { return x.h === 'reports'; })) L.push({ t: 'تقرير دوري', ic: 'file-text', run: function () { A.openPanel('office', 'reports', 'التقارير الدورية'); } });
     if (A.office().some(function (x) { return x.h === 'notices'; })) L.push({ t: 'إشعار للموظفين', ic: 'megaphone', run: function () { A.openPanel('office', 'notices', 'إرسال إشعار / تبليغ'); } });
     if (can('users.create')) L.push({ t: 'مستخدم', ic: 'user-plus', id: 'r:/users?new=1' }); if (can('org.create')) L.push({ t: 'وحدة تنظيمية', ic: 'network', id: 'r:/organization?new=1' });

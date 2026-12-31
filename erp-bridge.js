@@ -134,6 +134,7 @@
     { h: 'minutes', t: 'محاضر الاجتماعات', i: ICO.users },
     { h: 'inbox', t: 'الكتب الواردة للقسم', i: ICO.mail || ICO.doc },
     { h: 'visits', t: 'الزيارات الميدانية', i: ICO.field, need: 'visits' },
+    { h: 'pricing', t: 'تسعير المشاريع', i: ICO.grid, need: 'pricing' },
     { h: 'marketing', t: 'التسويق الشهري', i: ICO.mkt, need: 'swot' },
     { h: 'swot', t: 'تحليل SWOT', i: ICO.swot, need: 'swot' },
     { h: 'serials', t: 'سجل الأرقام التسلسلية', i: ICO.ser, need: 'serials' },
@@ -146,7 +147,7 @@
   function myTools() { var p = fieldPerms(); var real = TOOLS.filter(function (x) { return x.k !== '*' && p.indexOf(x.k) >= 0; }); return real.length ? TOOLS.filter(function (x) { return x.k === '*' || p.indexOf(x.k) >= 0; }) : []; }
   function hasField() { return myTools().length > 0; }
   function canSerials() { var o = org(); return !!o && (o.isMgr || ['ops', 'eng', 'pur', 'sales', 'fin'].indexOf(o.dept) >= 0); }
-  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'visits' ? !!o.visits : x.need === 'notice' ? !!o.notice : x.need === 'mgr' ? !!(o.isTop || o.isMgr) : x.need === 'projArc' ? o.projArc !== false : true; }) : []; }
+  function myOffice() { var o = org(); return NE.field && o ? OFFICE.filter(function (x) { return x.need === 'serials' ? canSerials() : x.need === 'sheets' ? !!o.sheets : x.need === 'swot' ? !!o.swot : x.need === 'visits' ? !!o.visits : x.need === 'pricing' ? !!o.pricing : x.need === 'notice' ? !!o.notice : x.need === 'mgr' ? !!(o.isTop || o.isMgr) : x.need === 'projArc' ? o.projArc !== false : true; }) : []; }
   function engOk() { var o = org(); return !!o && (o.isTop || o.dept === 'eng'); }
   function signedIn() { return !!document.querySelector('#root') && !document.querySelector('input[autocomplete="current-password"]') && !!document.querySelector('#root button, #root aside'); }
 
@@ -186,7 +187,8 @@
       { t: 'برامج التهيئة', i: 'users', go: 'r:/hr/onboarding', any: ['training.view'] }] },
     { k: 'fin', t: 'الإدارة المالية والحسابات', i: 'money', items: [
       { t: 'استمارات وطلبات المالية', i: 'form', go: 'r:/hr/forms?tab=dept:FIN', forms: true },
-      { t: 'تسعير المشاريع', i: 'proj', go: 'o:projects' },
+      { t: 'تسعير المشاريع', i: 'calc', go: 'o:pricing', pricing: true },
+      { t: 'المشاريع في مرحلة التسعير', i: 'proj', go: 'o:projects' },
       { t: 'الرواتب والمستحقات', i: 'money', go: 'r:/hr/payroll', any: ['hr.payroll'] },
       { t: 'برنامج الحسابات', i: 'calc', go: 'u:https://acc.altaka-field.com' }] },
     { k: 'ops', t: 'إدارة العمليات', i: 'proj', items: [
@@ -233,6 +235,7 @@
       if (x.sheets && !(org() || {}).sheets) return false;
       if (x.swot && !(org() || {}).swot) return false;
       if (x.visits && !(org() || {}).visits) return false;
+      if (x.pricing && !(org() || {}).pricing) return false;
       if (x.forms && !erpCan(['forms.use', 'forms.all', 'hr.view'])) return false;
       return erpCan(x.any);
     });
